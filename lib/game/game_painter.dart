@@ -32,6 +32,9 @@ class GamePainter extends CustomPainter {
     if (g == null) return;
     if (background != null) canvas.drawPicture(background!);
     _drawSpit(canvas, g);
+    if (state.shownRot > 0 && state.shownMeatScale > 0) {
+      _drawGammel(canvas, g);
+    }
     if (state.config.cutterOwned) _drawCutter(canvas, g);
     _drawEffects(canvas, g);
     // Ab „Neue Fliesen“ ist die Fliege weg.
@@ -199,19 +202,25 @@ class GamePainter extends CustomPainter {
     // Fleisch: alle sichtbaren Segmente als ein Dreiecksnetz. Die Farben
     // sitzen an den Ecken und werden dazwischen weich überblendet, damit
     // Schnittkanten fließend statt kästchenförmig aussehen.
+    final rot = s.shownMeatScale > 0 ? s.shownRot : 0.0;
     final vd = Float32List(n * (rows + 1)), vn = Float32List(n * (rows + 1));
+    final vb = Float32List(rot > 0 ? n * (rows + 1) : 0);
     for (var j = 0; j < n; j++) {
       final jl = (j - 1) % n;
       for (var k = 0; k <= rows; k++) {
-        var d = 0.0, nz = 0.0, c = 0;
+        var d = 0.0, nz = 0.0, bl = 0.0, c = 0;
         for (final kk in [k - 1, k]) {
           if (kk < 0 || kk >= rows) continue;
           d += s.done[j * rows + kk] + s.done[jl * rows + kk];
           nz += s.noise[j * rows + kk] + s.noise[jl * rows + kk];
+          if (rot > 0) {
+            bl += s.rotBlob[j * rows + kk] + s.rotBlob[jl * rows + kk];
+          }
           c += 2;
         }
         vd[j * (rows + 1) + k] = d / c;
         vn[j * (rows + 1) + k] = nz / c;
+        if (rot > 0) vb[j * (rows + 1) + k] = bl / c;
       }
     }
     // Puffer wiederverwenden, damit pro Frame kaum Speicher anfällt.
@@ -227,11 +236,18 @@ class GamePainter extends CustomPainter {
       pos[vc * 2] = cx + r * math.sin(ang);
       pos[vc * 2 + 1] = y + r * t * math.cos(ang);
       final light = ang > 0.68 ? 0.69 : (ang < -0.85 ? 0.86 : 1.08);
-      col[vc] = meatArgb(vd[vi], vn[vi], light);
+      col[vc] = rot > 0
+          ? meatArgb(vd[vi], vn[vi], light, rot, vb[vi])
+          : meatArgb(vd[vi], vn[vi], light);
       vc++;
     }
 
     final hatches = Path();
+    // Schimmel: heller Hof und ab 0,5 ein dunkler Kern, je Segment gewürfelt.
+    final moldHalo = Path(), moldCore = Path();
+    final moldDensity = rot < 0.15
+        ? 0.0
+        : 0.022 * math.pow((rot - 0.15) / 0.85, 1.1) + 0.004;
     // Leerer Spieß: nur noch die Stange.
     final scale = s.shownMeatScale;
     final meatRows = scale == 0 ? 0 : rows;
@@ -255,7 +271,42 @@ class GamePainter extends CustomPainter {
         corner(j, k + 1, a, r1, y1);
         // Kruste: kleine dunkle Röststellen
         final id = j * rows + k, d = s.done[id];
-        if (d > 0.75 && s.noise[id] > 0.55 && (id * 7919) % 5 == 0) {
+        if (moldDensity > 0) {
+          final am = (a + b) / 2;
+          final face = math.cos(am);
+          if (face > 0.15 &&
+              _hash(id, 0) < moldDensity * (0.3 + 1.6 * s.rotBlob[id])) {
+            final rm = (r0 + r1) / 2;
+            final xm = cx + rm * math.sin(am),
+                ym = (y0 + y1) / 2 + rm * t * face;
+            final size = (1.8 + 4.5 * rot) * (0.45 + 0.55 * _hash(id, 1));
+            final sq = 0.1 + 0.9 * face;
+            void blot(Path path, double sz) {
+              path
+                ..addOval(
+                  Rect.fromCenter(
+                    center: Offset(xm, ym),
+                    width: (sz * sq + 0.6) * 2,
+                    height: sz * 1.5,
+                  ),
+                )
+                ..addOval(
+                  Rect.fromCenter(
+                    center: Offset(xm + 0.6 * sz * sq, ym + 0.3 * sz),
+                    width: sz * sq + 0.6,
+                    height: sz * 0.75,
+                  ),
+                );
+            }
+
+            blot(moldHalo, size);
+            if (rot > 0.5 && _hash(id, 2) < 0.6) blot(moldCore, size * 0.45);
+          }
+        }
+        if (rot <= 0.5 &&
+            d > 0.75 &&
+            s.noise[id] > 0.55 &&
+            (id * 7919) % 5 == 0) {
           final rm = (r0 + r1) / 2, am = (a + b) / 2;
           final xm = cx + rm * math.sin(am),
               ym = (y0 + y1) / 2 + rm * t * math.cos(am);
@@ -281,8 +332,22 @@ class GamePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round
-      ..color = const Color(0x994B3022);
+      ..color = rot > 0.5 ? const Color(0x8C373C1E) : const Color(0x994B3022);
     c.drawPath(hatches, layer);
+    if (moldDensity > 0) {
+      c.drawPath(
+        moldHalo,
+        Paint()
+          ..color = Color.lerp(
+            const Color(0xFF96AA69),
+            const Color(0xFFC8D6AA),
+            rot,
+          )!.withValues(alpha: 0.55 + 0.35 * rot),
+      );
+      if (rot > 0.5) {
+        c.drawPath(moldCore, Paint()..color = const Color(0xE6566834));
+      }
+    }
     for (var k = 3; k < meatRows; k += 4) {
       final y1 = g.rowY(k + 1, rows), r1 = g.radiusAt(y1) * scale;
       c.drawArc(
@@ -323,7 +388,10 @@ class GamePainter extends CustomPainter {
         g.top,
         rTop,
         rTop * t,
-        p..color = const Color(0xFF7A4A26),
+        p
+          ..color = rot > 0
+              ? Color(meatArgb(1, 0, 0.55, rot, 0.5))
+              : const Color(0xFF7A4A26),
       );
       _ellipse(c, cx, g.top, rTop, rTop * t, layer);
     }
@@ -427,6 +495,95 @@ class GamePainter extends CustomPainter {
     }
   }
 
+  /// Gammelspieß: Fliegen um den Spieß, Gestank und Pfütze.
+  void _drawGammel(Canvas c, ShopLayout g) {
+    final rot = state.shownRot;
+    final time = reduceMotion ? 0.0 : state.time;
+    final cx = g.cx;
+    // Pfütze auf der unteren Platte.
+    if (rot >= 0.85) {
+      final y = g.bot + g.rb * g.t;
+      _ellipse(
+        c,
+        cx,
+        y,
+        g.rb * 0.75,
+        g.rb * 0.75 * g.t * 0.6,
+        Paint()..color = const Color(0xD96F7A3E),
+      );
+      _ellipse(
+        c,
+        cx - g.rb * 0.15,
+        y - 1,
+        g.rb * 0.3,
+        g.rb * 0.3 * g.t * 0.3,
+        Paint()..color = const Color(0x99BED278),
+      );
+    }
+    // Gestank: drei Wellenlinien über dem Deckel.
+    if (rot >= 0.6) {
+      final a = ((rot - 0.6) / 0.3).clamp(0.0, 1.0);
+      final stink = Path();
+      for (var i = 0; i < 3; i++) {
+        final x0 = cx + (i - 1) * g.rt * 0.45;
+        final y0 = g.top - g.rt * 0.5;
+        for (var sgm = 0; sgm <= 10; sgm++) {
+          final x = x0 + math.sin(time * 2 + 2.1 * i + sgm * 0.9) * 5;
+          final y = y0 - sgm * 6;
+          sgm == 0 ? stink.moveTo(x, y) : stink.lineTo(x, y);
+        }
+      }
+      c.drawPath(
+        stink,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = Color.fromRGBO(156, 196, 106, 0.35 + 0.4 * a),
+      );
+    }
+    // Fliegen kreisen um den Spieß.
+    final flies = rot >= 0.85
+        ? 5
+        : rot >= 0.55
+        ? 3
+        : rot >= 0.25
+        ? 1
+        : 0;
+    if (flies == 0) return;
+    final bodies = Path(), wings = Path();
+    final height = g.bot - g.top;
+    for (var i = 0; i < flies; i++) {
+      final ph = i * 2.4 + time;
+      final x =
+          cx +
+          math.sin(ph * 1.3) * (g.rt + 16 + 6 * i) +
+          math.sin(ph * 5.1) * 6;
+      final y =
+          g.top +
+          height * (0.1 + 0.17 * i) +
+          math.sin(ph * 0.9) * 40 +
+          math.cos(ph * 4.3) * 7;
+      final flap = reduceMotion ? 1.0 : 1 + 0.35 * math.sin(ph * 40);
+      bodies.addOval(
+        Rect.fromCenter(center: Offset(x, y), width: 6, height: 4.4),
+      );
+      for (final side in [-1.0, 1.0]) {
+        final wing = Path()
+          ..addOval(
+            Rect.fromCenter(center: Offset.zero, width: 6.8, height: 4 * flap),
+          );
+        final m = Matrix4.identity()
+          ..translateByDouble(x + side * 2.4, y - 2.2, 0, 1)
+          ..rotateZ(side * 0.5);
+        wings.addPath(wing, Offset.zero, matrix4: m.storage);
+      }
+    }
+    c.drawPath(wings, Paint()..color = const Color(0xB3DCE6F0));
+    c.drawPath(bodies, Paint()..color = const Color(0xFF1A1A1A));
+  }
+
   void _drawFly(Canvas c) {
     final f = state.flyPosition();
     _ellipse(c, f.dx, f.dy, 3, 2.2, Paint()..color = const Color(0xFF1A1A1A));
@@ -439,6 +596,12 @@ class GamePainter extends CustomPainter {
   @override
   bool shouldRepaint(GamePainter old) =>
       old.background != background || old.reduceMotion != reduceMotion;
+}
+
+/// Fester Zufallswert 0..1 je Segment [id] und Kanal [s].
+double _hash(int id, int s) {
+  final v = math.sin(id * 12.9898 + s * 78.233) * 43758.5453;
+  return v - v.floorToDouble();
 }
 
 void _ellipse(Canvas c, double x, double y, double rx, double ry, Paint p) {

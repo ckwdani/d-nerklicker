@@ -23,6 +23,8 @@ class GameConfig {
     this.satisfactionGain = 1,
     this.wearPerFullCut = 0.012,
     this.newSpitCost = 120,
+    this.gammelPenalty = 3,
+    this.gammelNoticeFrom = 0.15,
     this.rawPenalty = 2,
     this.lengthBonus = 1.2,
     this.wellDoneBonus = 0.3,
@@ -115,6 +117,17 @@ class GameConfig {
 
   /// Preis für einen neuen Spieß in Euro.
   final double newSpitCost;
+
+  /// Gammelspieß: Reicht das Geld nicht für [newSpitCost], liefert der
+  /// Lieferant für den Rest der Kasse einen Gammelspieß. Gammelgrad
+  /// = 1 - bezahlt / Preis (0 = frisch, 1 = gratis und völlig gammlig).
+  /// Jeder verkaufsfähige Schnitt von einem Gammelspieß kostet so viel
+  /// Zufriedenheit mal Gammelgrad (Punkte, auch beim Gerät).
+  final double gammelPenalty;
+
+  /// Ab diesem Gammelgrad (0..1) gibt es den „Gammelig!“-Hinweis am Schnitt
+  /// und die Statuszeile nennt den Spieß gammlig.
+  final double gammelNoticeFrom;
 
   /// Zufriedenheitsverlust für einen zu rohen Dürüm (Punkte,
   /// wird bei sehr rohem Fleisch bis zu doppelt so hoch).
@@ -232,6 +245,8 @@ class GameConfig {
     double? satisfactionGain,
     double? wearPerFullCut,
     double? newSpitCost,
+    double? gammelPenalty,
+    double? gammelNoticeFrom,
     double? rawPenalty,
     double? lengthBonus,
     double? wellDoneBonus,
@@ -278,6 +293,8 @@ class GameConfig {
       satisfactionGain: satisfactionGain ?? this.satisfactionGain,
       wearPerFullCut: wearPerFullCut ?? this.wearPerFullCut,
       newSpitCost: newSpitCost ?? this.newSpitCost,
+      gammelPenalty: gammelPenalty ?? this.gammelPenalty,
+      gammelNoticeFrom: gammelNoticeFrom ?? this.gammelNoticeFrom,
       rawPenalty: rawPenalty ?? this.rawPenalty,
       lengthBonus: lengthBonus ?? this.lengthBonus,
       wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,
