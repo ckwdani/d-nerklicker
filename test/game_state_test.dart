@@ -31,6 +31,50 @@ CutResult swipe(
 }
 
 void main() {
+  test('Spieß bleibt bei sofortigem Verbrauch mindestens 500 ms sichtbar', () {
+    final g = newGame()..applyConfig(baseConfig.copyWith(wearPerFullCut: 10));
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    expect(g.spitEmpty, isTrue);
+    expect(g.shownMeatScale, 1);
+    g.update(0.499);
+    expect(g.shownMeatScale, greaterThan(0));
+    expect(g.shownMeatScale, lessThan(1));
+    expect(swipe(g, 0.05, 0.95), CutResult.missed);
+    g.update(0.002);
+    expect(g.shownMeatScale, 0);
+  });
+
+  test('Schneller Nachkauf startet keine Warteschlange sichtbarer Spieße', () {
+    final g = newGame()..spits = 8;
+    for (var i = 0; i < 8; i++) {
+      g.meatLeft = 0;
+      expect(g.useStoredSpit(), isTrue);
+      expect(g.meatLeft, 1);
+      g.update(0.05);
+    }
+    expect(g.spits, 0);
+    expect(g.shownMeatScale, closeTo(0.44, 1e-9));
+    g.update(0.101);
+    expect(g.shownMeatScale, 1);
+    g.update(0.25);
+    expect(g.shownMeatScale, 1);
+  });
+
+  test('Laden und Neustart setzen den sichtbaren Füllstand korrekt', () {
+    final g = GameState(meatLeft: 0.25);
+    expect(g.shownMeatScale, g.meatScale);
+    g.meatLeft = 0;
+    g.update(0.25);
+    expect(g.shownMeatScale, greaterThan(0));
+    g.buyNewSpit();
+    expect(g.meatLeft, 1);
+    expect(g.shownMeatScale, lessThan(1));
+    g.reset();
+    g.update(0.25);
+    expect(g.shownMeatScale, 1);
+    expect(GameState(meatLeft: 0).shownMeatScale, 0);
+  });
+
   test('langer Schnitt über gares Fleisch gibt einen Dürüm', () {
     final g = newGame();
     var scored = 0;
@@ -224,6 +268,60 @@ void main() {
     }
     expect(sold, 3);
     expect(g.money, closeTo(price * 3, 1e-9));
+  });
+
+  test('rapid sales share float slots without skipping payments', () {
+    final g = newGame()
+      ..applyConfig(baseConfig.copyWith(saleInterval: 0.05))
+      ..stock = 4;
+    final saleFloats = g.floats.where((f) => f.isSale);
+    var sold = 0;
+    g.onSold = () => sold++;
+
+    expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
+    for (var i = 0; i < 4; i++) {
+      g.update(0.1);
+      expect(saleFloats, hasLength(math.min(i + 1, 2)));
+      expect(g.floats.length, lessThanOrEqualTo(3));
+    }
+    expect(g.floats.where((f) => !f.isSale), hasLength(1));
+    expect(g.stock, 0);
+    expect(g.money, closeTo(g.salePrice() * 4, 1e-9));
+    expect(sold, 4);
+
+    g.update(1.1);
+    expect(g.floats, isEmpty);
+    g.update(0.1);
+    expect(g.floats, isEmpty);
+    g.stock = 1;
+    g.update(0.1);
+    expect(saleFloats, hasLength(1));
+  });
+
+  test('full float slots still show new cut and buyer feedback', () {
+    final g = newGame()
+      ..applyConfig(baseConfig.copyWith(saleInterval: 0.05, autoRestock: true))
+      ..stock = 3;
+    for (var i = 0; i < 3; i++) {
+      g.update(0.1);
+    }
+    expect(g.floats.where((f) => f.isSale), hasLength(3));
+
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    expect(g.floats, hasLength(3));
+    expect(g.floats.last.text, '+1 Dürüm');
+    expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+    expect(g.floats, hasLength(3));
+    expect(g.floats.last.text, 'Gerät: +1 Dürüm');
+    expect(g.total, 2);
+
+    g.meatLeft = 0;
+    g.money = g.config.newSpitCost;
+    g.update(0.01);
+    expect(g.floats, hasLength(3));
+    expect(g.floats.last.text, 'Einkäufer: neuer Spieß');
+    expect(g.spitEmpty, isFalse);
+    expect(g.money, 0);
   });
 
   test('drei Start-Upgrades, Preise steigen mit jeder Stufe', () {
@@ -643,20 +741,35 @@ void main() {
       expect(cuts, 2);
     });
 
-    test('Wurf: 0 ist zu wenig, 1 ist viel Fleisch, dazwischen normal', () {
+    test(
+      'Am vollen, garen Spieß gibt es kurze, normale und große Schnitte',
+      () {
+        final g = profi()..buyUpgrade('schneider');
+        expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.tooShort);
+        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+        expect(g.floats.last.text, 'Gerät: +1 Dürüm');
+        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
+        expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
+        final o = g.cutterOdds();
+        expect(o.normal, greaterThanOrEqualTo(baseConfig.cutterMinNormal));
+        expect(o.short + o.normal + o.big, closeTo(1, 1e-12));
+      },
+    );
+
+    test('Gleicher Wurf fällt je nach Zustand des Spießes anders aus', () {
       final g = profi()..buyUpgrade('schneider');
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.tooShort);
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
-      expect(g.floats.last.text, 'Gerät: +1 Dürüm');
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
-      expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
-      expect(g.autoCut(rawRoll: 0, sizeRoll: 0.5), CutResult.tooRaw);
-      final o = g.cutterOdds();
-      expect(o.normal, greaterThanOrEqualTo(baseConfig.cutterMinNormal));
-      expect(o.short + o.normal + o.big, closeTo(1, 1e-12));
+      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
+      expect(g.done, contains(0));
+      g.done.fillRange(0, g.done.length ~/ 2, 0);
+      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooRaw);
+      g.done.fillRange(0, g.done.length, 0);
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.tooRaw);
+      g.done.fillRange(0, g.done.length, 1);
+      g.meatLeft = 0.1;
+      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooShort);
     });
 
-    test('Qualität senkt zu roh und zu wenig um je 10 % je Stufe', () {
+    test('Qualität und Messer verbessern die Grundwerte', () {
       final c = buildConfig(const {'schneider': 1, 'schneider_qualitaet': 3});
       expect(
         c.cutterRawChance,
@@ -666,11 +779,55 @@ void main() {
         c.cutterShortChance,
         closeTo(baseConfig.cutterShortChance * 0.7, 1e-12),
       );
-      final t = buildConfig(const {'schneider': 1, 'schneider_tempo': 2});
-      expect(t.cutterInterval, closeTo(4 * 0.81, 1e-12));
       final m = buildConfig(const {'schneider': 1, 'schneider_messer': 2});
       expect(m.cutterYield, 3);
     });
+
+    test('Gerätetempo verdoppelt sich auf jeder Stufe', () {
+      for (var level = 0; level <= 12; level++) {
+        final c = buildConfig({'schneider': 1, 'schneider_tempo': level});
+        expect(c.cutterCutsPerSecond, math.pow(2, level) / 4);
+      }
+    });
+
+    test(
+      '100 Schnitte/s unabhängig vom Fahrtempo und mit gebündelten Flügen',
+      () {
+        final g = newGame()
+          ..applyConfig(
+            baseConfig.copyWith(
+              cutterOwned: true,
+              cutterInterval: 0.01,
+              wearPerFullCut: 0,
+              saleInterval: 100,
+            ),
+          );
+        var cuts = 0;
+        g.onCutterCut = (_) => cuts++;
+        expect(g.cutterMotionRate, lessThan(30));
+        for (var i = 0; i < 20; i++) {
+          g.update(0.05);
+          expect(g.flyers.length, lessThanOrEqualTo(1));
+          expect(g.floats.length, lessThanOrEqualTo(3));
+        }
+        expect(cuts, 100);
+        expect(g.doener, greaterThan(0));
+        expect(
+          g.stock + g.flyers.fold(0, (sum, f) => sum + f.amount),
+          g.doener,
+        );
+        g.applyConfig(g.config.copyWith(cutterInterval: 1 / 200));
+        expect(g.cutterMotionRate, 30);
+        final phase = g.cutterMotionPhase;
+        g.update(0.01);
+        expect(g.cutterMotionPhase, closeTo((phase + 0.3) % 1, 1e-9));
+        expect(cuts, 102);
+        g.applyConfig(g.config.copyWith(cutterInterval: 1 / 400));
+        expect(g.cutterMotionRate, 30);
+        g.update(0.01);
+        expect(cuts, 106);
+      },
+    );
 
     test('Premium: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
       final u = upgradeById('premium')!;

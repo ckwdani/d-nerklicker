@@ -178,18 +178,18 @@ class GameConfig {
   /// Sekunden zwischen zwei automatischen Schnitten (Standard: 4 s).
   final double cutterInterval;
 
+  double get cutterCutsPerSecond => 1 / cutterInterval;
+
   /// Dürüm pro automatischem Schnitt.
   final int cutterYield;
 
-  /// Chance (0..1), dass der Gerät zu rohes Fleisch schneidet.
+  /// Zusätzliche Fehleranfälligkeit bei einem teilweise rohen Spieß (0..1).
   final double cutterRawChance;
 
-  /// Chance (0..1), dass der Gerät zu wenig Fleisch schneidet. Beim Wurf
-  /// (0..1) liegt dieser Bereich ganz unten: 0 ist immer zu wenig.
+  /// Grundchance auf zu wenig Fleisch bei einem vollen Spieß (0..1).
   final double cutterShortChance;
 
-  /// Chance (0..1) auf viel Fleisch. Beim Wurf liegt dieser Bereich ganz
-  /// oben: 1 ist immer viel Fleisch.
+  /// Chance auf viel Fleisch bei einem vollen Spieß (0..1).
   final double cutterBigChance;
 
   /// Mindestchance auf einen normalen Schnitt, egal wie die anderen stehen.

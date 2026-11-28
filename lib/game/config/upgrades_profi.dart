@@ -14,12 +14,13 @@ const double cutterCost = 2500;
 /// um diesen Anteil des Startwerts (0,1 = −10 % je Stufe).
 const double cutterQualityStep = 0.1;
 
-/// Höchste Qualitätsstufe (bei 10 × 10 % ist nichts mehr zu roh).
+/// Höchste Qualitätsstufe; rohes Fleisch bleibt auch dann ein Hindernis.
 const int cutterQualityMaxLevel = 10;
 
-/// Geschwindigkeit: Der Abstand zwischen zwei Schnitten sinkt je Stufe um
-/// diesen Anteil (0,1 = −10 %, also 4 s → 3,6 s → 3,24 s …).
-const double cutterSpeedStep = 0.1;
+/// Jede Stufe verdoppelt die Schnittrate.
+const double cutterSpeedFactor = 1.2;
+
+String _cutterRate(double rate) => '${deNum(rate, 2)} Schnitte/s';
 
 /// Besseres Messer für den Gerät: so viele Dürüm mehr pro Schnitt je Stufe.
 const int cutterYieldStep = 1;
@@ -105,7 +106,7 @@ final List<Upgrade> profiUpgrades = [
     maxLevel: 1,
     apply: (c, l) => c.copyWith(cutterOwned: true),
     effect: (c) => c.cutterOwned
-        ? '${c.cutterYield} Dürüm alle ${deNum(c.cutterInterval, 1)} s'
+        ? '${c.cutterYield} Dürüm pro Schnitt · ${_cutterRate(c.cutterCutsPerSecond)}'
         : 'Noch nicht gekauft',
   ),
   Upgrade(
@@ -191,21 +192,20 @@ final List<Upgrade> cutterUpgrades = [
       );
     },
     effect: (c) =>
-        '${(c.cutterRawChance * 100).round()} % roh, '
-        '${(c.cutterShortChance * 100).round()} % zu wenig',
+        '${(c.cutterRawChance * 100).round()} % Rohfleisch-Risikofaktor, '
+        '${(c.cutterShortChance * 100).round()} % Grundchance auf zu wenig',
   ),
   Upgrade(
     id: 'schneider_tempo',
     name: 'Geschwindigkeit',
-    description: 'Der Gerät schneidet öfter.',
+    description: 'Jede Stufe verdoppelt die Schnitte pro Sekunde.',
     baseCost: 600,
     costGrowth: 1.7,
     parent: 'schneider',
     apply: (c, l) => c.copyWith(
-      cutterInterval:
-          c.cutterInterval * math.pow(1 - cutterSpeedStep, l).toDouble(),
+      cutterInterval: c.cutterInterval / math.pow(cutterSpeedFactor, l),
     ),
-    effect: (c) => 'alle ${deNum(c.cutterInterval, 2)} s',
+    effect: (c) => _cutterRate(c.cutterCutsPerSecond),
   ),
   Upgrade(
     id: 'schneider_messer',

@@ -396,7 +396,7 @@ void main() {
       find.byKey(const ValueKey('upgrade-schneider_tempo')),
       findsOneWidget,
     );
-    expect(find.textContaining('Wurf:'), findsOneWidget);
+    expect(find.textContaining('besser der Spieß durchgegart'), findsOneWidget);
     expect(find.text('Hähnchen'), findsOneWidget);
   });
 }

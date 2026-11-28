@@ -342,15 +342,16 @@ class _GameScreenState extends State<GameScreen>
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
       decoration: BoxDecoration(
-        color: const Color(0xE61B1512),
-        border: Border.all(color: const Color(0xFFF0A23A), width: 2),
-        borderRadius: BorderRadius.circular(16),
+        color: const Color(0xFF332B32),
+        border: Border.all(color: const Color(0xFFF0BE78), width: 2.5),
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(13),
+          topRight: Radius.circular(8),
+          bottomLeft: Radius.circular(7),
+          bottomRight: Radius.circular(12),
+        ),
         boxShadow: const [
-          BoxShadow(
-            color: Color(0x88000000),
-            blurRadius: 20,
-            offset: Offset(0, 6),
-          ),
+          BoxShadow(color: Color(0xFF30232A), offset: Offset(2, 4)),
         ],
       ),
       child: ValueListenableBuilder<int>(
@@ -1233,7 +1234,8 @@ class _GameScreenState extends State<GameScreen>
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  _cutterOddsText(),
+                  'Je besser der Spieß durchgegart und je voller er ist, '
+                  'desto besser fallen die Schnitte aus.',
                   style: const TextStyle(
                     fontSize: 12,
                     height: 1.3,
@@ -1247,15 +1249,6 @@ class _GameScreenState extends State<GameScreen>
         ],
       ),
     );
-  }
-
-  /// Wurf des Geräts in Prozent, für das Aufklappmenü.
-  String _cutterOddsText() {
-    final o = _game.cutterOdds();
-    String pct(double v) => '${(v * 100).round()} %';
-    return 'Wurf: ${pct(o.short)} zu wenig, ${pct(o.normal)} normal, '
-        '${pct(o.big)} viel Fleisch. Dazu ${pct(_game.config.cutterRawChance)} '
-        'Chance auf zu roh.';
   }
 
   IconData _upgradeIcon(String id) => switch (id) {

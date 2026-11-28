@@ -18,7 +18,7 @@ final List<Upgrade> upgrades = [
     name: 'Schnellere Drehung',
     description: 'Der Spieß dreht sich schneller.',
     baseCost: 15,
-    costGrowth: 2.2,
+    costGrowth: 1.7,
     // +20 % Drehgeschwindigkeit je Stufe: 12 s → 6 s pro Runde auf Stufe 5.
     apply: (c, l) => c.copyWith(rotSpeed: c.rotSpeed * (1 + 0.2 * l)),
     effect: (c) => '${deNum(math.pi * 2 / c.rotSpeed, 1)} s pro Runde',
@@ -28,7 +28,7 @@ final List<Upgrade> upgrades = [
     name: 'Besseres Heating',
     description: 'Der Grill brät das Fleisch schneller durch.',
     baseCost: 20,
-    costGrowth: 2.2,
+    costGrowth: 1.7,
     // +30 % Bratgeschwindigkeit je Stufe: 2,5× auf Stufe 5.
     apply: (c, l) => c.copyWith(cookRate: c.cookRate * (1 + 0.3 * l)),
     effect: (c) => '${deNum(c.cookRate / baseConfig.cookRate, 1)}× Hitze',
