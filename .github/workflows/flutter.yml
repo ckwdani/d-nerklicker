@@ -1,0 +1,28 @@
+name: Flutter
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Reject committed generated sounds
+        run: test -z "$(git ls-files 'assets/audio/*.wav')"
+      - name: Generate sounds and test
+        run: dart run tool/flutter.dart test
+      - run: flutter analyze
+      - name: Generate sounds and build web
+        run: dart run tool/flutter.dart build web

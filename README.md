@@ -5,14 +5,17 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 ## Prototyp
 
 - Der Spieß dreht sich vor dem Grill. Zieh mit dem Finger von oben nach unten über das Fleisch, um zu schneiden.
-- Ein gültiger Schnitt ergibt einen Dürüm, der zum Zähler fliegt.
-- Geschnittene Stellen sind roh und braten erst nach etwa 1 bis 2 Umdrehungen wieder durch.
-  Schneidest du zu rohes Fleisch, gibt es „Zu roh!“, bei zu kurzen Schnitten „Länger ziehen!“.
-- Jeder Schnitt ist ein Dürüm. Fertige Dürüm warten auf der Theke, Kunden kaufen sie nacheinander: bei 0 Zufriedenheit alle 2 s, bei 200 vier pro Sekunde. Der Erlös hängt nur an der aktuellen Kundenzufriedenheit und steigt mit ihr immer weiter: 3 € bei 0 (Start), 7,50 € bei 200.
+- Ein Schnitt mit genug braunem Fleisch ergibt einen Dürüm, der zur Theke fliegt.
+  Die Kasse zeigt den tatsächlichen Verkaufserlös in Euro.
+- Geschnittene Stellen sind roh und braten mit einem Zehntel der bisherigen Geschwindigkeit.
+  Nur ausreichend gebräunte Stücke zählen zur Portion und werden eingesammelt.
+  Rohes Fleisch zählt auch in gemischten Schnitten nicht mit.
+  Bei zu wenig braunem Fleisch gibt es „Zu roh!“, bei zu kurzen Schnitten „Länger ziehen!“.
+- Fertige Dürüm warten auf der Theke, Kunden kaufen sie nacheinander: bei 0 Zufriedenheit alle 2 s, bei 200 vier pro Sekunde. Der Erlös hängt nur an der aktuellen Kundenzufriedenheit und steigt mit ihr immer weiter: 3 € bei 0 (Start), 7,50 € bei 200.
 - Kundenzufriedenheit ist eine offene Zahl ab 0. Am Anfang treiben Schnitte sie bis 200, Upgrades heben die Grenze. Lange Schnitte und gut durchgebratenes Fleisch heben sie, rohes Fleisch und zu kurze Schnitte senken sie. Später sollen Upgrades sie steigern (`maxSatisfaction`, `satisfactionBonus`, `satisfactionGain` in `GameConfig`).
 - Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).
-- Alle Grafiken sind im Code gezeichnet, es gibt keine Bild-Assets.
+- Die Szene ist im Code gezeichnet; der Mauszeiger im grauen Grillbereich nutzt `example art/knife.png`.
 
 ## Aufbau
 
@@ -23,15 +26,51 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 | `lib/game/game_painter.dart` | Zeichnet Spieß, Fleischspäne, Messerspur, Dürüm-Animation, Fliege |
 | `lib/game/shop_background.dart` | Schmuddelige Dönerbude als einmal gezeichnetes Bild |
 | `lib/game/game_screen.dart` | Spielschleife, Gesten, Zähler, Hinweis, Neustart |
+| `lib/game/game_audio.dart` | Begrenzte Audiokanäle, Lautstärke, Browser-Freigabe und Pausen |
 | `lib/game/save_store.dart` | Lokaler Spielstand |
 
 Spätere Upgrades verändern nur Werte in `GameConfig`, siehe Beispiel in `config.dart`.
+
+## Sounds
+
+Die Sounds sind eigens synthetisierte WAV-Dateien, keine lizenzierten Fremdaufnahmen.
+
+| Datei | Verwendung |
+| --- | --- |
+| `assets/audio/grill.wav` | 12 s, leise Dauerschleife: unregelmäßiges Fettzischen und tiefes Heizungsbrummen in einem Mix |
+| `assets/audio/fly.wav` | 1,35 s, kurzer Fliegenvorbeiflug; erstmals nach 10 s, danach 14 bis 32 s Abstand |
+| `assets/audio/sale.wav` | 0,58 s, mechanischer Kassenanschlag mit hellem „Ca-ching“ bei einem Verkauf |
+
+Der erste Klick auf die Spielfläche gibt Audio im Browser frei. Unten lässt
+sich der Ton ausschalten. Im Hintergrund pausiert das Audio. Es gibt nur einen
+Kanal pro Datei: wiederholte Verkäufe überlagern weder die Kasse noch eine
+unbegrenzte Warteschlange; Fliegen summen nie mehrfach gleichzeitig.
+
+Das Zischen nutzt Rauschen und kurze Blasen-/Spritzerimpulse; darunter liegen
+leise 50/100/150-Hz-Töne. Die Fliege nutzt modulierte Flügelschlag-Obertöne,
+die Kasse einen Anschlag und zwei kurz ausklingende metallische Töne.
+Die WAV-Dateien sind generierte, ignorierte Build-Artefakte und werden nicht
+committet. `tool/flutter.dart` erzeugt sie vor jedem Build, Start und Test neu;
+der CI-Workflow verwendet denselben Einstiegspunkt. Der Generator lässt sich
+auch direkt mit `dart run tool/generate_audio.dart` aufrufen.
+
+Recherchegrundlagen:
+
+- [AIP: Blasen und Geräusche in heißem Öl](https://www.eurekalert.org/news-releases/955037)
+- [University of Hawaiʻi: Sizzling oil and aerosols](https://www.hawaii.edu/news/2022/06/27/sizzling-oil-aerosols/)
+- [MDN: Browser-Autoplay und Nutzerinteraktion](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay)
 
 ## Starten
 
 ```sh
 flutter pub get
-flutter run            # Gerät oder Emulator
-flutter run -d chrome  # im Browser
-flutter test
+dart run tool/flutter.dart run             # Gerät oder Emulator
+dart run tool/flutter.dart run -d chrome   # im Browser
+dart run tool/flutter.dart test
+dart run tool/flutter.dart build web       # generiert Audio vor dem Build
+# Weitere Ziele: build apk, build appbundle, build ipa (nur unter macOS)
 ```
+
+Flutter und Dart müssen im `PATH` liegen. Der Wrapper reicht alle weiteren
+Argumente an Flutter durch. Direkte `flutter build`-/IDE-Builds umgehen die
+Generierung; davor einmal `dart run tool/generate_audio.dart` ausführen.

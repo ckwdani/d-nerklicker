@@ -33,6 +33,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Synthesized by tool/flutter.dart before builds, runs, and tests.
+/assets/audio/*.wav
+
 # Symbolication related
 app.*.symbols
 

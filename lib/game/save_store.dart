@@ -45,7 +45,10 @@ class SaveData {
     doener: (j['doener'] as num?)?.toInt() ?? 0,
     total: (j['total'] as num?)?.toInt() ?? 0,
     owned: {...?(j['owned'] as List?)?.whereType<String>()},
-    money: (j['money'] as num?)?.toDouble() ?? 0,
+    // Only pre-economy saves lack money; unsold stock must not become cash.
+    money: j.containsKey('money')
+        ? (j['money'] as num?)?.toDouble() ?? 0
+        : ((j['doener'] as num?)?.toInt() ?? 0) * 3.0,
     satisfaction: (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
     meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
     stock: (j['stock'] as num?)?.toInt() ?? 0,
