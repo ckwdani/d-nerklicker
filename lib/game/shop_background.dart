@@ -82,20 +82,14 @@ ui.Picture buildShopBackground(ShopLayout g) {
   }
 
   // Grillgehäuse hinter dem Spieß
-  final gx = g.cx - g.rt * 1.35, gw = g.rt * 2.7;
-  final gy = g.top - g.rt * 0.5, gh = (g.bot - g.top) + g.rt * 0.9;
+  final grill = g.skewerZone;
+  final gy = grill.top;
   c.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(gx, gy, gw, gh),
-      const Radius.circular(10),
-    ),
+    RRect.fromRectAndRadius(grill, const Radius.circular(10)),
     p..color = const Color(0xFF3A3836),
   );
   c.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(gx + 6, gy + 6, gw - 12, gh - 12),
-      const Radius.circular(7),
-    ),
+    RRect.fromRectAndRadius(grill.deflate(6), const Radius.circular(7)),
     p..color = const Color(0xFF55524E),
   );
 
