@@ -14,6 +14,7 @@ import 'game_painter.dart';
 import '../strings/farm_button.dart';
 import 'farm_view.dart';
 import 'game_state.dart';
+import 'genetics_lab.dart';
 import 'knife_cursor.dart';
 import 'save_store.dart';
 import 'shop_background.dart';
@@ -1073,6 +1074,15 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
                 for (final u in farmUpgrades) _upgradeCard(u),
+                const SizedBox(height: 4),
+                GeneticsEntryCard(
+                  levels: _game.levels,
+                  onOpen: () => openGeneticsLab(
+                    context,
+                    levels: _game.levels,
+                    money: _game.money,
+                  ),
+                ),
               ],
             );
           }

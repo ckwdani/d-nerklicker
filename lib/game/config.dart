@@ -7,6 +7,7 @@
 /// * `upgrades_tier_two.dart`: Zutaten, Farmland (ab Stufe 5 überall)
 /// * `upgrades_farm.dart`: Upgrades auf der Wiese
 /// * `upgrades_animals.dart`: Tierart der Farm (Fleischqualität, Gen-Labor)
+/// * `genetics.dart`: Gen-Labor (Tech-Tree, Kreuzen), noch ohne Logik
 /// * `upgrades_profi.dart`: Gerät, Dichte, Renovierung, Einkäufer (ab Farmland)
 library;
 
@@ -21,6 +22,7 @@ import 'config/upgrades_start.dart';
 import 'config/upgrades_tier_two.dart';
 
 export 'config/game_config.dart';
+export 'config/genetics.dart';
 export 'config/upgrade.dart';
 export 'config/upgrades_animals.dart';
 export 'config/upgrades_farm.dart';
