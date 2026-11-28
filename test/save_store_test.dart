@@ -24,4 +24,11 @@ void main() {
       expect(SaveData.fromJson(save.toJson()).farmVisited, visited);
     }
   });
+
+  test('Restfleisch am Spieß des Geräts wird gespeichert', () {
+    expect(SaveData.fromJson({}).cutterMeatLeft, 1);
+    expect(SaveData.fromJson({'cutterMeatLeft': 2}).cutterMeatLeft, 1);
+    const save = SaveData(cutterMeatLeft: 0.4);
+    expect(SaveData.fromJson(save.toJson()).cutterMeatLeft, 0.4);
+  });
 }

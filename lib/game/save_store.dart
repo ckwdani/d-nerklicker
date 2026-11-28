@@ -14,6 +14,7 @@ class SaveData {
     this.farms = const [],
     this.farmVisited = false,
     this.spits = 0,
+    this.cutterMeatLeft = 1,
   });
 
   static const double startSatisfaction = 0;
@@ -43,6 +44,9 @@ class SaveData {
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
 
+  /// Restfleisch am hinteren Spieß des Geräts 0..1.
+  final double cutterMeatLeft;
+
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
@@ -54,6 +58,7 @@ class SaveData {
     'farms': farms,
     'farmVisited': farmVisited,
     'spits': spits,
+    'cutterMeatLeft': cutterMeatLeft,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) {
@@ -81,6 +86,10 @@ class SaveData {
           if (v is num) v.toDouble(),
       ],
       spits: (j['spits'] as num?)?.toInt() ?? 0,
+      cutterMeatLeft: ((j['cutterMeatLeft'] as num?)?.toDouble() ?? 1).clamp(
+        0.0,
+        1.0,
+      ),
     );
   }
 }

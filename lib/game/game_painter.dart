@@ -31,8 +31,27 @@ class GamePainter extends CustomPainter {
     final g = state.layout;
     if (g == null) return;
     if (background != null) canvas.drawPicture(background!);
-    _drawSpit(canvas, g);
-    if (state.config.cutterOwned) _drawCutter(canvas, g);
+    if (state.config.cutterOwned) {
+      final back = g.backSpit(state.config);
+      final spit = state.cutterSpit;
+      _drawSpit(
+        canvas,
+        back,
+        spit.done,
+        spit.noise,
+        spit.rot,
+        spit.shownMeatScale,
+      );
+      _drawCutter(canvas, back, spit.shownMeatScale, spit.empty);
+    }
+    _drawSpit(
+      canvas,
+      g,
+      state.done,
+      state.noise,
+      state.rot,
+      state.shownMeatScale,
+    );
     _drawEffects(canvas, g);
     // Ab „Neue Fliesen“ ist die Fliege weg.
     if (!reduceMotion && state.config.renovation < 2) _drawFly(canvas);
@@ -45,7 +64,7 @@ class GamePainter extends CustomPainter {
   }
 
   /// Der Gerät: Motor und senkrechte Führung mit einem Messerschlitten.
-  void _drawCutter(Canvas c, ShopLayout g) {
+  void _drawCutter(Canvas c, ShopLayout g, double meatScale, bool empty) {
     final s = state;
     final height = g.bot - g.top;
     final top = g.top + height * 0.1;
@@ -54,9 +73,9 @@ class GamePainter extends CustomPainter {
     final angle = (reduceMotion ? 0.0 : s.cutterMotionPhase) * tau;
     final stroke = (1 - math.cos(angle)) / 2;
     final y = top + (bottom - top) * stroke;
-    final reach = s.shownMeatScale == 0
+    final reach = meatScale == 0
         ? railX + 20
-        : g.cx - g.radiusAt(y) * s.shownMeatScale * 0.87;
+        : g.cx - g.radiusAt(y) * meatScale * 0.87;
     final lift = math.max(0.0, -math.sin(angle)) * 9;
     final bladeX = math.max(railX + 18, reach - lift);
     final paint = Paint();
@@ -138,14 +157,18 @@ class GamePainter extends CustomPainter {
     c.drawCircle(
       Offset(motor.right - 9, motor.center.dy),
       3.5,
-      paint
-        ..color = s.spitEmpty
-            ? const Color(0xFFF0A23A)
-            : const Color(0xFF7BD35A),
+      paint..color = empty ? const Color(0xFFF0A23A) : const Color(0xFF7BD35A),
     );
   }
 
-  void _drawSpit(Canvas c, ShopLayout g) {
+  void _drawSpit(
+    Canvas c,
+    ShopLayout g,
+    Float32List done,
+    Float32List noise,
+    double rot,
+    double scale,
+  ) {
     final s = state;
     final n = s.cols, rows = s.rows, cx = g.cx, t = g.t, step = tau / n;
     final time = s.time;
@@ -206,8 +229,8 @@ class GamePainter extends CustomPainter {
         var d = 0.0, nz = 0.0, c = 0;
         for (final kk in [k - 1, k]) {
           if (kk < 0 || kk >= rows) continue;
-          d += s.done[j * rows + kk] + s.done[jl * rows + kk];
-          nz += s.noise[j * rows + kk] + s.noise[jl * rows + kk];
+          d += done[j * rows + kk] + done[jl * rows + kk];
+          nz += noise[j * rows + kk] + noise[jl * rows + kk];
           c += 2;
         }
         vd[j * (rows + 1) + k] = d / c;
@@ -233,13 +256,12 @@ class GamePainter extends CustomPainter {
 
     final hatches = Path();
     // Leerer Spieß: nur noch die Stange.
-    final scale = s.shownMeatScale;
     final meatRows = scale == 0 ? 0 : rows;
     for (var k = 0; k < meatRows; k++) {
       final y0 = g.rowY(k, rows), y1 = g.rowY(k + 1, rows);
       final r0 = g.radiusAt(y0) * scale, r1 = g.radiusAt(y1) * scale;
       for (var j = 0; j < n; j++) {
-        var a = wrapAngle(j * step + s.rot);
+        var a = wrapAngle(j * step + rot);
         var b = a + step;
         final m = a + step / 2;
         if (math.cos(m) < -0.1) continue;
@@ -254,8 +276,8 @@ class GamePainter extends CustomPainter {
         corner(j + 1, k + 1, b, r1, y1);
         corner(j, k + 1, a, r1, y1);
         // Kruste: kleine dunkle Röststellen
-        final id = j * rows + k, d = s.done[id];
-        if (d > 0.75 && s.noise[id] > 0.55 && (id * 7919) % 5 == 0) {
+        final id = j * rows + k, d = done[id];
+        if (d > 0.75 && noise[id] > 0.55 && (id * 7919) % 5 == 0) {
           final rm = (r0 + r1) / 2, am = (a + b) / 2;
           final xm = cx + rm * math.sin(am),
               ym = (y0 + y1) / 2 + rm * t * math.cos(am);
