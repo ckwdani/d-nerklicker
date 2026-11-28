@@ -14,6 +14,8 @@ class SaveData {
     this.farms = const [],
     this.farmVisited = false,
     this.spits = 0,
+    this.restaurants = const {},
+    this.mapVisited = false,
   });
 
   static const double startSatisfaction = 0;
@@ -43,6 +45,12 @@ class SaveData {
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
 
+  /// Gekaufte Filialen: Standort-ID → Sekunden im Besitz.
+  final Map<String, double> restaurants;
+
+  /// Wurde die Restaurantkarte schon einmal geöffnet?
+  final bool mapVisited;
+
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
@@ -54,6 +62,8 @@ class SaveData {
     'farms': farms,
     'farmVisited': farmVisited,
     'spits': spits,
+    'restaurants': restaurants,
+    'mapVisited': mapVisited,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) {
@@ -81,6 +91,12 @@ class SaveData {
           if (v is num) v.toDouble(),
       ],
       spits: (j['spits'] as num?)?.toInt() ?? 0,
+      restaurants: {
+        for (final e in ((j['restaurants'] as Map?) ?? const {}).entries)
+          if (e.key is String && e.value is num)
+            e.key as String: (e.value as num).toDouble(),
+      },
+      mapVisited: j['mapVisited'] as bool? ?? (levels['franchise'] ?? 0) > 0,
     );
   }
 }

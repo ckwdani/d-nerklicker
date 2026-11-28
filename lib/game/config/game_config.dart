@@ -49,6 +49,9 @@ class GameConfig {
     this.cutterShortPortion = 0.25,
     this.autoRestock = false,
     this.renovation = 0,
+    this.chainOwned = false,
+    this.branchIncomeFactor = 1,
+    this.branchRampFactor = 1,
   });
 
   /// Segmente rund um den Spieß.
@@ -214,6 +217,17 @@ class GameConfig {
   /// Renovierungsstufe der Bude, 0 = Schmuddelbude. Bestimmt den Hintergrund.
   final int renovation;
 
+  // ---------- Restaurant-Kette ----------
+
+  /// Ist die Franchise-Lizenz gekauft? Dann gibt es die Restaurantkarte.
+  final bool chainOwned;
+
+  /// Faktor auf den positiven Ertrag aller Filialen (Filialleiter).
+  final double branchIncomeFactor;
+
+  /// Faktor auf die Anlaufzeit umkämpfter Standorte (Marketing, < 1 = schneller).
+  final double branchRampFactor;
+
   GameConfig copyWith({
     int? cols,
     int? rows,
@@ -258,6 +272,9 @@ class GameConfig {
     double? cutterShortPortion,
     bool? autoRestock,
     int? renovation,
+    bool? chainOwned,
+    double? branchIncomeFactor,
+    double? branchRampFactor,
   }) {
     return GameConfig(
       cols: cols ?? this.cols,
@@ -304,6 +321,9 @@ class GameConfig {
       cutterShortPortion: cutterShortPortion ?? this.cutterShortPortion,
       autoRestock: autoRestock ?? this.autoRestock,
       renovation: renovation ?? this.renovation,
+      chainOwned: chainOwned ?? this.chainOwned,
+      branchIncomeFactor: branchIncomeFactor ?? this.branchIncomeFactor,
+      branchRampFactor: branchRampFactor ?? this.branchRampFactor,
     );
   }
 }
