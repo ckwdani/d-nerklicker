@@ -172,13 +172,13 @@ class GameState {
     math.Random? random,
     this.doener = 0,
     this.total = 0,
-    Set<String>? owned,
+    Map<String, int>? levels,
     this.money = 0,
     this.satisfaction = 0,
     this.meatLeft = 1,
     this.stock = 0,
   }) : rng = random ?? math.Random(),
-       owned = owned ?? {} {
+       levels = levels ?? {} {
     shownDoener = doener;
     _buildGrid();
   }
@@ -186,7 +186,9 @@ class GameState {
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
   GameConfig config;
   final math.Random rng;
-  final Set<String> owned;
+
+  /// Gekaufte Upgrade-Stufen je Upgrade-ID.
+  final Map<String, int> levels;
 
   int doener;
   int total;
@@ -302,6 +304,8 @@ class GameState {
     flyers.clear();
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
+    levels.clear();
+    applyConfig(buildConfig(levels));
   }
 
   // ---------- Zeit ----------
@@ -730,6 +734,24 @@ class GameState {
     final p =
         config.basePrice + config.pricePerSatisfaction * effectiveSatisfaction;
     return (p * 100).roundToDouble() / 100;
+  }
+
+  // ---------- Upgrades ----------
+
+  int levelOf(String id) => levels[id] ?? 0;
+
+  /// Kann die nächste Stufe gekauft werden?
+  bool canBuyUpgrade(Upgrade u) => money >= u.nextCost(levelOf(u.id));
+
+  /// Nächste Stufe kaufen. Gibt false zurück, wenn das nicht geht.
+  bool buyUpgrade(String id) {
+    final u = upgradeById(id);
+    if (u == null || !canBuyUpgrade(u)) return false;
+    money -= u.nextCost(levelOf(id));
+    levels[id] = levelOf(id) + 1;
+    applyConfig(buildConfig(levels));
+    onChanged?.call();
+    return true;
   }
 
   /// Neuen Spieß kaufen. Reicht das Geld nicht, geht die ganze Kasse drauf,

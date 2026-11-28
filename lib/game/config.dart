@@ -150,55 +150,105 @@ class GameConfig {
   }
 }
 
-/// Ein Upgrade verändert die Basiswerte.
+/// Ein Upgrade mit Stufen. Jede Stufe kostet mehr Geld und verändert die
+/// Basiswerte etwas mehr. Die Stufen sind nach oben offen.
 class Upgrade {
   const Upgrade({
     required this.id,
     required this.name,
-    required this.cost,
+    required this.description,
+    required this.baseCost,
+    required this.costGrowth,
     required this.apply,
+    required this.effect,
   });
 
   final String id;
   final String name;
-  final int cost;
-  final GameConfig Function(GameConfig c) apply;
+
+  /// Kurzbeschreibung für die Upgrade-Leiste.
+  final String description;
+
+  /// Preis für Stufe 1 in Euro. Jede weitere Stufe kostet [costGrowth]-mal
+  /// so viel wie die vorige.
+  final double baseCost;
+  final double costGrowth;
+
+  /// Wendet das Upgrade auf der angegebenen Stufe (ab 1) an.
+  final GameConfig Function(GameConfig c, int level) apply;
+
+  /// Kurzer Text für die Wirkung, z. B. „12,0 s pro Runde“.
+  final String Function(GameConfig c) effect;
+
+  /// Preis der nächsten Stufe, wenn gerade [level] gekauft ist.
+  double nextCost(int level) =>
+      (baseCost * math.pow(costGrowth, level) * 100).roundToDouble() / 100;
 }
 
-/// Hier kommen später die Upgrades rein, zum Beispiel:
-///
-/// ```dart
-/// Upgrade(
-///   id: 'grill2',
-///   name: 'Stärkerer Grill',
-///   cost: 50,
-///   apply: (c) => c.copyWith(cookRate: c.cookRate * 1.5),
-/// ),
-/// Upgrade(
-///   id: 'sosse',
-///   name: 'Hausgemachte Knoblauchsoße',
-///   cost: 80,
-///   apply: (c) => c.copyWith(satisfactionBonus: c.satisfactionBonus + 30),
-/// ),
-/// Upgrade(
-///   id: 'theke',
-///   name: 'Saubere Theke',
-///   cost: 150,
-///   apply: (c) => c.copyWith(satisfactionGain: c.satisfactionGain * 1.5),
-/// ),
-/// ```
+String _de(double v, int digits) =>
+    v.toStringAsFixed(digits).replaceAll('.', ',');
+
+/// Ab dieser Stufe auf allen Start-Upgrades wird die nächste Upgrade-Stufe
+/// freigeschaltet (vorerst nur ein Platzhalter).
+const int nextTierUnlockLevel = 5;
+
+/// Die Start-Upgrades. Weitere kommen dazu, sobald alle Start-Upgrades auf
+/// [nextTierUnlockLevel] sind (siehe [nextTierUnlocked]).
 ///
 /// Hinweis: `cols` und `rows` legen das Fleischraster fest. Ändert ein
 /// Upgrade sie, wird der Spieß neu aufgebaut (siehe [GameState.applyConfig]).
-final List<Upgrade> upgrades = [];
+final List<Upgrade> upgrades = [
+  Upgrade(
+    id: 'drehung',
+    name: 'Schnellere Drehung',
+    description: 'Der Spieß dreht sich schneller.',
+    baseCost: 15,
+    costGrowth: 2.2,
+    // +20 % Drehgeschwindigkeit je Stufe: 12 s → 6 s pro Runde auf Stufe 5.
+    apply: (c, l) => c.copyWith(rotSpeed: c.rotSpeed * (1 + 0.2 * l)),
+    effect: (c) => '${_de(math.pi * 2 / c.rotSpeed, 1)} s pro Runde',
+  ),
+  Upgrade(
+    id: 'heizung',
+    name: 'Besseres Heating',
+    description: 'Der Grill brät das Fleisch schneller durch.',
+    baseCost: 20,
+    costGrowth: 2.2,
+    // +30 % Bratgeschwindigkeit je Stufe: 2,5× auf Stufe 5.
+    apply: (c, l) => c.copyWith(cookRate: c.cookRate * (1 + 0.3 * l)),
+    effect: (c) => '${_de(c.cookRate / baseConfig.cookRate, 1)}× Hitze',
+  ),
+  Upgrade(
+    id: 'messer',
+    name: 'Besseres Messer',
+    description: 'Ein Schnitt ergibt mehr Dürüm.',
+    baseCost: 25,
+    costGrowth: 2.3,
+    // +1 Dürüm pro Schnitt je Stufe.
+    apply: (c, l) => c.copyWith(yieldPerCut: c.yieldPerCut + l),
+    effect: (c) => '${c.yieldPerCut} Dürüm pro Schnitt',
+  ),
+];
+
+Upgrade? upgradeById(String id) {
+  for (final u in upgrades) {
+    if (u.id == id) return u;
+  }
+  return null;
+}
+
+/// Sind alle Start-Upgrades auf [nextTierUnlockLevel]?
+bool nextTierUnlocked(Map<String, int> levels) =>
+    upgrades.every((u) => (levels[u.id] ?? 0) >= nextTierUnlockLevel);
 
 const GameConfig baseConfig = GameConfig();
 
-/// Baut die aktuelle Konfiguration aus Basiswerten und gekauften Upgrades.
-GameConfig buildConfig(Set<String> owned) {
+/// Baut die aktuelle Konfiguration aus Basiswerten und Upgrade-Stufen.
+GameConfig buildConfig(Map<String, int> levels) {
   var c = baseConfig;
   for (final u in upgrades) {
-    if (owned.contains(u.id)) c = u.apply(c);
+    final l = math.max(0, levels[u.id] ?? 0);
+    if (l > 0) c = u.apply(c, l);
   }
   return c;
 }

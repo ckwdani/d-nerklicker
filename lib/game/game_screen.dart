@@ -41,6 +41,7 @@ class _GameScreenState extends State<GameScreen>
   Size? _bgSize;
   int? _pointer;
   bool _hintVisible = true;
+  bool _upgradesOpen = false;
   bool _resetArmed = false;
   Timer? _resetTimer;
   bool _reduceMotion = false;
@@ -53,10 +54,10 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _game = GameState(
-      config: buildConfig(save.owned),
+      config: buildConfig(save.levels),
       doener: save.doener,
       total: save.total,
-      owned: {...save.owned},
+      levels: {...save.levels},
       money: save.money,
       satisfaction: save.satisfaction,
       meatLeft: save.meatLeft,
@@ -86,7 +87,7 @@ class _GameScreenState extends State<GameScreen>
       SaveData(
         doener: _game.doener,
         total: _game.total,
-        owned: _game.owned,
+        levels: _game.levels,
         money: _game.money,
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
@@ -294,6 +295,7 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
+              _upgradePanel(constraints.biggest),
               _newSpitOverlay(),
               Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
@@ -637,6 +639,267 @@ class _GameScreenState extends State<GameScreen>
       ),
     );
   }
+
+  // ---------- Upgrades ----------
+
+  /// Upgrade-Leiste rechts. Auf breiten Bildschirmen immer offen, auf
+  /// schmalen als Schublade mit Lasche am rechten Rand.
+  Widget _upgradePanel(Size size) {
+    final wide = size.width >= 720;
+    final width = wide ? 290.0 : (size.width - 56).clamp(200.0, 300.0);
+    final open = wide || _upgradesOpen;
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      top: 0,
+      bottom: 0,
+      right: open ? 0 : -width,
+      width: width + (wide ? 0 : 40),
+      child: SafeArea(
+        left: false,
+        child: Row(
+          children: [
+            if (!wide) _upgradeTab(),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 96, 10, 90),
+                child: _upgradeList(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Lasche zum Auf- und Zuklappen, mit Punkt wenn etwas bezahlbar ist.
+  Widget _upgradeTab() {
+    return Align(
+      alignment: Alignment.center,
+      child: ValueListenableBuilder<int>(
+        valueListenable: _stats,
+        builder: (context, _, _) {
+          final affordable = upgrades.any(_game.canBuyUpgrade);
+          return Material(
+            key: const ValueKey('upgrade-tab'),
+            color: const Color(0xF21B1512),
+            shape: const RoundedRectangleBorder(
+              side: BorderSide(color: Color(0xFFF0A23A), width: 2),
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(12)),
+            ),
+            child: InkWell(
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(12),
+              ),
+              onTap: () => setState(() => _upgradesOpen = !_upgradesOpen),
+              child: SizedBox(
+                width: 40,
+                height: 130,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    RotatedBox(
+                      quarterTurns: 3,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _upgradesOpen
+                                  ? Icons.keyboard_arrow_down
+                                  : Icons.keyboard_arrow_up,
+                              size: 18,
+                              color: const Color(0xFFFFD38A),
+                            ),
+                            const SizedBox(width: 4),
+                            const Text(
+                              'Upgrades',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFFFD38A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (affordable && !_upgradesOpen)
+                      const Positioned(
+                        top: 8,
+                        right: 8,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xFF7BD35A),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox(width: 9, height: 9),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _upgradeList() {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xF21B1512),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF0A23A), width: 2),
+        boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 20)],
+      ),
+      child: ValueListenableBuilder<int>(
+        valueListenable: _stats,
+        builder: (context, _, _) {
+          final unlocked = nextTierUnlocked(_game.levels);
+          return ListView(
+            padding: const EdgeInsets.all(10),
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
+                child: Text(
+                  'Upgrades',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFFFD38A),
+                  ),
+                ),
+              ),
+              for (final u in upgrades) _upgradeCard(u),
+              if (unlocked)
+                Container(
+                  key: const ValueKey('next-tier'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFF7BD35A)),
+                  ),
+                  child: const Text(
+                    'Neue Upgrades freigeschaltet: to be implemented',
+                    style: TextStyle(fontSize: 13, color: Color(0xFFB8F08F)),
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
+                  child: Text(
+                    'Neue Upgrades gibt es, wenn alle auf Stufe '
+                    '$nextTierUnlockLevel sind.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.3,
+                      color: Color(0xFFA8998A),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _upgradeCard(Upgrade u) {
+    final level = _game.levelOf(u.id);
+    final cost = u.nextCost(level);
+    final canBuy = _game.canBuyUpgrade(u);
+    final now = u.effect(_game.config);
+    final next = u.effect(buildConfig({..._game.levels, u.id: level + 1}));
+    return Container(
+      key: ValueKey('upgrade-${u.id}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A211C),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF4A3E36)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _upgradeIcon(u.id),
+                size: 20,
+                color: const Color(0xFFF0A23A),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  u.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFF3E6D6),
+                  ),
+                ),
+              ),
+              Text(
+                'Stufe $level',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFF0A23A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            u.description,
+            style: const TextStyle(fontSize: 12, color: Color(0xFFCDBFAF)),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$now → $next',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFFB8F08F),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: ValueKey('buy-${u.id}'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFF0A23A),
+                foregroundColor: const Color(0xFF1B1512),
+                disabledBackgroundColor: const Color(0xFF3A302A),
+                disabledForegroundColor: const Color(0xFF8A7B6E),
+                minimumSize: const Size(44, 40),
+              ),
+              onPressed: canBuy
+                  ? () {
+                      if (_game.buyUpgrade(u.id)) {
+                        HapticFeedback.mediumImpact();
+                      }
+                    }
+                  : null,
+              child: Text('Stufe ${level + 1} · ${formatEuro(cost)}'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  IconData _upgradeIcon(String id) => switch (id) {
+    'drehung' => Icons.autorenew,
+    'heizung' => Icons.local_fire_department,
+    'messer' => Icons.content_cut,
+    _ => Icons.upgrade,
+  };
 
   Widget _resetButton() {
     return Material(

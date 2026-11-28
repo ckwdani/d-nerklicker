@@ -72,24 +72,24 @@ void main() {
     expect(g.endCut(), CutResult.missed);
   });
 
-  test('browning is exactly one tenth of the previous rate', () {
+  test('browning scales linearly with the configured cook rate', () {
     final slow = newGame();
     final previous = GameState(config: baseConfig.copyWith(cookRate: 0.2));
     slow.done.fillRange(0, slow.done.length, 0);
     previous.done.fillRange(0, previous.done.length, 0);
     slow.cook(1);
     previous.cook(1);
-    expect(baseConfig.cookRate, 0.02);
+    expect(baseConfig.cookRate, 0.08);
     for (var i = 0; i < slow.done.length; i++) {
-      expect(slow.done[i], closeTo(previous.done[i] / 10, 1e-8));
+      expect(slow.done[i], closeTo(previous.done[i] * 0.08 / 0.2, 1e-8));
     }
   });
 
-  test('raw meat stays raw after two turns and eventually browns', () {
+  test('raw meat stays raw after one turn and eventually browns', () {
     final g = newGame();
     swipe(g, 0.05, 0.95);
     final turn = tau / g.config.rotSpeed;
-    for (var t = 0.0; t < turn * 2; t += 1 / 60) {
+    for (var t = 0.0; t < turn; t += 1 / 60) {
       g.update(1 / 60);
     }
     expect(g.done.reduce(math.min), lessThan(g.config.minDone));
@@ -220,18 +220,55 @@ void main() {
     expect(g.money, closeTo(price * 3, 1e-9));
   });
 
-  test('Upgrades verändern die Konfiguration', () {
-    upgrades.add(
-      Upgrade(
-        id: 'test',
-        name: 'Test',
-        cost: 1,
-        apply: (c) => c.copyWith(yieldPerCut: c.yieldPerCut + 2),
-      ),
+  test('drei Start-Upgrades, Preise steigen mit jeder Stufe', () {
+    expect(upgrades.map((u) => u.id), ['drehung', 'heizung', 'messer']);
+    for (final u in upgrades) {
+      expect(u.nextCost(1), greaterThan(u.nextCost(0)));
+    }
+    expect(upgradeById('drehung')!.nextCost(0), 15);
+  });
+
+  test('Upgrade-Stufen verändern die Konfiguration, auch über 5', () {
+    final c = buildConfig({'drehung': 5, 'heizung': 2, 'messer': 3});
+    expect(c.rotSpeed, closeTo(baseConfig.rotSpeed * 2, 1e-12));
+    expect(c.cookRate, closeTo(baseConfig.cookRate * 1.6, 1e-12));
+    expect(c.yieldPerCut, 4);
+    expect(buildConfig({'messer': 9}).yieldPerCut, 10);
+  });
+
+  test('Upgrade kaufen kostet Geld und hebt die Stufe', () {
+    final g = newGame();
+    expect(g.buyUpgrade('messer'), isFalse);
+    g.money = 100;
+    expect(g.buyUpgrade('messer'), isTrue);
+    expect(g.levelOf('messer'), 1);
+    expect(g.money, 75);
+    expect(g.config.yieldPerCut, 2);
+    // Besseres Messer: ein Schnitt gibt jetzt 2 Dürüm auf die Theke.
+    var sold = 0;
+    g.onSold = () => sold++;
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    while (g.flyers.isNotEmpty) {
+      g.update(1 / 60);
+    }
+    expect(g.stock + sold, 2);
+  });
+
+  test('Stufen sind offen, nur das Geld begrenzt', () {
+    final g = newGame();
+    g.money = 1e9;
+    for (var i = 0; i < 8; i++) {
+      expect(g.buyUpgrade('drehung'), isTrue);
+    }
+    expect(g.levelOf('drehung'), 8);
+  });
+
+  test('nächste Upgrades erst, wenn alle auf Stufe 5 sind', () {
+    expect(nextTierUnlocked(const {'drehung': 5, 'heizung': 5}), isFalse);
+    expect(
+      nextTierUnlocked(const {'drehung': 7, 'heizung': 5, 'messer': 5}),
+      isTrue,
     );
-    addTearDown(upgrades.clear);
-    expect(buildConfig({}).yieldPerCut, 1);
-    expect(buildConfig({'test'}).yieldPerCut, 3);
   });
 
   test('Spielstand übersteht JSON', () {
@@ -239,7 +276,7 @@ void main() {
       const SaveData(
         doener: 5,
         total: 9,
-        owned: {'a'},
+        levels: {'messer': 2},
         money: 12.5,
         satisfaction: 40,
         meatLeft: 0.3,
@@ -251,7 +288,7 @@ void main() {
     expect(d.meatLeft, 0.3);
     expect(d.doener, 5);
     expect(d.total, 9);
-    expect(d.owned, {'a'});
+    expect(d.levels, {'messer': 2});
     expect(d.stock, 2);
   });
 
