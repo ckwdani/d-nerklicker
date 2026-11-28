@@ -9,12 +9,15 @@
 /// * `upgrades_animals.dart`: Tierart der Farm (Fleischqualität, Gen-Labor)
 /// * `genetics.dart`: Gen-Labor (Tech-Tree, Kreuzen), noch ohne Logik
 /// * `upgrades_profi.dart`: Gerät, Dichte, Renovierung, Einkäufer (ab Farmland)
+/// * `upgrades_chain.dart`: Restaurant-Kette und Standorte der
+///   Restaurantkarte (ab fertig renovierter Bude)
 library;
 
 import 'dart:math' as math;
 
 import 'config/game_config.dart';
 import 'config/upgrade.dart';
+import 'config/upgrades_chain.dart';
 import 'config/upgrades_animals.dart';
 import 'config/upgrades_farm.dart';
 import 'config/upgrades_profi.dart';
@@ -24,6 +27,7 @@ import 'config/upgrades_tier_two.dart';
 export 'config/game_config.dart';
 export 'config/genetics.dart';
 export 'config/upgrade.dart';
+export 'config/upgrades_chain.dart';
 export 'config/upgrades_animals.dart';
 export 'config/upgrades_farm.dart';
 export 'config/upgrades_profi.dart';
@@ -37,6 +41,7 @@ List<Upgrade> get allUpgrades => [
   ...profiUpgrades,
   ...cutterUpgrades,
   ...farmUpgrades,
+  ...chainUpgrades,
 ];
 
 /// Ist die Wiese gekauft?
@@ -52,6 +57,10 @@ bool upgradeAvailable(Upgrade u, Map<String, int> levels) {
     return hasFarmland(levels);
   }
   if (tierTwoUpgrades.contains(u)) return nextTierUnlocked(levels);
+  if (chainUpgrades.contains(u)) {
+    if (!chainUnlocked(levels)) return false;
+    return u.id == 'franchise' || hasChain(levels);
+  }
   return true;
 }
 
@@ -61,6 +70,15 @@ Upgrade? upgradeById(String id) {
   }
   return null;
 }
+
+/// Ist die Bude auf der letzten Renovierungsstufe? Dann erscheint die
+/// Spalte der Restaurant-Kette.
+bool chainUnlocked(Map<String, int> levels) =>
+    (levels['renovierung'] ?? 0) >= renovationNames.length - 1;
+
+/// Ist die Franchise-Lizenz gekauft (Restaurantkarte offen)?
+bool hasChain(Map<String, int> levels) =>
+    chainUnlocked(levels) && (levels['franchise'] ?? 0) > 0;
 
 /// Ist der genetische Tech-Tree (Gen-Labor) freigeschaltet? Das passiert,
 /// sobald die Tierart der Farm Stufe [geneLabUnlockLevel] erreicht.

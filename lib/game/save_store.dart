@@ -15,6 +15,9 @@ class SaveData {
     this.farmAnimals,
     this.farmVisited = false,
     this.spits = 0,
+    this.restaurants = const {},
+    this.mapVisited = false,
+    this.cutterMeatLeft = 1,
     this.gateSpits = 0,
   });
 
@@ -47,6 +50,15 @@ class SaveData {
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
 
+  /// Gekaufte Filialen: Standort-ID → Sekunden im Besitz.
+  final Map<String, double> restaurants;
+
+  /// Wurde die Restaurantkarte schon einmal geöffnet?
+  final bool mapVisited;
+
+  /// Restfleisch am hinteren Spieß des Geräts 0..1.
+  final double cutterMeatLeft;
+
   /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
   final int gateSpits;
 
@@ -61,6 +73,9 @@ class SaveData {
     'farmAnimals': ?farmAnimals,
     'farmVisited': farmVisited,
     'spits': spits,
+    'restaurants': restaurants,
+    'mapVisited': mapVisited,
+    'cutterMeatLeft': cutterMeatLeft,
     'gateSpits': gateSpits,
   };
 
@@ -104,6 +119,16 @@ class SaveData {
       stock: (j['stock'] as num?)?.toInt() ?? 0,
       farmAnimals: (j['farmAnimals'] as num?)?.toInt(),
       spits: (j['spits'] as num?)?.toInt() ?? 0,
+      restaurants: {
+        for (final e in ((j['restaurants'] as Map?) ?? const {}).entries)
+          if (e.key is String && e.value is num)
+            e.key as String: (e.value as num).toDouble(),
+      },
+      mapVisited: j['mapVisited'] as bool? ?? (levels['franchise'] ?? 0) > 0,
+      cutterMeatLeft: ((j['cutterMeatLeft'] as num?)?.toDouble() ?? 1).clamp(
+        0.0,
+        1.0,
+      ),
       // Fertige Spieße der Farm von vor dem Tor liegen jetzt am Tor.
       gateSpits: math.max(
         0,
