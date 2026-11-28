@@ -672,12 +672,14 @@ class _GameScreenState extends State<GameScreen>
 
   // ---------- Farms ----------
 
-  /// Breite der Wiese: Sie endet mitten im Spieß, damit er am Rand
-  /// sichtbar bleibt.
+  /// Breite der Wiese: Auf breiten Bildschirmen endet sie mitten im Spieß,
+  /// damit er am Rand sichtbar bleibt.
   double _farmWidth(Size size) {
     final l = _game.layout!;
     final wide = size.width >= 720;
-    return wide ? l.cx - l.rt * 0.4 : l.cx + l.rt * 0.5;
+    // Auf schmalen Bildschirmen fast ganz breit, nur ein Streifen Laden
+    // bleibt am Rand sichtbar.
+    return wide ? l.cx - l.rt * 0.4 : size.width - 52;
   }
 
   /// Wiese als Overlay, fährt von links herein.
