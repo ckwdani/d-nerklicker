@@ -7,12 +7,21 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('App startet mit Zähler bei 0', (tester) async {
+  testWidgets('Oben stehen Zufriedenheit, Kasse und verfügbare Dürüm', (
+    tester,
+  ) async {
     await tester.pumpWidget(const DoenerklickerApp());
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('Dürüm'), findsOneWidget);
+    expect(find.text('Zufriedenheit / 200'), findsOneWidget);
+    expect(find.text('Kasse'), findsOneWidget);
+    expect(find.text('0,00'), findsOneWidget);
+    expect(find.text('Dürüm da'), findsOneWidget);
     expect(find.text('Neu starten'), findsOneWidget);
+    // Alle drei Werte sitzen im oberen Viertel des Bildschirms.
+    for (final key in ['satisfaction', 'money']) {
+      expect(tester.getCenter(find.byKey(ValueKey(key))).dy, lessThan(150));
+    }
+    expect(tester.getCenter(find.text('Dürüm da')).dy, lessThan(150));
   });
 
   for (final size in [const Size(800, 600), const Size(390, 844)]) {
