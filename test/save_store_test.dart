@@ -25,6 +25,13 @@ void main() {
     }
   });
 
+  test('Restfleisch am Spieß des Geräts wird gespeichert', () {
+    expect(SaveData.fromJson({}).cutterMeatLeft, 1);
+    expect(SaveData.fromJson({'cutterMeatLeft': 2}).cutterMeatLeft, 1);
+    const save = SaveData(cutterMeatLeft: 0.4);
+    expect(SaveData.fromJson(save.toJson()).cutterMeatLeft, 0.4);
+  });
+
   test('Alte Farms werden zu Behausungen der einen Farm', () {
     final d = SaveData.fromJson({
       'levels': {'farmland': 1, 'farm': 3},

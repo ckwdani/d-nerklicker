@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
@@ -50,6 +51,7 @@ class _GameScreenState extends State<GameScreen>
   Size? _bgSize;
   int _bgIngredients = 0;
   int _bgRenovation = 0;
+  bool _bgCutter = false;
   int? _pointer;
   bool _hintVisible = true;
   bool _upgradesOpen = false;
@@ -85,6 +87,7 @@ class _GameScreenState extends State<GameScreen>
       farmTimer: save.farmTimer,
       spits: save.spits,
       restaurants: save.restaurants,
+      cutterMeatLeft: save.cutterMeatLeft,
       gateSpits: save.gateSpits,
     );
     _hintVisible = _game.total == 0;
@@ -122,6 +125,7 @@ class _GameScreenState extends State<GameScreen>
         spits: _game.spits,
         restaurants: Map.of(_game.restaurants),
         mapVisited: _mapVisited,
+        cutterMeatLeft: _game.cutterSpit.meatLeft,
         gateSpits: _game.gate.pending(_game.config),
       ),
     );
@@ -188,13 +192,18 @@ class _GameScreenState extends State<GameScreen>
   void _ensureLayout(Size size) {
     final ingredients = _game.config.ingredients;
     final renovation = _game.config.renovation;
+    final cutter = _game.config.cutterOwned;
     if (_bgSize == size &&
         _bgIngredients == ingredients &&
-        _bgRenovation == renovation) {
+        _bgRenovation == renovation &&
+        _bgCutter == cutter) {
       return;
     }
     _bgRenovation = renovation;
-    if (_bgSize != size) _game.layout = ShopLayout.fromSize(size);
+    if (_bgSize != size || _bgCutter != cutter) {
+      _game.layout = ShopLayout.fromSize(size, withCutter: cutter);
+    }
+    _bgCutter = cutter;
     _bgSize = size;
     _bgIngredients = ingredients;
     _bg?.dispose();
@@ -363,6 +372,7 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               _newSpitOverlay(),
+              _cutterSpitButton(),
               _farmButton(constraints.biggest),
               _mapButton(constraints.biggest),
               _upgradePanel(constraints.biggest),
@@ -541,29 +551,54 @@ class _GameScreenState extends State<GameScreen>
   Widget _statsRow() {
     return ValueListenableBuilder<int>(
       valueListenable: _stats,
-      builder: (context, _, _) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          IgnorePointer(
-            child: _chip(
-              key: const ValueKey('meat'),
-              icon: Icons.kebab_dining,
-              iconColor: const Color(0xFFC98A4B),
-              label: GameScreenStrings.spitStatus(
-                (_game.meatLeft * 100).ceil(),
-                _game.spits,
+      builder: (context, _, _) {
+        // Mit dem Gerät auf schmalen Bildschirmen beide Füllstände kurz
+        // halten, damit die Zeile nicht umbricht.
+        final compact =
+            _game.config.cutterOwned && MediaQuery.sizeOf(context).width < 720;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            IgnorePointer(
+              child: _chip(
+                key: const ValueKey('meat'),
+                icon: Icons.kebab_dining,
+                iconColor: const Color(0xFFC98A4B),
+                label: GameScreenStrings.spitStatus(
+                  (_game.meatLeft * 100).ceil(),
+                  _game.spits,
+                  compact: compact,
+                ),
+                bar: _game.meatLeft,
+                barColor: const Color(0xFFC98A4B),
+                barWidth: compact ? 48 : 86,
               ),
-              bar: _game.meatLeft,
-              barColor: const Color(0xFFC98A4B),
             ),
-          ),
-          _soundButton(),
-          _resetButton(),
-        ],
-      ),
+            if (_game.config.cutterOwned)
+              IgnorePointer(
+                child: _chip(
+                  key: const ValueKey('cutter-meat'),
+                  icon: Icons.precision_manufacturing,
+                  iconColor: const Color(0xFF8FB3C8),
+                  label: GameScreenStrings.cutterStatus(
+                    (_game.cutterSpit.meatLeft * 100).ceil(),
+                    compact: compact,
+                  ),
+                  bar: _game.cutterSpit.meatLeft,
+                  barColor: _game.cutterSpit.empty
+                      ? const Color(0xFFF0A23A)
+                      : const Color(0xFF8FB3C8),
+                  barWidth: compact ? 48 : 86,
+                ),
+              ),
+            _soundButton(),
+            _resetButton(),
+          ],
+        );
+      },
     );
   }
 
@@ -574,6 +609,7 @@ class _GameScreenState extends State<GameScreen>
     required String label,
     double? bar,
     Color? barColor,
+    double barWidth = 86,
   }) {
     return Container(
       key: key,
@@ -606,7 +642,7 @@ class _GameScreenState extends State<GameScreen>
           if (bar != null) ...[
             const SizedBox(height: 4),
             SizedBox(
-              width: 86,
+              width: barWidth,
               height: 4,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(2),
@@ -620,6 +656,87 @@ class _GameScreenState extends State<GameScreen>
           ],
         ],
       ),
+    );
+  }
+
+  /// Leerer Spieß des Geräts: kleiner Knopf über dem hinteren Grill. Nimmt
+  /// zuerst einen Spieß vom Lager, sonst wird gekauft.
+  Widget _cutterSpitButton() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _stats,
+      builder: (context, _, _) {
+        final l = _game.layout!;
+        if (!_game.cutterSpitEmpty || _farmOpen || !l.withCutter) {
+          return const SizedBox.shrink();
+        }
+        final b = l.backSpit;
+        final stored = _game.spits > 0;
+        final cost = _game.config.newSpitCost;
+        final label = stored
+            ? GameScreenStrings.cutterSpitFromStock
+            : GameScreenStrings.cutterSpitBuy(
+                formatEuro(math.min(cost, _game.money)),
+              );
+        final width = math.min(200.0, l.size.width - 8);
+        final cx = b.cx.clamp(width / 2 + 4, l.size.width - width / 2 - 4);
+        return Positioned(
+          key: const ValueKey('cutter-spit'),
+          left: cx - width / 2,
+          width: width,
+          // Mitten auf dem hinteren Gehäuse: frei von Farms-Schild und Lampe.
+          top: b.backCase.center.dy - 22,
+          height: 44,
+          child: Semantics(
+            button: true,
+            label: GameScreenStrings.cutterSpitSemantics,
+            child: Center(
+              child: Material(
+                color: const Color(0xF21B1512),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  side: const BorderSide(color: Color(0xFFF0A23A), width: 2),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(15),
+                  onTap: () {
+                    if (!_game.useStoredCutterSpit()) _game.buyCutterSpit();
+                    HapticFeedback.mediumImpact();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.autorenew,
+                          size: 15,
+                          color: Color(0xFFFFD38A),
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFFFD38A),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

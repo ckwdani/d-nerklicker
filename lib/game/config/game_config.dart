@@ -57,6 +57,7 @@ class GameConfig {
     this.cutterNormalPortion = 0.7,
     this.cutterBigPortion = 1.0,
     this.cutterShortPortion = 0.25,
+    this.cutterWearFactor = 1,
     this.autoRestock = false,
     this.renovation = 0,
     this.chainOwned = false,
@@ -283,6 +284,10 @@ class GameConfig {
 
   final double cutterShortPortion;
 
+  /// Abnutzung des hinteren Spießes je Schnitt, relativ zu einem
+  /// Handschnitt gleicher Größe ([wearPerFullCut]).
+  final double cutterWearFactor;
+
   // ---------- Einkäufer ----------
 
   /// Kauft automatisch einen neuen Spieß, wenn der alte leer ist. Nimmt
@@ -368,6 +373,7 @@ class GameConfig {
     double? cutterNormalPortion,
     double? cutterBigPortion,
     double? cutterShortPortion,
+    double? cutterWearFactor,
     bool? autoRestock,
     int? renovation,
     bool? chainOwned,
@@ -432,6 +438,7 @@ class GameConfig {
       cutterNormalPortion: cutterNormalPortion ?? this.cutterNormalPortion,
       cutterBigPortion: cutterBigPortion ?? this.cutterBigPortion,
       cutterShortPortion: cutterShortPortion ?? this.cutterShortPortion,
+      cutterWearFactor: cutterWearFactor ?? this.cutterWearFactor,
       autoRestock: autoRestock ?? this.autoRestock,
       renovation: renovation ?? this.renovation,
       chainOwned: chainOwned ?? this.chainOwned,

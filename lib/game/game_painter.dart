@@ -10,6 +10,16 @@ import 'game_state.dart';
 const _ink = Color(0xFF392922);
 const _cream = Color(0xFFFFE8B6);
 
+/// Grundfarbe der Wand je Renovierungsstufe (wie in shop_walls.dart).
+const _wallBase = [
+  Color(0xFFB29C76),
+  Color(0xFFE4EDDA),
+  Color(0xFFF0E5C9),
+  Color(0xFFF0C996),
+  Color(0xFF38314B),
+  Color(0xFFFFDFAC),
+];
+
 /// Zeichnet Hintergrund, Spieß und alle Effekte eines Frames.
 class GamePainter extends CustomPainter {
   GamePainter({
@@ -31,8 +41,15 @@ class GamePainter extends CustomPainter {
     final g = state.layout;
     if (g == null) return;
     if (background != null) canvas.drawPicture(background!);
-    _drawSpit(canvas, g);
-    if (state.config.cutterOwned) _drawCutter(canvas, g);
+    if (state.config.cutterOwned && g.withCutter) _drawBackSpit(canvas, g);
+    _drawSpit(
+      canvas,
+      g,
+      state.done,
+      state.noise,
+      state.rot,
+      state.shownMeatScale,
+    );
     _drawEffects(canvas, g);
     // Ab „Neue Fliesen“ ist die Fliege weg.
     if (!reduceMotion && state.config.renovation < 2) _drawFly(canvas);
@@ -44,108 +61,196 @@ class GamePainter extends CustomPainter {
     }
   }
 
-  /// Der Gerät: Motor und senkrechte Führung mit einem Messerschlitten.
-  void _drawCutter(Canvas c, ShopLayout g) {
+  /// Hinterer Spieß mit dem Gerät, leicht im Dunst der Wandfarbe.
+  void _drawBackSpit(Canvas c, ShopLayout g) {
+    final b = g.backSpit;
+    final spit = state.cutterSpit;
+    final u = b.cutterScale;
+    final area = Rect.fromLTRB(
+      b.cutterRailX - 30 * u,
+      b.backCase.top - 40 * u,
+      b.backCase.right + 10,
+      b.backCase.bottom + 4,
+    );
+    c.saveLayer(area, Paint());
+    _drawSpit(
+      c,
+      b,
+      spit.done,
+      spit.noise,
+      spit.rot,
+      spit.shownMeatScale,
+      glowWidth: 1.02,
+      glowAlpha: spit.empty ? 0.35 : 0.6,
+    );
+    _drawCutter(c, b, spit.shownMeatScale, spit.meatLeft);
+    // Dunst in Wandfarbe und etwas Schatten: Der Spieß steht weiter hinten.
+    final haze = _wallBase[state.config.renovation.clamp(0, 5)];
+    c.drawRect(
+      area,
+      Paint()
+        ..color = haze.withValues(alpha: 0.18)
+        ..blendMode = BlendMode.srcATop,
+    );
+    c.drawRect(
+      area,
+      Paint()
+        ..color = const Color(0x0F000000)
+        ..blendMode = BlendMode.srcATop,
+    );
+    c.restore();
+  }
+
+  /// Der Gerät: Motor und senkrechte Führung mit einem Messerschlitten,
+  /// links am hinteren Spieß [g]. Alle Maße wachsen mit dessen Größe.
+  void _drawCutter(Canvas c, ShopLayout g, double meatScale, double meatLeft) {
     final s = state;
+    final u = g.cutterScale;
+    final empty = meatLeft <= 0;
     final height = g.bot - g.top;
     final top = g.top + height * 0.1;
     final bottom = g.bot - height * 0.1;
-    final railX = math.max(21.0, g.skewerZone.left - 18);
-    final angle = (reduceMotion ? 0.0 : s.cutterMotionPhase) * tau;
+    final railX = g.cutterRailX;
+    // Leer: Der Schlitten parkt oben.
+    final angle = (reduceMotion || empty ? 0.0 : s.cutterMotionPhase) * tau;
     final stroke = (1 - math.cos(angle)) / 2;
     final y = top + (bottom - top) * stroke;
-    final reach = s.shownMeatScale == 0
-        ? railX + 20
-        : g.cx - g.radiusAt(y) * s.shownMeatScale * 0.87;
-    final lift = math.max(0.0, -math.sin(angle)) * 9;
-    final bladeX = math.max(railX + 18, reach - lift);
+    final reach = meatScale == 0
+        ? railX + 20 * u
+        : g.cx - g.radiusAt(y) * meatScale * 0.87;
+    final lift = math.max(0.0, -math.sin(angle)) * 9 * u;
+    final bladeX = math.max(railX + 18 * u, reach - lift);
     final paint = Paint();
 
     RRect rounded(Rect rect, double radius) =>
-        RRect.fromRectAndRadius(rect, Radius.circular(radius));
+        RRect.fromRectAndRadius(rect, Radius.circular(radius * u));
 
-    final rail = Rect.fromLTRB(railX - 7, top - 12, railX + 7, bottom + 12);
+    final rail = Rect.fromLTRB(
+      railX - 7 * u,
+      top - 12 * u,
+      railX + 7 * u,
+      bottom + 12 * u,
+    );
     c.drawRRect(rounded(rail, 4), paint..color = _ink);
     c.drawRRect(
-      rounded(rail.deflate(3), 2),
+      rounded(rail.deflate(3 * u), 2),
       paint..color = const Color(0xFFADA58D),
     );
     c.drawRect(
-      Rect.fromLTWH(railX - 1, rail.top + 4, 2, rail.height - 8),
+      Rect.fromLTWH(railX - u, rail.top + 4 * u, 2 * u, rail.height - 8 * u),
       paint..color = const Color(0xFF3C4247),
     );
     c.drawRRect(
       rounded(
         Rect.fromCenter(
-          center: Offset(railX, bottom + 13),
-          width: 28,
-          height: 12,
+          center: Offset(railX, bottom + 13 * u),
+          width: 28 * u,
+          height: 12 * u,
         ),
         3,
       ),
       paint..color = const Color(0xFF535B60),
     );
 
-    final arm = Rect.fromLTRB(railX, y - 4, bladeX, y + 4);
+    final arm = Rect.fromLTRB(railX, y - 4 * u, bladeX, y + 4 * u);
     c.drawRRect(rounded(arm, 3), paint..color = const Color(0xFF474E54));
     c.drawRect(
-      Rect.fromLTRB(arm.left, y - 3, arm.right, y - 1),
+      Rect.fromLTRB(arm.left, y - 3 * u, arm.right, y - u),
       paint..color = const Color(0xFFACB4B8),
     );
     final blade = Path()
-      ..moveTo(bladeX - 5, y - 9)
-      ..lineTo(bladeX + 5, y - 7)
-      ..lineTo(bladeX + 5, y + 5)
-      ..lineTo(bladeX + 1, y + 11)
-      ..lineTo(bladeX - 5, y + 7)
+      ..moveTo(bladeX - 5 * u, y - 9 * u)
+      ..lineTo(bladeX + 5 * u, y - 7 * u)
+      ..lineTo(bladeX + 5 * u, y + 5 * u)
+      ..lineTo(bladeX + u, y + 11 * u)
+      ..lineTo(bladeX - 5 * u, y + 7 * u)
       ..close();
     c.drawPath(blade, paint..color = _cream);
     c.drawPath(
       blade,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
+        ..strokeWidth = 1.8 * u
         ..color = _ink,
     );
     final carriage = Rect.fromCenter(
       center: Offset(railX, y),
-      width: 24,
-      height: 24,
+      width: 24 * u,
+      height: 24 * u,
     );
     c.drawRRect(rounded(carriage, 4), paint..color = _ink);
     c.drawRRect(
-      rounded(carriage.deflate(2), 3),
+      rounded(carriage.deflate(2 * u), 3),
       paint..color = const Color(0xFFCA7851),
     );
-    c.drawCircle(Offset(railX, y), 3, paint..color = const Color(0xFF3C4247));
+    c.drawCircle(
+      Offset(railX, y),
+      3 * u,
+      paint..color = const Color(0xFF3C4247),
+    );
 
     final motor = Rect.fromCenter(
-      center: Offset(railX, top - 16),
-      width: 34,
-      height: 25,
+      center: Offset(railX, top - 16 * u),
+      width: 34 * u,
+      height: 25 * u,
     );
     c.drawRRect(rounded(motor, 5), paint..color = _ink);
     c.drawRRect(
-      rounded(motor.deflate(2), 4),
+      rounded(motor.deflate(2 * u), 4),
       paint..color = const Color(0xFFE5AF73),
     );
     for (var i = 0; i < 3; i++) {
       c.drawRect(
-        Rect.fromLTWH(motor.left + 6, motor.top + 7 + i * 4, 12, 2),
+        Rect.fromLTWH(
+          motor.left + 6 * u,
+          motor.top + (7 + i * 4) * u,
+          12 * u,
+          2 * u,
+        ),
         paint..color = const Color(0xFF586369),
       );
     }
+    // Lampe: grün läuft, gelb fast leer, orange blinkend leer.
+    final lamp = Offset(motor.right - 9 * u, motor.center.dy);
+    final r = math.max(2.4, 3.5 * u);
+    final blinkOn = reduceMotion || (s.time * 3) % 2 < 1;
+    if (empty && blinkOn) {
+      c.drawCircle(
+        lamp,
+        8 * u,
+        paint..color = const Color(0xFFF0A23A).withValues(alpha: 0.35),
+      );
+    }
     c.drawCircle(
-      Offset(motor.right - 9, motor.center.dy),
-      3.5,
+      lamp,
+      r,
       paint
-        ..color = s.spitEmpty
-            ? const Color(0xFFF0A23A)
+        ..color = empty
+            ? (blinkOn ? const Color(0xFFF0A23A) : const Color(0xFF8A5A22))
+            : meatLeft < 0.15
+            ? const Color(0xFFF2D04A)
             : const Color(0xFF7BD35A),
+    );
+    c.drawCircle(
+      lamp,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8 * u
+        ..color = _ink,
     );
   }
 
-  void _drawSpit(Canvas c, ShopLayout g) {
+  void _drawSpit(
+    Canvas c,
+    ShopLayout g,
+    Float32List done,
+    Float32List noise,
+    double rot,
+    double scale, {
+    double glowWidth = 1.22,
+    double glowAlpha = 1,
+  }) {
     final s = state;
     final n = s.cols, rows = s.rows, cx = g.cx, t = g.t, step = tau / n;
     final time = s.time;
@@ -153,14 +258,14 @@ class GamePainter extends CustomPainter {
     // Grillglut
     final glow =
         0.85 + 0.15 * math.sin(time * 3.1) + 0.05 * math.sin(time * 11);
-    final glowA = (0.9 * glow).clamp(0.0, 1.0);
+    final glowA = (0.9 * glow * glowAlpha).clamp(0.0, 1.0);
     final glowPaint = Paint()
       ..shader = ui.Gradient.linear(
         Offset(cx - g.rt * 1.25, 0),
         Offset(cx + g.rt * 1.25, 0),
         [
           Color.fromRGBO(255, 120, 30, glowA),
-          const Color.fromRGBO(255, 200, 80, .6),
+          Color.fromRGBO(255, 200, 80, .6 * glowAlpha),
           Color.fromRGBO(255, 120, 30, glowA),
         ],
         const [0, .5, 1],
@@ -168,15 +273,26 @@ class GamePainter extends CustomPainter {
     for (var i = 0; i < 6; i++) {
       final y = g.top + (g.bot - g.top) * (i + 0.5) / 6;
       c.drawRect(
-        Rect.fromLTWH(cx - g.rt * 1.22, y - 5, g.rt * 2.44, 10),
+        Rect.fromLTWH(
+          cx - g.rt * glowWidth,
+          y - 5 * glowWidth / 1.22,
+          g.rt * glowWidth * 2,
+          10 * glowWidth / 1.22,
+        ),
         glowPaint,
       );
     }
 
     // Spießstange und untere Platte
+    final rod = math.max(3.0, 8 * g.cutterScale);
     final p = Paint();
     c.drawRect(
-      Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.bot - g.top + g.rt * 0.6),
+      Rect.fromLTWH(
+        cx - rod / 2,
+        g.top - g.rt * 0.45,
+        rod,
+        g.bot - g.top + g.rt * 0.6,
+      ),
       p..color = const Color(0xFF9AA0A4),
     );
     _ellipse(
@@ -206,8 +322,8 @@ class GamePainter extends CustomPainter {
         var d = 0.0, nz = 0.0, c = 0;
         for (final kk in [k - 1, k]) {
           if (kk < 0 || kk >= rows) continue;
-          d += s.done[j * rows + kk] + s.done[jl * rows + kk];
-          nz += s.noise[j * rows + kk] + s.noise[jl * rows + kk];
+          d += done[j * rows + kk] + done[jl * rows + kk];
+          nz += noise[j * rows + kk] + noise[jl * rows + kk];
           c += 2;
         }
         vd[j * (rows + 1) + k] = d / c;
@@ -233,13 +349,12 @@ class GamePainter extends CustomPainter {
 
     final hatches = Path();
     // Leerer Spieß: nur noch die Stange.
-    final scale = s.shownMeatScale;
     final meatRows = scale == 0 ? 0 : rows;
     for (var k = 0; k < meatRows; k++) {
       final y0 = g.rowY(k, rows), y1 = g.rowY(k + 1, rows);
       final r0 = g.radiusAt(y0) * scale, r1 = g.radiusAt(y1) * scale;
       for (var j = 0; j < n; j++) {
-        var a = wrapAngle(j * step + s.rot);
+        var a = wrapAngle(j * step + rot);
         var b = a + step;
         final m = a + step / 2;
         if (math.cos(m) < -0.1) continue;
@@ -254,8 +369,8 @@ class GamePainter extends CustomPainter {
         corner(j + 1, k + 1, b, r1, y1);
         corner(j, k + 1, a, r1, y1);
         // Kruste: kleine dunkle Röststellen
-        final id = j * rows + k, d = s.done[id];
-        if (d > 0.75 && s.noise[id] > 0.55 && (id * 7919) % 5 == 0) {
+        final id = j * rows + k, d = done[id];
+        if (d > 0.75 && noise[id] > 0.55 && (id * 7919) % 5 == 0) {
           final rm = (r0 + r1) / 2, am = (a + b) / 2;
           final xm = cx + rm * math.sin(am),
               ym = (y0 + y1) / 2 + rm * t * math.cos(am);
@@ -315,7 +430,7 @@ class GamePainter extends CustomPainter {
         ..lineTo(cx - rTop, g.top);
       layer
         ..color = _ink
-        ..strokeWidth = 2.6;
+        ..strokeWidth = math.max(1.6, 2.6 * g.cutterScale);
       c.drawPath(contour, layer);
       _ellipse(
         c,
@@ -336,7 +451,7 @@ class GamePainter extends CustomPainter {
       p..color = const Color(0xFFC5BAA2),
     );
     c.drawRect(
-      Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.rt * 0.42),
+      Rect.fromLTWH(cx - rod / 2, g.top - g.rt * 0.45, rod, g.rt * 0.42),
       p..color = const Color(0xFF9AA0A4),
     );
   }

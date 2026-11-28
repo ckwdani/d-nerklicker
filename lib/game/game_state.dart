@@ -29,22 +29,30 @@ class ShopLayout {
     this.rt,
     this.rb,
     this.t,
-    this.counter,
-  );
+    this.counter, {
+    this.withCutter = false,
+  });
 
-  factory ShopLayout.fromSize(Size s) {
+  /// [withCutter]: Hinten links steht der Spieß des Geräts. Auf schmalen
+  /// Bildschirmen rückt der Hauptspieß dafür etwas nach rechts.
+  factory ShopLayout.fromSize(Size s, {bool withCutter = false}) {
     final rt = math.min(s.width * 0.22, s.height * 0.17);
+    final narrow = s.width < 720;
     return ShopLayout._(
       s,
-      s.width / 2,
+      withCutter && narrow ? s.width * 0.555 : s.width / 2,
       s.height * 0.24,
       s.height * 0.72,
       rt,
       rt * 0.58,
       0.16,
       s.height * 0.79,
+      withCutter: withCutter,
     );
   }
+
+  /// Steht hinten der Spieß des Geräts?
+  final bool withCutter;
 
   final Size size;
 
@@ -78,6 +86,121 @@ class ShopLayout {
 
   double rowY(int k, int rows) => top + (bot - top) * k / rows;
   double radiusAt(double y) => rt + (rb - rt) * (y - top) / (bot - top);
+
+  /// Lage des hinteren Spießes, den nur der Gerät bedient: kleiner, höher
+  /// (auf einer Wandkonsole) und links neben dem Hauptgrill.
+  late final ShopLayout backSpit = _backSpit();
+
+  ShopLayout _backSpit() {
+    final m = skewerZone.left;
+    var rt2 = rt * ((m - 44) / (2.3 * rt)).clamp(0.30, 0.55);
+    final gap = (0.12 * m).clamp(4.0, 56.0);
+    var cx2 = m - 1.15 * rt2 - gap;
+    // Schiene des Geräts darf nicht aus dem Bild ragen.
+    double rail(double cx, double r) =>
+        cx - 1.15 * r - 16 * (r / 60).clamp(0.55, 1.0);
+    double minRail(double r) => 17 * (r / 60).clamp(0.55, 1.0) + 6;
+    final short = minRail(rt2) - rail(cx2, rt2);
+    if (short > 0) {
+      final shift = math.min(short, gap - 4);
+      cx2 += shift;
+      while (rt2 > 8 && rail(cx2, rt2) < minRail(rt2)) {
+        rt2 *= 0.95;
+      }
+    }
+    final top2 = size.height * 0.35, bot2 = size.height * 0.60;
+    final caseBottom = bot2 + 0.55 * rt2;
+    final scale = (rt2 / 60).clamp(0.55, 1.0);
+    return ShopLayout._(
+      size,
+      cx2,
+      top2,
+      bot2,
+      rt2,
+      rt2 * 0.58,
+      t,
+      // trayY (= counter - 26) liegt auf dem Boden des hinteren Gehäuses.
+      caseBottom - 18 * scale + 26,
+    );
+  }
+
+  /// Gehäuse des hinteren Grills (enger als [skewerZone]).
+  Rect get backCase => Rect.fromLTRB(
+    cx - 1.15 * rt,
+    top - 0.5 * rt,
+    cx + 1.15 * rt,
+    bot + 0.55 * rt,
+  );
+
+  /// Skalierung der festen Pixelmaße des Geräts am hinteren Spieß.
+  double get cutterScale => (rt / 60).clamp(0.55, 1.0);
+
+  /// Schiene des Geräts links neben dem hinteren Gehäuse.
+  double get cutterRailX => backCase.left - 16 * cutterScale;
+}
+
+/// Zweiter Spieß im Hintergrund: Nur der Gerät schneidet hier, er nutzt
+/// sich ab und braucht dann einen neuen Spieß vom Lager oder aus dem Kauf.
+class CutterSpit {
+  CutterSpit({this.meatLeft = 1}) {
+    _startVisual(meatLeft);
+  }
+
+  /// Restfleisch: 1 = voll, 0 = leer.
+  double meatLeft;
+
+  /// Garzustand und Farbrauschen je Segment, wie beim Hauptspieß.
+  Float32List done = Float32List(0), noise = Float32List(0);
+
+  /// Eigene Drehung, leicht versetzt zum Hauptspieß.
+  double rot = math.pi * 0.7;
+
+  bool get empty => meatLeft <= 0;
+
+  double _shown = 0, _wearPerSecond = 0;
+  bool _pending = false;
+
+  /// Sichtbarer Radius-Faktor, der Abnutzung weich hinterherläuft.
+  double get shownMeatScale => _shown <= 0 ? 0 : 0.3 + 0.7 * _shown;
+
+  void _startVisual(double fill) {
+    _shown = fill;
+    _wearPerSecond = fill / GameState._minSpitSeconds;
+    _pending = false;
+  }
+
+  void build(int cols, int rows, math.Random rng) {
+    final n = cols * rows;
+    done = Float32List(n)..fillRange(0, n, 1);
+    final rowNoise = List.generate(rows, (_) => rng.nextDouble() * 2 - 1);
+    noise = Float32List(n);
+    for (var id = 0; id < n; id++) {
+      noise[id] =
+          rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
+    }
+  }
+
+  void refill() {
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    if (_shown <= 0) {
+      _startVisual(1);
+    } else {
+      _pending = true;
+    }
+  }
+
+  void reset() {
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    _startVisual(1);
+  }
+
+  void updateVisual(double dt) {
+    final target = _pending ? 0.0 : meatLeft;
+    _shown = math.max(target, _shown - dt * _wearPerSecond);
+    if (_pending && _shown <= 0) _startVisual(empty ? 0 : 1);
+  }
 }
 
 /// Ein abgeschnittener Fleischspan: gekräuselte, unregelmäßige Form.
@@ -193,6 +316,7 @@ class GameState {
     int? farmAnimals,
     this.farmTimer = 0,
     this.spits = 0,
+    double cutterMeatLeft = 1,
     int gateSpits = 0,
     Map<String, double>? restaurants,
     HerdConfig herdConfig = herdConfig,
@@ -201,7 +325,8 @@ class GameState {
        restaurants = {
          for (final e in (restaurants ?? const <String, double>{}).entries)
            if (siteById(e.key) != null) e.key: math.max(0.0, e.value),
-       } {
+       },
+       cutterSpit = CutterSpit(meatLeft: cutterMeatLeft) {
     herd = Herd(config: herdConfig, random: rng);
     // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
     // Startherde.
@@ -243,6 +368,9 @@ class GameState {
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
+
+  /// Hinterer Spieß für den Gerät (nur sichtbar und aktiv, wenn gekauft).
+  final CutterSpit cutterSpit;
 
   static const _minSpitSeconds = 0.5;
   double _shownMeat = 0, _shownWearPerSecond = 0;
@@ -386,6 +514,7 @@ class GameState {
       noise[id] =
           rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
     }
+    cutterSpit.build(cols, rows, rng);
   }
 
   /// Neue Werte übernehmen (z. B. nach einem Upgrade-Kauf).
@@ -411,6 +540,9 @@ class GameState {
   double _cutterFeedbackAt = 0;
   Flyer? _cutterFlyer;
 
+  /// Lage des hinteren Spießes für den aktuellen Bildschirm.
+  ShopLayout? get cutterLayout => layout?.backSpit;
+
   /// Ergebnis eines automatischen Schnitts.
   CutResult? lastCutterResult;
 
@@ -427,6 +559,7 @@ class GameState {
   ({double rawChance, double cookedMean}) _cutterDoneness() {
     var cooked = 0;
     var sum = 0.0;
+    final done = cutterSpit.done;
     for (final d in done) {
       if (d >= config.minDone) {
         cooked++;
@@ -443,7 +576,7 @@ class GameState {
   /// Wahrscheinlichkeiten (zu wenig, normal, viel) für einen Wurf, wenn das
   /// Fleisch gar ist. Zu wenig liegt beim Wurf ganz unten, viel ganz oben.
   ({double short, double normal, double big}) cutterOdds() {
-    final remaining = meatLeft.clamp(0.0, 1.0);
+    final remaining = cutterSpit.meatLeft.clamp(0.0, 1.0);
     final short =
         (config.cutterShortChance +
                 (1 - config.cutterShortChance) * (1 - remaining) * 0.5)
@@ -460,7 +593,7 @@ class GameState {
 
   void _updateCutter(double dt) {
     final interval = config.cutterInterval;
-    if (!config.cutterOwned || spitEmpty || interval <= 0) {
+    if (!config.cutterOwned || cutterSpit.empty || interval <= 0) {
       cutterTimer = 0;
       cutterMotionPhase = 0;
       return;
@@ -471,20 +604,20 @@ class GameState {
     if (cutterTimer + tolerance < interval) return;
     // Beide Zustandswerte nur einmal pro Frame aus dem Fleischraster lesen.
     final doneness = _cutterDoneness();
-    while (cutterTimer + tolerance >= interval && !spitEmpty) {
+    while (cutterTimer + tolerance >= interval && !cutterSpit.empty) {
       cutterTimer -= interval;
       final feedback = time >= _cutterFeedbackAt;
       if (feedback) _cutterFeedbackAt = time + 0.25;
       _autoCut(doneness, rng.nextDouble(), rng.nextDouble(), feedback);
     }
-    cutterTimer = spitEmpty ? 0 : math.max(0.0, cutterTimer);
+    cutterTimer = cutterSpit.empty ? 0 : math.max(0.0, cutterTimer);
     onChanged?.call();
   }
 
   /// Ein automatischer Schnitt. [rawRoll] und [sizeRoll] (0..1) sind für
   /// Tests, sonst wird gewürfelt.
   CutResult autoCut({double? rawRoll, double? sizeRoll}) {
-    if (spitEmpty) return CutResult.missed;
+    if (cutterSpit.empty) return CutResult.missed;
     final result = _autoCut(
       _cutterDoneness(),
       rawRoll ?? rng.nextDouble(),
@@ -501,7 +634,7 @@ class GameState {
     double sizeRoll,
     bool feedback,
   ) {
-    final l = layout;
+    final l = cutterLayout;
     final x = l == null ? 0.0 : l.cx - l.rt * 1.1;
     final y = l == null ? 0.0 : (l.top + l.bot) / 2;
     CutResult result;
@@ -545,9 +678,15 @@ class GameState {
       }
       result = CutResult.scored;
     }
-    meatLeft = math.max(0.0, meatLeft - config.wearPerFullCut * portion);
-    // Der Schlitten schneidet links am Spieß und legt dort rohes Fleisch frei.
-    final col = ((-math.pi / 3 - rot) / tau * cols).floor();
+    final spit = cutterSpit;
+    spit.meatLeft = math.max(
+      0.0,
+      spit.meatLeft - config.wearPerFullCut * config.cutterWearFactor * portion,
+    );
+    // Der Schlitten schneidet links am hinteren Spieß und legt dort rohes
+    // Fleisch frei.
+    final done = spit.done;
+    final col = ((-math.pi / 3 - spit.rot) / tau * cols).floor();
     final cutRows = (rows * portion).round().clamp(0, rows);
     final top = (rows - cutRows) ~/ 2;
     for (var offset = -1; offset <= 1; offset++) {
@@ -563,23 +702,66 @@ class GameState {
   // ---------- Einkäufer ----------
 
   void _updateBuyer() {
-    if (!config.autoRestock || !spitEmpty) return;
-    var restocked = useStoredSpit();
-    if (!restocked && money >= config.newSpitCost) {
-      buyNewSpit();
-      restocked = true;
+    if (!config.autoRestock) return;
+    // Erst der Hauptspieß, dann der Spieß des Geräts.
+    if (spitEmpty) {
+      var restocked = useStoredSpit();
+      if (!restocked && money >= config.newSpitCost) {
+        buyNewSpit();
+        restocked = true;
+      }
+      if (restocked) {
+        final l = layout;
+        _showFloat(
+          FloatText(
+            FeedbackText.restocked,
+            l?.cx ?? 0,
+            l?.top ?? 0,
+            const Color(0xFFB8F08F),
+          ),
+        );
+      }
     }
-    if (restocked) {
-      final l = layout;
-      _showFloat(
-        FloatText(
-          FeedbackText.restocked,
-          l?.cx ?? 0,
-          l?.top ?? 0,
-          const Color(0xFFB8F08F),
-        ),
-      );
+    if (config.cutterOwned && cutterSpit.empty) {
+      var restocked = useStoredCutterSpit();
+      if (!restocked && money >= config.newSpitCost) {
+        buyCutterSpit();
+        restocked = true;
+      }
+      if (restocked) {
+        final l = cutterLayout;
+        _showFloat(
+          FloatText(
+            FeedbackText.restocked,
+            l?.cx ?? 0,
+            l?.top ?? 0,
+            const Color(0xFFB8F08F),
+          ),
+        );
+      }
     }
+  }
+
+  // ---------- Spieß des Geräts ----------
+
+  /// Braucht der Gerät einen neuen Spieß?
+  bool get cutterSpitEmpty => config.cutterOwned && cutterSpit.empty;
+
+  /// Leeren Spieß des Geräts durch einen Spieß vom Lager ersetzen.
+  bool useStoredCutterSpit() {
+    if (spits <= 0 || !cutterSpit.empty) return false;
+    spits--;
+    cutterSpit.refill();
+    onChanged?.call();
+    return true;
+  }
+
+  /// Neuen Spieß für den Gerät kaufen. Wie beim Hauptspieß geht bei zu
+  /// wenig Geld die ganze Kasse drauf.
+  void buyCutterSpit() {
+    money = math.max(0.0, money - config.newSpitCost);
+    cutterSpit.refill();
+    onChanged?.call();
   }
 
   // ---------- Farm ----------
@@ -804,6 +986,7 @@ class GameState {
     herd.clear();
     farmArrivalTimer = 0;
     spits = 0;
+    cutterSpit.reset();
     cutterTimer = 0;
     cutterMotionPhase = 0;
     _cutterFeedbackAt = 0;
@@ -817,12 +1000,17 @@ class GameState {
     time += dt;
     rot = (rot + config.rotSpeed * dt) % tau;
     cook(dt);
+    if (config.cutterOwned) {
+      cutterSpit.rot = (cutterSpit.rot + config.rotSpeed * dt) % tau;
+      _cookGrid(cutterSpit.done, cutterSpit.rot, dt);
+    }
     _updateEffects(dt);
     _updateSales(dt);
     _updateFarm(dt);
     _updateBranches(dt);
     _updateCutter(dt);
     _updateSpitVisual(dt);
+    cutterSpit.updateVisual(dt);
     _updateBuyer();
     if (!reduceMotion) {
       if (flicker > 0) {
@@ -836,7 +1024,9 @@ class GameState {
   }
 
   /// Der Grill sitzt hinter dem Spieß: Segmente auf der Rückseite garen.
-  void cook(double dt) {
+  void cook(double dt) => _cookGrid(done, rot, dt);
+
+  void _cookGrid(Float32List done, double rot, double dt) {
     final step = tau / cols;
     for (var j = 0; j < cols; j++) {
       final heat = math.max(

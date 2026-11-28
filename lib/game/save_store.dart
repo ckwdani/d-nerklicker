@@ -18,6 +18,7 @@ class SaveData {
     this.spits = 0,
     this.restaurants = const {},
     this.mapVisited = false,
+    this.cutterMeatLeft = 1,
     this.gateSpits = 0,
   });
 
@@ -59,6 +60,9 @@ class SaveData {
   /// Wurde die Restaurantkarte schon einmal geöffnet?
   final bool mapVisited;
 
+  /// Restfleisch am hinteren Spieß des Geräts 0..1.
+  final double cutterMeatLeft;
+
   /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
   final int gateSpits;
 
@@ -76,6 +80,7 @@ class SaveData {
     'spits': spits,
     'restaurants': restaurants,
     'mapVisited': mapVisited,
+    'cutterMeatLeft': cutterMeatLeft,
     'gateSpits': gateSpits,
   };
 
@@ -126,6 +131,10 @@ class SaveData {
             e.key as String: (e.value as num).toDouble(),
       },
       mapVisited: j['mapVisited'] as bool? ?? (levels['franchise'] ?? 0) > 0,
+      cutterMeatLeft: ((j['cutterMeatLeft'] as num?)?.toDouble() ?? 1).clamp(
+        0.0,
+        1.0,
+      ),
       // Fertige Spieße der Farm von vor dem Tor liegen jetzt am Tor.
       gateSpits: math.max(
         0,

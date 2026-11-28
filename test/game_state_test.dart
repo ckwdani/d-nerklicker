@@ -919,15 +919,71 @@ void main() {
 
     test('Gleicher Wurf fällt je nach Zustand des Spießes anders aus', () {
       final g = profi()..buyUpgrade('schneider');
+      final back = g.cutterSpit;
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
-      expect(g.done, contains(0));
-      g.done.fillRange(0, g.done.length ~/ 2, 0);
+      expect(back.done, contains(0));
+      back.done.fillRange(0, back.done.length ~/ 2, 0);
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooRaw);
-      g.done.fillRange(0, g.done.length, 0);
+      back.done.fillRange(0, back.done.length, 0);
       expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.tooRaw);
-      g.done.fillRange(0, g.done.length, 1);
-      g.meatLeft = 0.1;
+      back.done.fillRange(0, back.done.length, 1);
+      back.meatLeft = 0.1;
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooShort);
+    });
+
+    test('Der Gerät schneidet nur am hinteren Spieß', () {
+      final g = profi()..buyUpgrade('schneider');
+      final mainMeat = g.meatLeft;
+      for (var i = 0; i < 5; i++) {
+        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+      }
+      expect(g.meatLeft, mainMeat);
+      expect(g.done, everyElement(1));
+      expect(g.cutterSpit.meatLeft, lessThan(1));
+      expect(g.cutterSpit.done, contains(0));
+    });
+
+    test('Leerer hinterer Spieß stoppt den Gerät und verbraucht Spieße', () {
+      final g = profi()..buyUpgrade('schneider');
+      var cuts = 0;
+      g.onCutterCut = (_) => cuts++;
+      g.cutterSpit.meatLeft = 0;
+      expect(g.cutterSpitEmpty, isTrue);
+      expect(g.autoCut(), CutResult.missed);
+      for (var i = 0; i < 10 * 60; i++) {
+        g.update(1 / 60);
+      }
+      expect(cuts, 0);
+      expect(g.spitEmpty, isFalse);
+
+      g.spits = 1;
+      expect(g.useStoredCutterSpit(), isTrue);
+      expect(g.spits, 0);
+      expect(g.cutterSpit.meatLeft, 1);
+      expect(g.useStoredCutterSpit(), isFalse);
+
+      g.cutterSpit.meatLeft = 0;
+      g.money = g.config.newSpitCost + 5;
+      g.buyCutterSpit();
+      expect(g.money, closeTo(5, 1e-9));
+      expect(g.cutterSpitEmpty, isFalse);
+    });
+
+    test('Einkäufer füllt auch den Spieß des Geräts nach', () {
+      final g = profi()
+        ..buyUpgrade('schneider')
+        ..applyConfig(
+          buildConfig(const {'schneider': 1}).copyWith(autoRestock: true),
+        )
+        ..spits = 1
+        ..cutterSpit.meatLeft = 0;
+      g.money = g.config.newSpitCost;
+      g.meatLeft = 0;
+      g.update(0.01);
+      expect(g.spitEmpty, isFalse);
+      expect(g.cutterSpit.empty, isFalse);
+      expect(g.spits, 0);
+      expect(g.money, 0);
     });
 
     test('Qualität und Messer verbessern die Grundwerte', () {
