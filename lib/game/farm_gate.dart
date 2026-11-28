@@ -1,20 +1,6 @@
-import 'dart:math' as math;
-
 import 'config/game_config.dart';
 
-/// Ein Tier auf dem Weg ins Tor.
-class GateWalker {
-  GateWalker({required this.fromX, required this.fromY});
-
-  /// Startpunkt auf der Weide, normiert (0..1 über die Breite bzw. Höhe der
-  /// Wiese). Echte Tiere auf der Weide können hier ihre Position übergeben.
-  final double fromX, fromY;
-
-  /// Weg zum Tor, 0 = Weide, 1 = im Tor.
-  double t = 0;
-}
-
-/// Ein fertiger Dönerspieß am Ausgang des Tors.
+/// Ein fertiger Dönerspieß unten am Ausgang des Tors.
 class GateSpit {
   GateSpit(this.id, this.slot);
 
@@ -25,21 +11,23 @@ class GateSpit {
   /// Spieße erhalten, damit nichts springt.
   final int slot;
 
-  /// Sekunden seit dem Herauskommen (für die Auswurf-Animation).
+  /// Sekunden seit dem Herauskommen (für die Fall-Animation).
   double age = 0;
 }
 
-/// Das Tor auf der Wiese: Tiere laufen hinein, am Ende kommt ein Dönerspieß
-/// heraus, den der Spieler antippt. Reine Logik ohne Widgets.
+/// Das Döner-Tor links an der Farm: Tiere laufen aus dem Gehege durch die
+/// Tür hinein, unten fällt ein Dönerspieß heraus, den der Spieler antippt.
+/// Reine Logik ohne Widgets.
 ///
-/// Schnittstelle für andere Teile der Farm:
-/// - [hasRoom] fragen, bevor ein Tier losgeschickt wird,
-/// - [send] schickt ein Tier los (mit seiner Position auf der Weide),
-/// - [output] sind die Spieße am Ausgang, [GameState.collectGateSpit]
+/// Ablauf für andere Teile der Farm:
+/// - [hasRoom] fragen, bevor ein Tier zur Tür losläuft,
+/// - [reserve] merkt sich das Tier, das gerade zur Tür läuft,
+/// - [enter], sobald es durch die Tür ist,
+/// - [output] sind die Spieße am Ausgang, `GameState.collectGateSpit`
 ///   sammelt sie ein.
 class FarmGate {
-  /// Tiere auf dem Weg zum Tor.
-  final List<GateWalker> walkers = [];
+  /// Tiere, die gerade zur Tür laufen.
+  int reserved = 0;
 
   /// Restzeit in Sekunden je Tier, das gerade im Tor ist.
   final List<double> inside = [];
@@ -51,26 +39,22 @@ class FarmGate {
 
   /// Spieße, die schon unterwegs, im Tor oder am Ausgang sind.
   int pending(GameConfig c) =>
-      (walkers.length + inside.length) * c.gateSpitsPerAnimal + output.length;
+      (reserved + inside.length) * c.gateSpitsPerAnimal + output.length;
 
   /// Passt noch ein Tier in die Kette, ohne dass der Ausgang überläuft?
   bool hasRoom(GameConfig c) =>
       pending(c) + c.gateSpitsPerAnimal <= c.gateOutputCapacity;
 
-  /// Ein Tier läuft von ([fromX], [fromY]) zum Tor.
-  void send({double fromX = 0.2, double fromY = 0.5}) {
-    walkers.add(GateWalker(fromX: fromX, fromY: fromY));
+  /// Ein Tier läuft zur Tür.
+  void reserve() => reserved++;
+
+  /// Ein Tier ist durch die Tür ins Tor gelaufen.
+  void enter(GameConfig c) {
+    if (reserved > 0) reserved--;
+    inside.add(c.gateProcessSeconds);
   }
 
   void update(double dt, GameConfig c) {
-    final walk = math.max(0.01, c.gateWalkSeconds);
-    for (var i = walkers.length - 1; i >= 0; i--) {
-      walkers[i].t += dt / walk;
-      if (walkers[i].t >= 1) {
-        walkers.removeAt(i);
-        inside.add(c.gateProcessSeconds);
-      }
-    }
     for (var i = inside.length - 1; i >= 0; i--) {
       inside[i] -= dt;
       if (inside[i] <= 0) {
@@ -119,7 +103,7 @@ class FarmGate {
   }
 
   void clear() {
-    walkers.clear();
+    reserved = 0;
     inside.clear();
     output.clear();
   }

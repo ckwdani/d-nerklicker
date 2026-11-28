@@ -4,15 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm.dart';
-import 'farm/herd.dart';
+import 'farm/comic.dart';
+import 'farm/farm_layout.dart';
 import 'farm/herd_view.dart';
 import 'farm_gate_view.dart';
 import 'game_state.dart';
 
-/// Die Wiese mit der einen Farm. Ihre Behausungen wachsen mit jeder
-/// Ausbaustufe, die Tiere laufen im Gehege herum. Nach einiger Zeit läuft
-/// ein Tier ins Tor, am Ende kommt ein Dönerspieß heraus, den man antippt. Je produktiver die Farm, desto industrieller
-/// sieht alles aus ([GameConfig.farmIndustryStage]).
+/// Die Wiese mit der einen Farm im Comic-Look. Oben die Behausungen (eine
+/// je Ausbaustufe), darunter das Gehege mit den wuselnden Tieren, links
+/// direkt daran das Döner-Tor. Nach einiger Zeit läuft jedes Tier durch die
+/// Tür hinein, unten fällt ein Dönerspieß auf die Ablage, den man antippt.
+/// Je produktiver die Farm, desto industrieller sieht alles aus
+/// ([GameConfig.farmIndustryStage]).
 class FarmMeadow extends StatelessWidget {
   const FarmMeadow({
     super.key,
@@ -42,10 +45,7 @@ class FarmMeadow extends StatelessWidget {
         final c = game.config;
         final stage = c.farmIndustryStage.clamp(0, maxStage);
         final waiting = game.farmWaiting;
-        final interval = game.farmSpitInterval;
-        final left = interval.isInfinite
-            ? 0
-            : (interval * (1 - game.farmProgress)).ceil();
+        final next = game.farmNextAnimalIn;
         return Stack(
           children: [
             Positioned.fill(
@@ -59,93 +59,54 @@ class FarmMeadow extends StatelessWidget {
             Positioned.fill(
               child: Padding(
                 padding: insets,
-                child: LayoutBuilder(
-                  builder: (context, box) => Column(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          label: FarmText.status(
+                child: Column(
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _chip(
+                          FarmText.stageName(stage),
+                          const Color(0xFF2B1B14),
+                          const Color(0xFFB8F08F),
+                        ),
+                        _chip(
+                          FarmText.animals(
                             game.farmAnimals,
                             c.farmAnimalCapacity,
-                            waiting: waiting,
                           ),
-                          child: LayoutBuilder(
-                            builder: (context, box) {
-                              final pen = FarmScenePainter.penRect(box.biggest)
-                                  .deflate(8);
-                              return Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: CustomPaint(
-                                      key: const ValueKey('farm-scene'),
-                                      painter: FarmScenePainter(
-                                        stage: stage,
-                                        housings: c.housingCount,
-                                        animals: game.farmAnimals,
-                                        time: game.time,
-                                      ),
-                                    ),
-                                  ),
-                                  // Die Tiere laufen im Gehege herum.
-                                  Positioned.fromRect(
-                                    rect: pen,
-                                    child: HerdView(
-                                      herd: game.herd,
-                                      frame: frame,
-                                      animalTier: c.animalTier,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
+                          const Color(0xFF2B1B14),
+                          const Color(0xFFF3E6D6),
+                        ),
+                        _chip(
+                          waiting
+                              ? FarmText.waiting
+                              : next == null
+                              ? FarmText.breeding
+                              : FarmText.nextAnimal(next.ceil()),
+                          waiting
+                              ? const Color(0xFFE0703A)
+                              : const Color(0xFF2B1B14),
+                          const Color(0xFFF3E6D6),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: Semantics(
+                        label: FarmText.status(
+                          game.farmAnimals,
+                          c.farmAnimalCapacity,
+                          waiting: waiting,
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, box) =>
+                              _scene(FarmLayout(box.biggest), stage),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          _chip(
-                            FarmText.stageName(stage),
-                            const Color(0xE61B1512),
-                            const Color(0xFFB8F08F),
-                          ),
-                          _chip(
-                            FarmText.animals(
-                              game.farmAnimals,
-                              c.farmAnimalCapacity,
-                            ),
-                            const Color(0xE61B1512),
-                            const Color(0xFFF3E6D6),
-                          ),
-                          _chip(
-                            waiting
-                                ? FarmText.waiting
-                                : FarmText.countdown(left),
-                            waiting
-                                ? const Color(0xFFE0703A)
-                                : const Color(0xE61B1512),
-                            const Color(0xFFF3E6D6),
-                          ),
-                        ],
-                      ),
-                      SizedBox(
-                        // Auf sehr kleinen Bildschirmen wird das Tor flacher,
-                        // damit Farm und Anzeigen noch Platz haben.
-                        height: (box.maxHeight - 100).clamp(
-                          0.0,
-                          FarmGateView.height,
-                        ),
-                        child: FarmGateView(
-                          game: game,
-                          frame: frame,
-                          onCollect: onCollect,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -155,17 +116,81 @@ class FarmMeadow extends StatelessWidget {
     );
   }
 
+  Widget _scene(FarmLayout l, int stage) {
+    final c = game.config;
+    final gate = game.gate;
+    final inner = l.penInner;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: CustomPaint(
+            key: const ValueKey('farm-scene'),
+            painter: FarmScenePainter(
+              layout: l,
+              stage: stage,
+              housings: c.housingCount,
+              time: game.time,
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: GatePainter(
+                layout: l,
+                stage: stage,
+                time: game.time,
+                busy: gate.inside.isNotEmpty,
+                hasSpits: gate.output.isNotEmpty,
+              ),
+            ),
+          ),
+        ),
+        // Die Tiere wuseln im Gehege, die Tür des Tors ist am linken Rand.
+        Positioned.fromRect(
+          rect: inner,
+          child: HerdView(
+            herd: game.herd,
+            frame: frame,
+            animalTier: c.animalTier,
+            doorY: (l.door.dy - inner.top) / inner.height,
+          ),
+        ),
+        for (final s in gate.output) _spit(l, s.id, s.slot, s.age),
+      ],
+    );
+  }
+
+  Widget _spit(FarmLayout l, int id, int slot, double age) {
+    final at = l.spitPosition(slot, age);
+    final h = l.spitHeight + 12;
+    final w = h * 0.7;
+    return Positioned(
+      left: at.dx - w / 2,
+      top: at.dy - h + 2,
+      width: w,
+      height: h,
+      child: GateSpitButton(
+        key: ValueKey('gate-spit-$id'),
+        time: game.time + id * 0.7,
+        onTap: () => onCollect(id),
+      ),
+    );
+  }
+
   Widget _chip(String text, Color bg, Color fg) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
     decoration: BoxDecoration(
       color: bg,
       borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: const Color(0xFFF3E6D6), width: 1.5),
     ),
     child: Text(
       text,
       style: TextStyle(
         fontSize: 13,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w900,
         color: fg,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
@@ -183,8 +208,9 @@ class _Rng {
   }
 }
 
-/// Hintergrund: Himmel, Hügel und Wiese. Ab Stufe 2 wird die Wiese
-/// zugepflastert, ab Stufe 3 grau, in der Fleischfabrik hängt Smog am Himmel.
+/// Hintergrund im Comic-Look: Himmel, Hügel und Wiese mit dicken Konturen,
+/// ruhig gehalten und zum Rand hin abgedunkelt, damit die Farm im Fokus
+/// steht. Ab Stufe 3 wird alles grauer, in der Fleischfabrik hängt Smog.
 class _MeadowPainter extends CustomPainter {
   const _MeadowPainter({required this.stage});
 
@@ -193,249 +219,179 @@ class _MeadowPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     final w = size.width, h = size.height;
+    if (w <= 0 || h <= 0) return;
     final r = _Rng(11);
-    final horizon = h * 0.26;
+    final horizon = h * 0.22;
+    final grey = stage >= 3;
 
-    // Himmel mit Sonne und Wolken
-    final sky = Rect.fromLTWH(0, 0, w, horizon);
+    // Himmel
+    final sky = Rect.fromLTWH(0, 0, w, horizon + 10);
     c.drawRect(
       sky,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF6FB6EA), Color(0xFFD6EEF8)],
+          colors: grey
+              ? const [Color(0xFF8C9AA3), Color(0xFFC9CCC4)]
+              : const [Color(0xFF4FB3F0), Color(0xFFBFE8FF)],
         ).createShader(sky),
     );
-    final sun = Offset(w * 0.78, horizon * 0.42);
-    c.drawCircle(
-      sun,
-      horizon * 0.5,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0x88FFF3B0), Color(0x00FFF3B0)],
-        ).createShader(Rect.fromCircle(center: sun, radius: horizon * 0.5)),
-    );
-    c.drawCircle(sun, horizon * 0.13, Paint()..color = const Color(0xFFFFE98A));
+    // Sonne mit Strahlen
+    if (stage < 4) {
+      final sun = Offset(w * 0.82, horizon * 0.42);
+      final sr = math.min(horizon * 0.2, 26.0);
+      final ray = inkPaint(3, const Color(0xFFFFD84A));
+      for (var i = 0; i < 10; i++) {
+        final a = i * math.pi / 5;
+        c.drawLine(
+          sun + Offset(math.cos(a), math.sin(a)) * sr * 1.35,
+          sun + Offset(math.cos(a), math.sin(a)) * sr * 1.75,
+          ray,
+        );
+      }
+      comicCircle(c, sun, sr, const Color(0xFFFFE15A), 2.5);
+    }
     for (final (cx, cy, k) in [
-      (0.18, 0.35, 1.0),
-      (0.52, 0.22, 0.8),
-      (0.9, 0.7, 0.6),
+      (0.16, 0.38, 1.0),
+      (0.5, 0.24, 0.8),
+      (0.95, 0.75, 0.7),
     ]) {
-      _cloud(c, Offset(w * cx, horizon * cy), horizon * 0.12 * k);
+      _cloud(
+        c,
+        Offset(w * cx, horizon * cy),
+        math.min(horizon * 0.13, 20.0) * k,
+        stage >= 4 ? const Color(0xFFB8B8B0) : const Color(0xFFFFFFFF),
+      );
     }
 
-    // Hügel: hinten bläulich, vorn grüner, mit ein paar Bäumen
+    // Hügel mit Konturen
     _hill(
       c,
       w,
-      horizon - h * 0.05,
-      h * 0.035,
-      2.2,
+      horizon - h * 0.03,
+      h * 0.03,
+      2.0,
       0.4,
-      const Color(0xFF8DB98A),
+      grey ? const Color(0xFF8E9A86) : const Color(0xFF7CC46A),
       h,
     );
-    final mid = _hill(
+    _hill(
       c,
       w,
-      horizon - h * 0.015,
-      h * 0.03,
-      3.1,
+      horizon + h * 0.01,
+      h * 0.025,
+      3.0,
       1.3,
-      const Color(0xFF6CA350),
+      grey ? const Color(0xFF7C8A70) : const Color(0xFF5DAE4A),
       h,
     );
-    for (var i = 0; i < 7; i++) {
-      final x = r.next() * w;
-      final y = mid(x) + 2;
-      final t = 6 + r.next() * 6;
-      c.drawRect(
-        Rect.fromLTWH(x - 1.2, y - t * 0.6, 2.4, t * 0.6),
-        Paint()..color = const Color(0xFF5B3A22),
-      );
-      c.drawCircle(
-        Offset(x, y - t * 0.9),
-        t * 0.55,
-        Paint()..color = const Color(0xFF3F7A2E),
-      );
-      c.drawCircle(
-        Offset(x - t * 0.15, y - t * 1.05),
-        t * 0.3,
-        Paint()..color = const Color(0xFF58953F),
-      );
-    }
 
-    // Wiese
-    final meadow = Rect.fromLTWH(0, horizon, w, h - horizon);
+    // Wiese: eine ruhige Fläche mit wenigen Grasbüscheln und Blumen
+    final meadow = Rect.fromLTWH(0, horizon + h * 0.02, w, h);
     c.drawRect(
       meadow,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF86BE55), Color(0xFF5E9A36), Color(0xFF4C842B)],
-        ).createShader(meadow),
+      Paint()..color = grey ? const Color(0xFF7E8A6E) : const Color(0xFF5FAE44),
     );
-    // Gemähte Streifen
-    final stripe = Paint()..color = const Color(0x0FFFFFFF);
-    for (var k = 0; k < 8; k += 2) {
-      final y0 = horizon + (h - horizon) * k / 8;
-      c.drawRect(Rect.fromLTWH(0, y0, w, (h - horizon) / 8), stripe);
-    }
-
-    // Feldweg, der sich zum Horizont schlängelt
-    final path = Path();
-    const steps = 24;
-    final left = <Offset>[], right = <Offset>[];
-    for (var i = 0; i <= steps; i++) {
-      final t = i / steps;
-      final y = horizon + (h - horizon) * t;
-      final x = w * (0.5 + 0.22 * math.sin(t * math.pi * 1.6 + 0.6));
-      final half = 3 + t * t * w * 0.09;
-      left.add(Offset(x - half, y));
-      right.add(Offset(x + half, y));
-    }
-    path.moveTo(left.first.dx, left.first.dy);
-    for (final o in left.skip(1)) {
-      path.lineTo(o.dx, o.dy);
-    }
-    for (final o in right.reversed) {
-      path.lineTo(o.dx, o.dy);
-    }
-    path.close();
-    c.drawPath(path, Paint()..color = const Color(0xFFC9A877));
-    c.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = const Color(0xFF9C7E52),
-    );
-    final pebble = Paint()..color = const Color(0x339C7E52);
-    for (var i = 0; i < 40; i++) {
-      final t = r.next();
-      final k = (t * steps).floor().clamp(0, steps - 1);
-      final a = Offset.lerp(left[k], right[k], r.next())!;
-      c.drawCircle(a, 1 + t * 1.5, pebble);
-    }
-
-    // Zaun am Horizont
-    final wood = Paint()
-      ..color = const Color(0xFF8A5E36)
-      ..strokeWidth = 2.5;
-    final fy = horizon + 4;
-    c.drawLine(Offset(0, fy + 3), Offset(w, fy + 3), wood);
-    c.drawLine(Offset(0, fy + 9), Offset(w, fy + 9), wood);
-    for (var x = 6.0; x < w; x += 26) {
-      c.drawRect(
-        Rect.fromLTWH(x, fy - 2, 3.5, 16),
-        Paint()..color = const Color(0xFF6F4A2A),
-      );
-    }
-
-    // Grasbüschel in verschiedenen Grüntönen
-    const greens = [Color(0xFF3F7424), Color(0xFF4E8A2E), Color(0xFF6DA845)];
-    final blade = Paint()
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 220; i++) {
-      final y = horizon + 20 + r.next() * (h - horizon - 20);
+    final tuft = grey ? const Color(0xFF6A7660) : const Color(0xFF4A9636);
+    for (var i = 0; i < 34; i++) {
+      final y = meadow.top + 14 + r.next() * (h - meadow.top - 14);
       final x = r.next() * w;
-      final k = 0.6 + (y - horizon) / (h - horizon) * 0.8;
-      blade.color = greens[(r.next() * 3).floor()];
-      for (final dx in [-3.0, 0.0, 3.0]) {
-        c.drawLine(
-          Offset(x, y),
-          Offset(x + dx * k, y - (6 + r.next() * 4) * k),
-          blade,
-        );
-      }
+      final k = 0.8 + (y - meadow.top) / h;
+      _tuft(c, Offset(x, y), 6 * k, tuft);
     }
-
-    // Blumen: je industrieller, desto weniger
-    const petals = [Color(0xFFFFFFFF), Color(0xFFFFE27A), Color(0xFFF7A8C8)];
-    final flowers = (46 * (1 - stage / 4)).round().clamp(0, 46);
-    for (var i = 0; i < flowers; i++) {
-      final y = horizon + 24 + r.next() * (h - horizon - 24);
-      final x = r.next() * w;
-      final k = 0.7 + (y - horizon) / (h - horizon) * 0.7;
-      final col = petals[(r.next() * 3).floor()];
-      final pp = Paint()..color = col;
-      for (var a = 0; a < 5; a++) {
-        final ang = a * math.pi * 2 / 5;
-        c.drawCircle(
-          Offset(x + math.cos(ang) * 2.2 * k, y + math.sin(ang) * 2.2 * k),
-          1.6 * k,
-          pp,
-        );
-      }
-      c.drawCircle(
-        Offset(x, y),
-        1.2 * k,
-        Paint()..color = const Color(0xFFE8A020),
-      );
-    }
-    _industrialOverlay(c, w, h, horizon);
-  }
-
-  void _industrialOverlay(Canvas c, double w, double h, double horizon) {
-    if (stage >= 3) {
-      // Graue Schleier über Wiese und Hügeln
-      c.drawRect(
-        Rect.fromLTWH(0, horizon - h * 0.08, w, h),
-        Paint()..color = Color.fromARGB(stage >= 4 ? 120 : 70, 120, 122, 112),
-      );
-    }
-    if (stage >= 2) {
-      // Betonplatten mit Fugen auf dem Hof
-      final top = horizon + (h - horizon) * (stage >= 4 ? 0.05 : 0.35);
-      final yard = Rect.fromLTWH(0, top, w, h - top);
-      c.drawRect(
-        yard,
-        Paint()..color = Color.fromARGB(stage >= 3 ? 235 : 160, 150, 148, 140),
-      );
-      final joint = Paint()
-        ..color = const Color(0x40000000)
-        ..strokeWidth = 1;
-      for (var y = top; y < h; y += 34) {
-        c.drawLine(Offset(0, y), Offset(w, y), joint);
-      }
-      for (var x = 0.0; x < w; x += 46) {
-        c.drawLine(Offset(x, top), Offset(x, h), joint);
+    if (stage <= 2) {
+      const petals = [Color(0xFFFFFFFF), Color(0xFFFFE15A), Color(0xFFFF8FB8)];
+      final flowers = 18 - stage * 6;
+      for (var i = 0; i < flowers; i++) {
+        final y = meadow.top + 20 + r.next() * (h - meadow.top - 20);
+        final x = r.next() * w;
+        _flower(c, Offset(x, y), 3.2, petals[(r.next() * 3).floor()]);
       }
     }
     if (stage >= 4) {
-      // Smog
-      final sky = Rect.fromLTWH(0, 0, w, horizon);
-      c.drawRect(
-        sky,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x99606058), Color(0x55A09A80)],
-          ).createShader(sky),
-      );
+      // Smogschwaden
+      for (var i = 0; i < 4; i++) {
+        _cloud(
+          c,
+          Offset(w * (0.1 + i * 0.28), horizon * (0.7 + (i % 2) * 0.3)),
+          math.min(horizon * 0.18, 26.0),
+          const Color(0xCC8A877A),
+        );
+      }
     }
-  }
 
-  void _cloud(Canvas c, Offset o, double s) {
-    final p = Paint()..color = const Color(0xE6FFFFFF);
-    c.drawCircle(o, s, p);
-    c.drawCircle(o + Offset(s * 0.9, s * 0.2), s * 0.8, p);
-    c.drawCircle(o + Offset(-s * 0.9, s * 0.25), s * 0.7, p);
-    c.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(o.dx - s * 1.5, o.dy, o.dx + s * 1.6, o.dy + s * 0.9),
-        Radius.circular(s * 0.45),
-      ),
-      p,
+    // Vignette: Ränder dunkler, Blick zur Mitte auf die Farm
+    final rect = Offset.zero & size;
+    c.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, 0.25),
+          radius: 0.95,
+          colors: const [
+            Color(0x00000000),
+            Color(0x00000000),
+            Color(0x66000000),
+          ],
+          stops: const [0, 0.55, 1],
+        ).createShader(rect),
     );
   }
 
-  /// Zeichnet einen Hügelzug und gibt seine Höhe je x zurück.
-  double Function(double) _hill(
+  void _cloud(Canvas c, Offset o, double s, Color color) {
+    final p = Path()
+      ..addOval(Rect.fromCircle(center: o, radius: s))
+      ..addOval(
+        Rect.fromCircle(
+          center: o + Offset(s * 0.95, s * 0.25),
+          radius: s * 0.75,
+        ),
+      )
+      ..addOval(
+        Rect.fromCircle(
+          center: o + Offset(-s * 0.95, s * 0.3),
+          radius: s * 0.65,
+        ),
+      )
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(o.dx - s * 1.5, o.dy, o.dx + s * 1.65, o.dy + s * 0.95),
+          Radius.circular(s * 0.47),
+        ),
+      );
+    final merged = Path.combine(PathOperation.union, p, Path());
+    comicPath(c, merged, color, 2.2);
+  }
+
+  void _tuft(Canvas c, Offset o, double s, Color color) {
+    final p = Path()
+      ..moveTo(o.dx - s, o.dy)
+      ..lineTo(o.dx - s * 0.6, o.dy - s * 1.1)
+      ..lineTo(o.dx - s * 0.2, o.dy - s * 0.35)
+      ..lineTo(o.dx + s * 0.1, o.dy - s * 1.4)
+      ..lineTo(o.dx + s * 0.4, o.dy - s * 0.35)
+      ..lineTo(o.dx + s * 0.85, o.dy - s * 1.0)
+      ..lineTo(o.dx + s, o.dy)
+      ..close();
+    comicPath(c, p, color, 1.6);
+  }
+
+  void _flower(Canvas c, Offset o, double s, Color color) {
+    for (var a = 0; a < 5; a++) {
+      final ang = a * math.pi * 2 / 5;
+      comicCircle(
+        c,
+        o + Offset(math.cos(ang), math.sin(ang)) * s,
+        s * 0.75,
+        color,
+        1.1,
+      );
+    }
+    comicCircle(c, o, s * 0.6, const Color(0xFFF2A21E), 1.1);
+  }
+
+  void _hill(
     Canvas c,
     double w,
     double base,
@@ -447,39 +403,38 @@ class _MeadowPainter extends CustomPainter {
   ) {
     double y(double x) =>
         base - math.sin(x / w * math.pi * waves + phase) * amp;
-    final path = Path()..moveTo(0, y(0));
-    for (var x = 0.0; x <= w; x += 6) {
+    final path = Path()..moveTo(-4, y(0));
+    for (var x = 0.0; x <= w + 6; x += 6) {
       path.lineTo(x, y(x));
     }
     path
-      ..lineTo(w, h)
-      ..lineTo(0, h)
+      ..lineTo(w + 6, h)
+      ..lineTo(-4, h)
       ..close();
-    c.drawPath(path, Paint()..color = color);
-    return y;
+    comicPath(c, path, color, 2.5);
   }
 
   @override
   bool shouldRepaint(_MeadowPainter old) => old.stage != stage;
 }
 
-/// Die eine Farm: oben die Behausungen (eine je Ausbaustufe), unten das
-/// Gehege mit den Tieren und rechts der Spieß, der gerade entsteht.
+/// Die Farm im Comic-Look: ein Hof als Bühne, oben die Behausungen, darunter
+/// das Gehege. Das Tor zeichnet [GatePainter].
 ///
 /// Optikstufen ([stage], siehe `FarmText.industryStageNames`):
 /// 0 rote Holzscheunen, 1 Scheunen mit Silos, 2 Großställe mit Blechdach,
 /// 3 graue Mastställe mit Lüftern, 4 Betonhallen mit Schornsteinen.
 class FarmScenePainter extends CustomPainter {
   FarmScenePainter({
+    required this.layout,
     required this.stage,
     required this.housings,
-    required this.animals,
     required this.time,
   });
 
+  final FarmLayout layout;
   final int stage;
   final int housings;
-  final int animals;
   final double time;
 
   /// Breiteste Behausung in Pixeln.
@@ -492,29 +447,22 @@ class FarmScenePainter extends CustomPainter {
       ? 4
       : 6;
 
-  /// Das Gehege, in dem die Tiere herumlaufen, in einer Szene der Größe [s].
-  static Rect penRect(Size s) => Rect.fromLTWH(
-    s.width * penLeftFraction,
-    s.height * 0.55,
-    s.width * penWidthFraction,
-    s.height * 0.43,
-  );
+  double get _k => (layout.size.width / 160).clamp(1.8, 3.0);
 
   @override
   void paint(Canvas c, Size s) {
-    final w = s.width, h = s.height;
-    if (w <= 0 || h <= 0) return;
+    if (s.width <= 0 || s.height <= 0) return;
+    _yard(c);
 
     // ---- Behausungen ----
+    final area = layout.housings;
     final n = math.max(1, housings);
     final cols = columnsFor(n);
     final rows = (n / cols).ceil();
-    final areaH = h * 0.5;
-    // Behausungen nie riesig, auch wenn es erst eine gibt.
-    final cellW = math.min(w / cols, maxHousingWidth);
-    final left = (w - cellW * cols) / 2;
-    final cellH = math.min(areaH / rows, cellW * 0.9);
-    final top = areaH - cellH * rows;
+    final cellW = math.min(area.width / cols, maxHousingWidth);
+    final left = area.left + (area.width - cellW * cols) / 2;
+    final cellH = math.min(area.height / rows, cellW * 0.9);
+    final top = area.bottom - cellH * rows;
     for (var i = 0; i < n; i++) {
       final row = i ~/ cols, col = i % cols;
       // Letzte Reihe mittig, wenn sie nicht voll ist
@@ -526,21 +474,49 @@ class FarmScenePainter extends CustomPainter {
     }
 
     // ---- Gehege ----
-    final pen = penRect(s);
-    _pen(c, pen);
+    _pen(c, layout.pen);
+  }
+
+  /// Der Hof: eine Bühne mit Kontur, auf der die ganze Farm steht.
+  void _yard(Canvas c) {
+    final y = layout.yard;
+    final rr = RRect.fromRectAndRadius(y, const Radius.circular(36));
+    c.drawRRect(
+      rr.shift(const Offset(0, 6)),
+      Paint()..color = const Color(0x33000000),
+    );
+    final fill = switch (stage) {
+      0 || 1 => const Color(0xFFA8D86E),
+      2 => const Color(0xFFD9BE8A),
+      _ => const Color(0xFFB9BAB2),
+    };
+    comicPath(c, Path()..addRRect(rr), fill, _k * 1.2);
+    // Helle Kante oben
+    c.drawLine(
+      Offset(y.left + 40, y.top + _k * 2.5),
+      Offset(y.right - 40, y.top + _k * 2.5),
+      inkPaint(_k, Color.fromRGBO(255, 255, 255, 0.35)),
+    );
+    if (stage >= 3) {
+      // Betonfugen
+      final joint = inkPaint(_k * 0.5, const Color(0x33000000));
+      for (var x = y.left + 50; x < y.right; x += 64) {
+        c.drawLine(Offset(x, y.top + 8), Offset(x, y.bottom), joint);
+      }
+    }
   }
 
   void _housing(Canvas c, double x, double y, double bw, double bh, int i) {
     switch (stage) {
       case 0:
         _barn(c, x, y, bw * 0.8, bh);
-        _hayBale(c, Offset(x + bw * 0.9, y + bh * 0.9), bw * 0.07);
+        _hayBale(c, Offset(x + bw * 0.91, y + bh * 0.86), bw * 0.08);
       case 1:
-        _barn(c, x, y, bw * 0.78, bh);
-        _silo(c, x + bw * 0.82, y + bh * 0.12, bw * 0.16, bh * 0.88, false);
+        _barn(c, x, y, bw * 0.76, bh);
+        _silo(c, x + bw * 0.8, y + bh * 0.1, bw * 0.18, bh * 0.9, false);
       case 2:
-        _shed(c, x, y, bw * 0.8, bh);
-        _silo(c, x + bw * 0.83, y + bh * 0.05, bw * 0.16, bh * 0.95, true);
+        _shed(c, x, y, bw * 0.78, bh);
+        _silo(c, x + bw * 0.81, y + bh * 0.04, bw * 0.18, bh * 0.96, true);
       case 3:
         _hall(c, x, y, bw, bh, i);
       default:
@@ -548,83 +524,139 @@ class FarmScenePainter extends CustomPainter {
     }
   }
 
+  double _stroke(double bw) => (bw / 34).clamp(1.4, 2.8);
+
+  /// Rote Holzscheune mit Mansarddach (Stufe 0 und 1).
+  void _barn(Canvas c, double x, double y, double bw, double bh) {
+    final k = _stroke(bw);
+    groundShadow(c, Rect.fromLTWH(x - 2, y + bh - 4, bw + 4, 8));
+    final wallTop = y + bh * 0.42;
+    final wall = Rect.fromLTWH(x, wallTop, bw, y + bh - wallTop);
+    comicRect(c, wall, const Color(0xFFE0533D), k);
+    final plank = inkPaint(k * 0.45, const Color(0x55601A10));
+    for (var px = x + bw / 6; px < x + bw - 2; px += bw / 6) {
+      c.drawLine(Offset(px, wallTop + k), Offset(px, wall.bottom - k), plank);
+    }
+    // Mansarddach
+    final roof = Path()
+      ..moveTo(x - k * 2, wallTop + k)
+      ..lineTo(x + bw * 0.12, y + bh * 0.16)
+      ..lineTo(x + bw / 2, y)
+      ..lineTo(x + bw * 0.88, y + bh * 0.16)
+      ..lineTo(x + bw + k * 2, wallTop + k)
+      ..close();
+    comicPath(c, roof, const Color(0xFF8C2F25), k);
+    shine(
+      c,
+      Offset(x + bw * 0.14, y + bh * 0.19),
+      Offset(x + bw * 0.45, y + bh * 0.04),
+      k,
+      0.4,
+    );
+    // Heuboden-Luke
+    comicRect(
+      c,
+      Rect.fromCenter(
+        center: Offset(x + bw / 2, y + bh * 0.27),
+        width: bw * 0.2,
+        height: bh * 0.13,
+      ),
+      const Color(0xFF3A2016),
+      k * 0.8,
+    );
+    // Tor mit weißem X
+    final door = Rect.fromLTWH(
+      x + bw * 0.27,
+      wall.top + wall.height * 0.28,
+      bw * 0.46,
+      wall.height * 0.72,
+    );
+    comicRect(c, door, const Color(0xFFB83A2A), k);
+    final trim = inkPaint(k * 1.1, const Color(0xFFFFF4E4));
+    c.drawRect(door.deflate(k * 1.2), trim);
+    c.drawLine(
+      door.topLeft + Offset(k, k),
+      door.bottomRight - Offset(k, k),
+      trim,
+    );
+    c.drawLine(
+      door.topRight + Offset(-k, k),
+      door.bottomLeft + Offset(k, -k),
+      trim,
+    );
+  }
+
   /// Blechdach-Großstall (Stufe 2).
   void _shed(Canvas c, double x, double y, double bw, double bh) {
-    final wallTop = y + bh * 0.35;
+    final k = _stroke(bw);
+    groundShadow(c, Rect.fromLTWH(x - 2, y + bh - 4, bw + 4, 8));
+    final wallTop = y + bh * 0.36;
     final wall = Rect.fromLTWH(x, wallTop, bw, y + bh - wallTop);
-    c.drawRect(wall, Paint()..color = const Color(0xFFA84A32));
+    comicRect(c, wall, const Color(0xFFCC6A45), k);
     final roof = Path()
-      ..moveTo(x - 4, wallTop + 2)
-      ..lineTo(x + bw * 0.2, y + bh * 0.08)
-      ..lineTo(x + bw * 0.8, y + bh * 0.08)
-      ..lineTo(x + bw + 4, wallTop + 2)
+      ..moveTo(x - k * 2, wallTop + k)
+      ..lineTo(x + bw * 0.18, y + bh * 0.08)
+      ..lineTo(x + bw * 0.82, y + bh * 0.08)
+      ..lineTo(x + bw + k * 2, wallTop + k)
       ..close();
-    c.drawPath(roof, Paint()..color = const Color(0xFF9AA3A8));
-    final rib = Paint()
-      ..color = const Color(0x55000000)
-      ..strokeWidth = 1;
-    for (var k = 1; k < 8; k++) {
-      final rx = x + bw * k / 8;
-      c.drawLine(Offset(rx, y + bh * 0.1), Offset(rx, wallTop), rib);
+    comicPath(c, roof, const Color(0xFFA7B4BB), k);
+    final rib = inkPaint(k * 0.45, const Color(0x66000000));
+    for (var i = 1; i < 8; i++) {
+      final rx = x + bw * i / 8;
+      c.drawLine(Offset(rx, y + bh * 0.11), Offset(rx, wallTop - k), rib);
     }
-    // Große Schiebetür und Fensterband
     final door = Rect.fromLTWH(
-      x + bw * 0.32,
+      x + bw * 0.3,
       wall.top + wall.height * 0.25,
-      bw * 0.36,
+      bw * 0.4,
       wall.height * 0.75,
     );
-    c.drawRect(door, Paint()..color = const Color(0xFF6E5A4C));
-    final win = Paint()..color = const Color(0xFFCFE6F0);
-    for (final fx in [0.08, 0.76]) {
-      c.drawRect(
-        Rect.fromLTWH(x + bw * fx, wall.top + 4, bw * 0.16, wall.height * 0.2),
-        win,
+    comicRect(c, door, const Color(0xFF6E5A4C), k);
+    for (final fx in [0.07, 0.77]) {
+      comicRect(
+        c,
+        Rect.fromLTWH(x + bw * fx, wall.top + 5, bw * 0.16, wall.height * 0.22),
+        const Color(0xFFBFE6F5),
+        k * 0.8,
       );
     }
-    c.drawRect(
-      wall,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = const Color(0x66000000),
-    );
   }
 
   /// Grauer Maststall mit Lüftern auf dem Dach (Stufe 3).
   void _hall(Canvas c, double x, double y, double bw, double bh, int i) {
-    final wallTop = y + bh * 0.3;
+    final k = _stroke(bw);
+    groundShadow(c, Rect.fromLTWH(x - 2, y + bh - 4, bw + 4, 8));
+    final wallTop = y + bh * 0.32;
     final wall = Rect.fromLTWH(x, wallTop, bw, y + bh - wallTop);
-    c.drawRect(wall, Paint()..color = const Color(0xFFB9BDB8));
-    // flaches Dach
-    c.drawRect(
-      Rect.fromLTWH(x - 2, wallTop - bh * 0.08, bw + 4, bh * 0.08),
-      Paint()..color = const Color(0xFF6F7577),
+    comicRect(c, wall, const Color(0xFFC3C8C4), k);
+    comicRect(
+      c,
+      Rect.fromLTWH(x - k, wallTop - bh * 0.09, bw + 2 * k, bh * 0.09),
+      const Color(0xFF6F7779),
+      k,
     );
-    // Lüfter drehen sich
-    final fans = math.max(1, (bw / 26).floor());
-    for (var k = 0; k < fans; k++) {
-      final fc = Offset(x + bw * (k + 0.5) / fans, wallTop - bh * 0.16);
+    final fans = math.max(1, (bw / 28).floor());
+    for (var f = 0; f < fans; f++) {
+      final fc = Offset(x + bw * (f + 0.5) / fans, wallTop - bh * 0.18);
       final r = math.min(bh * 0.09, bw / fans * 0.3);
-      c.drawCircle(fc, r, Paint()..color = const Color(0xFF4E5456));
-      final blade = Paint()
-        ..color = const Color(0xFFD0D4D2)
-        ..strokeWidth = 1.4;
-      final a = time * 4 + i + k;
+      comicCircle(c, fc, r, const Color(0xFF55606A), k * 0.8);
+      final blade = inkPaint(k * 0.8, const Color(0xFFE2E6E4));
+      final a = time * 5 + i + f;
       for (var q = 0; q < 2; q++) {
         final ang = a + q * math.pi / 2;
-        c.drawLine(
-          fc + Offset(math.cos(ang), math.sin(ang)) * r * 0.85,
-          fc - Offset(math.cos(ang), math.sin(ang)) * r * 0.85,
-          blade,
-        );
+        final d = Offset(math.cos(ang), math.sin(ang)) * r * 0.75;
+        c.drawLine(fc + d, fc - d, blade);
       }
     }
-    // Fensterschlitze und Rolltor
     final slit = Paint()..color = const Color(0xFF3B4244);
-    for (var k = 0; k < 6; k++) {
+    for (var s = 0; s < 6; s++) {
       c.drawRect(
-        Rect.fromLTWH(x + bw * (0.05 + k * 0.155), wall.top + 5, bw * 0.1, 3),
+        Rect.fromLTWH(
+          x + bw * (0.05 + s * 0.155),
+          wall.top + 5,
+          bw * 0.1,
+          k * 1.5,
+        ),
         slit,
       );
     }
@@ -634,78 +666,73 @@ class FarmScenePainter extends CustomPainter {
       bw * 0.3,
       wall.height * 0.65,
     );
-    c.drawRect(door, Paint()..color = const Color(0xFF7D8486));
-    final line = Paint()
-      ..color = const Color(0x44000000)
-      ..strokeWidth = 1;
-    for (var yy = door.top + 3; yy < door.bottom; yy += 3) {
-      c.drawLine(Offset(door.left, yy), Offset(door.right, yy), line);
+    comicRect(c, door, const Color(0xFF8A9294), k);
+    final line = inkPaint(k * 0.4, const Color(0x55000000));
+    for (var yy = door.top + 4; yy < door.bottom - 2; yy += 4) {
+      c.drawLine(Offset(door.left + k, yy), Offset(door.right - k, yy), line);
     }
   }
 
-  /// Betonhalle mit Schornstein, Rauch und Rohren (Stufe 4).
+  /// Betonhalle mit Schornstein, Rauch und Warnstreifen (Stufe 4).
   void _factory(Canvas c, double x, double y, double bw, double bh, int i) {
-    final wallTop = y + bh * 0.4;
+    final k = _stroke(bw);
+    groundShadow(c, Rect.fromLTWH(x - 2, y + bh - 4, bw + 4, 8));
+    final wallTop = y + bh * 0.42;
     final wall = Rect.fromLTWH(x, wallTop, bw, y + bh - wallTop);
-    // Sägezahndach
     final roof = Path()..moveTo(x, wallTop);
     const teeth = 3;
-    for (var k = 0; k < teeth; k++) {
-      final x0 = x + bw * k / teeth, x1 = x + bw * (k + 1) / teeth;
+    for (var t = 0; t < teeth; t++) {
+      final x0 = x + bw * t / teeth, x1 = x + bw * (t + 1) / teeth;
       roof
-        ..lineTo(x0, wallTop - bh * 0.14)
+        ..lineTo(x0, wallTop - bh * 0.15)
         ..lineTo(x1, wallTop);
     }
     roof.close();
-    c.drawPath(roof, Paint()..color = const Color(0xFF5E6364));
-    c.drawRect(wall, Paint()..color = const Color(0xFF8E9290));
-    // Schornstein mit Rauch
+    comicPath(c, roof, const Color(0xFF5E6466), k);
     final chimney = Rect.fromLTWH(
-      x + bw * 0.78,
-      y + bh * 0.02,
-      bw * 0.1,
-      wallTop - y - bh * 0.02,
+      x + bw * 0.76,
+      y + bh * 0.04,
+      bw * 0.12,
+      wallTop - y - bh * 0.04,
     );
-    c.drawRect(chimney, Paint()..color = const Color(0xFF6B4A3A));
+    comicRect(c, chimney, const Color(0xFFA0503A), k);
     c.drawRect(
-      Rect.fromLTWH(chimney.left, chimney.top + 4, chimney.width, 3),
-      Paint()..color = const Color(0xFFE8E2D0),
+      Rect.fromLTWH(
+        chimney.left + k,
+        chimney.top + 5,
+        chimney.width - 2 * k,
+        k * 2,
+      ),
+      Paint()..color = const Color(0xFFF0EADA),
     );
-    for (var k = 0; k < 3; k++) {
-      final t = (time * 0.4 + k / 3 + i * 0.13) % 1;
-      final o = Offset(
-        chimney.center.dx + t * bw * 0.12,
-        chimney.top - t * bh * 0.3,
-      );
-      c.drawCircle(
-        o,
+    for (var p = 0; p < 3; p++) {
+      final t = (time * 0.4 + p / 3 + i * 0.13) % 1;
+      comicCircle(
+        c,
+        Offset(chimney.center.dx + t * bw * 0.14, chimney.top - t * bh * 0.32),
         bw * (0.04 + t * 0.06),
-        Paint()..color = Color.fromARGB((120 * (1 - t)).round(), 90, 90, 90),
+        Color.fromARGB((200 * (1 - t)).round(), 120, 120, 116),
+        k * 0.6 * (1 - t),
       );
     }
-    // Rohr zur Nachbarhalle
-    c.drawRect(
-      Rect.fromLTWH(x + bw * 0.9, wall.top + wall.height * 0.3, bw * 0.16, 4),
-      Paint()..color = const Color(0xFFB0B6B8),
-    );
-    // Warnstreifen am Tor
+    comicRect(c, wall, const Color(0xFF9A9E9B), k);
     final door = Rect.fromLTWH(
       x + bw * 0.3,
       wall.top + wall.height * 0.3,
       bw * 0.4,
       wall.height * 0.7,
     );
-    c.drawRect(door, Paint()..color = const Color(0xFF3F4445));
+    comicRect(c, door, const Color(0xFF3F4445), k);
     c.save();
-    c.clipRect(Rect.fromLTWH(door.left, door.top - 4, door.width, 4));
+    c.clipRect(Rect.fromLTWH(door.left, door.top - 5, door.width, 5));
     final hazard = Paint()..color = const Color(0xFFF2C230);
     for (var xx = door.left - 8; xx < door.right; xx += 8) {
       c.drawPath(
         Path()
           ..moveTo(xx, door.top)
           ..lineTo(xx + 4, door.top)
-          ..lineTo(xx + 8, door.top - 4)
-          ..lineTo(xx + 4, door.top - 4)
+          ..lineTo(xx + 8, door.top - 5)
+          ..lineTo(xx + 4, door.top - 5)
           ..close(),
         hazard,
       );
@@ -714,147 +741,132 @@ class FarmScenePainter extends CustomPainter {
   }
 
   void _silo(Canvas c, double x, double y, double sw, double sh, bool steel) {
-    final body = Rect.fromLTWH(x, y + sw * 0.4, sw, sh - sw * 0.4);
-    c.drawRect(
+    final k = _stroke(sw * 4);
+    final body = Rect.fromLTWH(x, y + sw * 0.45, sw, sh - sw * 0.45);
+    comicRect(
+      c,
       body,
-      Paint()
-        ..shader = LinearGradient(
-          colors: steel
-              ? const [Color(0xFF8D969A), Color(0xFFDDE3E5), Color(0xFF8D969A)]
-              : const [Color(0xFF9A6B45), Color(0xFFD0A070), Color(0xFF9A6B45)],
-        ).createShader(body),
+      steel ? const Color(0xFFC9D1D4) : const Color(0xFFCE9A62),
+      k,
     );
-    c.drawOval(
-      Rect.fromLTWH(x, y, sw, sw * 0.8),
-      Paint()
-        ..color = steel ? const Color(0xFFB8C0C3) : const Color(0xFF6B2E22),
+    shine(
+      c,
+      Offset(body.left + sw * 0.28, body.top + 4),
+      Offset(body.left + sw * 0.28, body.bottom - 4),
+      k,
+      0.5,
+    );
+    comicOval(
+      c,
+      Rect.fromLTWH(x - k * 0.5, y, sw + k, sw * 0.9),
+      steel ? const Color(0xFFDDE3E5) : const Color(0xFF8C2F25),
+      k,
     );
   }
 
-  /// Gehege: Holzzaun auf Gras, später Metallgitter auf Beton.
+  /// Gehege: Holzzaun auf Erde, später Metallgitter auf Beton. Die linke
+  /// Seite ist die Wand des Tors.
   void _pen(Canvas c, Rect r) {
+    final k = _k;
     final ground = switch (stage) {
-      0 || 1 => const Color(0x3363A33A),
-      2 => const Color(0x558A6440),
-      _ => const Color(0x55777A76),
+      0 || 1 => const Color(0xFF8FC75A),
+      2 => const Color(0xFFC7A46E),
+      _ => const Color(0xFFA3A49C),
     };
-    c.drawRRect(
-      RRect.fromRectAndRadius(r, const Radius.circular(6)),
-      Paint()..color = ground,
-    );
-    final metal = stage >= 3;
-    final post = Paint()
-      ..color = metal ? const Color(0xFF9EA6A8) : const Color(0xFF8A5E36);
-    final rail = Paint()
-      ..color = metal ? const Color(0xFFC6CCCD) : const Color(0xFFB98A55)
-      ..strokeWidth = metal ? 1.5 : 2.5
-      ..style = PaintingStyle.stroke;
-    c.drawRect(r, rail);
-    c.drawRect(r.deflate(5), rail..strokeWidth = metal ? 1 : 1.5);
-    final step = metal ? 14.0 : 22.0;
-    for (var x = r.left; x <= r.right; x += step) {
-      c.drawRect(Rect.fromLTWH(x - 1.5, r.top - 4, 3, 9), post);
-      c.drawRect(Rect.fromLTWH(x - 1.5, r.bottom - 4, 3, 9), post);
+    comicRect(c, r, ground, k, radius: 10);
+    // ein paar Matschflecken für den Bauernhof
+    if (stage <= 2) {
+      final mud = Paint()..color = darker(ground, 0.12);
+      final rr = _Rng(5);
+      for (var i = 0; i < 5; i++) {
+        c.drawOval(
+          Rect.fromCenter(
+            center: Offset(
+              r.left + r.width * (0.15 + rr.next() * 0.75),
+              r.top + r.height * (0.2 + rr.next() * 0.6),
+            ),
+            width: r.width * 0.12,
+            height: r.height * 0.12,
+          ),
+          mud,
+        );
+      }
     }
-    if (stage >= 4) {
-      // Gelbe Fahrspur-Markierung vor dem Gehege
+    final metal = stage >= 3;
+    final railColor = metal ? const Color(0xFFD0D6D8) : const Color(0xFFC48A4E);
+    final postColor = metal ? const Color(0xFF9EA6A8) : const Color(0xFF8E5A2E);
+    // Zaunlatten oben, rechts und unten
+    for (final dy in [r.top, r.bottom]) {
       c.drawLine(
-        Offset(r.left, r.bottom + 7),
-        Offset(r.right, r.bottom + 7),
-        Paint()
-          ..color = const Color(0xFFF2C230)
-          ..strokeWidth = 2,
+        Offset(r.left + 6, dy),
+        Offset(r.right, dy),
+        inkPaint(k * 3.2),
+      );
+      c.drawLine(
+        Offset(r.left + 6, dy),
+        Offset(r.right, dy),
+        inkPaint(k * 1.6, railColor),
+      );
+    }
+    c.drawLine(
+      Offset(r.right, r.top),
+      Offset(r.right, r.bottom),
+      inkPaint(k * 3.2),
+    );
+    c.drawLine(
+      Offset(r.right, r.top),
+      Offset(r.right, r.bottom),
+      inkPaint(k * 1.6, railColor),
+    );
+    final step = metal ? 18.0 : 26.0;
+    final pw = k * 2.6, ph = k * 6;
+    for (var x = r.left + step; x <= r.right + 1; x += step) {
+      for (final dy in [r.top, r.bottom]) {
+        comicRect(
+          c,
+          Rect.fromCenter(center: Offset(x, dy), width: pw, height: ph),
+          postColor,
+          k * 0.7,
+          radius: k * 0.6,
+        );
+      }
+    }
+    for (var y = r.top + step; y < r.bottom; y += step) {
+      comicRect(
+        c,
+        Rect.fromCenter(center: Offset(r.right, y), width: ph, height: pw),
+        postColor,
+        k * 0.7,
+        radius: k * 0.6,
       );
     }
   }
 
-  void _barn(Canvas c, double x, double y, double bw, double bh) {
-    final wallTop = y + bh * 0.38;
-    final wall = Rect.fromLTWH(x, wallTop, bw, y + bh - wallTop);
-    c.drawRect(wall, Paint()..color = const Color(0xFFB8402E));
-    // Bretter
-    final plank = Paint()
-      ..color = const Color(0x33000000)
-      ..strokeWidth = 1;
-    for (var px = x + bw / 6; px < x + bw; px += bw / 6) {
-      c.drawLine(Offset(px, wallTop), Offset(px, wall.bottom), plank);
-    }
-    // Dach mit Schatten
-    final roof = Path()
-      ..moveTo(x - 3, wallTop + 1)
-      ..lineTo(x + bw / 2, y)
-      ..lineTo(x + bw + 3, wallTop + 1)
-      ..close();
-    c.drawPath(roof, Paint()..color = const Color(0xFF6B2E22));
-    c.drawPath(
-      Path()
-        ..moveTo(x + bw / 2, y)
-        ..lineTo(x + bw + 3, wallTop + 1)
-        ..lineTo(x + bw / 2, wallTop + 1)
-        ..close(),
-      Paint()..color = const Color(0x33000000),
-    );
-    c.drawPath(
-      roof,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = const Color(0xFFF3E6D6),
-    );
-    // Heuboden-Fenster
-    final win = Rect.fromCenter(
-      center: Offset(x + bw / 2, wallTop - bh * 0.1),
-      width: bw * 0.2,
-      height: bh * 0.13,
-    );
-    c.drawRect(win, Paint()..color = const Color(0xFF3A2016));
-    // Tor mit weißem X
-    final door = Rect.fromLTWH(
-      x + bw * 0.28,
-      wall.top + wall.height * 0.3,
-      bw * 0.44,
-      wall.height * 0.7,
-    );
-    c.drawRect(door, Paint()..color = const Color(0xFF8E2F22));
-    final trim = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..color = const Color(0xFFF3E6D6);
-    c.drawRect(door, trim);
-    c.drawLine(door.topLeft, door.bottomRight, trim);
-    c.drawLine(door.topRight, door.bottomLeft, trim);
-    c.drawRect(wall, trim..strokeWidth = 1.2);
-  }
-
   void _hayBale(Canvas c, Offset o, double r) {
-    c.drawOval(
+    final k = _stroke(r * 10);
+    groundShadow(
+      c,
       Rect.fromCenter(
         center: o + Offset(0, r * 0.9),
-        width: r * 2.4,
+        width: r * 2.6,
         height: r * 0.6,
       ),
-      Paint()..color = const Color(0x33000000),
     );
-    c.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: o, width: r * 2.2, height: r * 1.7),
-        Radius.circular(r * 0.4),
-      ),
-      Paint()..color = const Color(0xFFE2B84E),
+    comicRect(
+      c,
+      Rect.fromCenter(center: o, width: r * 2.2, height: r * 1.7),
+      const Color(0xFFF2C94C),
+      k,
+      radius: r * 0.4,
     );
-    final band = Paint()
-      ..color = const Color(0xFFB88A2A)
-      ..strokeWidth = 1.2;
-    c.drawLine(
-      o + Offset(-r * 0.4, -r * 0.85),
-      o + Offset(-r * 0.4, r * 0.85),
-      band,
-    );
-    c.drawLine(
-      o + Offset(r * 0.4, -r * 0.85),
-      o + Offset(r * 0.4, r * 0.85),
-      band,
-    );
+    final band = inkPaint(k * 0.7, const Color(0xFFB88A2A));
+    for (final dx in [-0.4, 0.4]) {
+      c.drawLine(
+        o + Offset(r * dx, -r * 0.8),
+        o + Offset(r * dx, r * 0.8),
+        band,
+      );
+    }
   }
 
   @override
@@ -862,5 +874,5 @@ class FarmScenePainter extends CustomPainter {
       old.time != time ||
       old.stage != stage ||
       old.housings != housings ||
-      old.animals != animals;
+      old.layout.size != layout.size;
 }

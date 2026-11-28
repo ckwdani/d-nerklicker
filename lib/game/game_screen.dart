@@ -72,7 +72,6 @@ class _GameScreenState extends State<GameScreen>
       meatLeft: save.meatLeft,
       stock: save.stock,
       farmAnimals: save.farmAnimals,
-      farmTimer: save.farmTimer,
       spits: save.spits,
       gateSpits: save.gateSpits,
     );
@@ -105,8 +104,7 @@ class _GameScreenState extends State<GameScreen>
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
         stock: _game.stock,
-        farmAnimals: _game.farmAnimals,
-        farmTimer: _game.farmTimer,
+        farmAnimals: _game.farmAnimalsToSave,
         farmVisited: _farmVisited,
         spits: _game.spits,
         gateSpits: _game.gate.pending(_game.config),

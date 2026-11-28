@@ -17,13 +17,18 @@ abstract final class FarmText {
     final herd = '$animals von $capacity Tieren';
     return waiting
         ? 'Farm: $herd, ein Tier wartet, das Tor ist voll'
-        : 'Farm: $herd, das nächste Tier läuft bald zum Tor';
+        : 'Farm: $herd, die Tiere laufen nach und nach ins Tor';
   }
 
   static String countdown(int seconds) =>
       '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
   static const waiting = 'Tor voll';
+
+  /// Nur noch Zuchttiere da: keins läuft ins Tor.
+  static const breeding = 'Nur Zuchttiere';
+
+  static String nextAnimal(int seconds) => 'Ins Tor: ${countdown(seconds)}';
 
   static const gateSign = 'DÖNER-TOR';
   static const gateSpit = 'Dönerspieß, antippen zum Einsammeln';

@@ -2,13 +2,13 @@
 /// Startherde und Platz kommen aus [GameConfig] (`farmStartAnimals`,
 /// `farmAnimalCapacity`).
 ///
-/// Längen und Geschwindigkeiten zählen in Weidehöhen (1 = so hoch wie die
-/// Weide), damit die Herde auf Handy und breitem Bildschirm gleich wirkt.
+/// Längen und Geschwindigkeiten zählen in Gehegehöhen (1 = so hoch wie das
+/// Gehege), damit die Herde auf Handy und breitem Bildschirm gleich wirkt.
 library;
 
 class HerdConfig {
   const HerdConfig({
-    this.walkSpeed = 0.05,
+    this.walkSpeed = 0.13,
     this.babySpeedFactor = 1.4,
     this.turnInterval = 2.5,
     this.turnSpread = 1.4,
@@ -16,18 +16,21 @@ class HerdConfig {
     this.idleDuration = 1.5,
     this.bodyRadius = 0.08,
     this.babyScale = 0.55,
-    this.growTime = 25,
-    this.loveChance = 0.35,
-    this.loveCooldown = 15,
+    this.growTime = 15,
+    this.loveChance = 0.6,
+    this.loveCooldown = 8,
     this.bumpCooldown = 1.2,
     this.heartDelay = 1.2,
     this.heartCount = 5,
     this.heartLife = 1.6,
     this.minBirths = 2,
     this.maxBirths = 3,
+    this.attractionRange = 0.9,
+    this.attractionTurn = 2.5,
+    this.leaveSpeedFactor = 1.4,
   });
 
-  /// Laufgeschwindigkeit eines ausgewachsenen Tiers (Weidehöhen pro Sekunde).
+  /// Laufgeschwindigkeit eines ausgewachsenen Tiers (Gehegehöhen pro Sekunde).
   final double walkSpeed;
 
   /// Jungtiere wuseln so viel schneller herum.
@@ -46,7 +49,7 @@ class HerdConfig {
   /// So lange bleibt ein grasendes Tier stehen (Sekunden).
   final double idleDuration;
 
-  /// Radius eines ausgewachsenen Tiers für Kollisionen (Weidehöhen).
+  /// Radius eines ausgewachsenen Tiers für Kollisionen (Gehegehöhen).
   final double bodyRadius;
 
   /// Größe eines neugeborenen Tiers im Verhältnis zu einem ausgewachsenen.
@@ -82,6 +85,17 @@ class HerdConfig {
   final int minBirths;
   final int maxBirths;
 
+  /// Ausgewachsene Tiere ohne Liebespause spüren andere bis zu dieser
+  /// Entfernung (Gehegehöhen) und laufen auf das nächste zu. So stoßen sie
+  /// öfter zusammen. Nur solange in den Behausungen Platz ist.
+  final double attractionRange;
+
+  /// So schnell dreht sich ein Tier zu seinem Schwarm hin (rad/s).
+  final double attractionTurn;
+
+  /// Tiere auf dem Weg ins Tor laufen so viel schneller.
+  final double leaveSpeedFactor;
+
   HerdConfig copyWith({
     double? walkSpeed,
     double? loveChance,
@@ -89,6 +103,7 @@ class HerdConfig {
     double? growTime,
     int? minBirths,
     int? maxBirths,
+    double? attractionRange,
   }) {
     return HerdConfig(
       walkSpeed: walkSpeed ?? this.walkSpeed,
@@ -108,6 +123,9 @@ class HerdConfig {
       heartLife: heartLife,
       minBirths: minBirths ?? this.minBirths,
       maxBirths: maxBirths ?? this.maxBirths,
+      attractionRange: attractionRange ?? this.attractionRange,
+      attractionTurn: attractionTurn,
+      leaveSpeedFactor: leaveSpeedFactor,
     );
   }
 }
