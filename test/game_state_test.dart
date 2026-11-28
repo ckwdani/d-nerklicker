@@ -6,8 +6,8 @@ import 'package:doenerklicker/game/game_state.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-GameState newGame() {
-  final g = GameState(random: math.Random(1));
+GameState newGame({int gateSpits = 0}) {
+  final g = GameState(random: math.Random(1), gateSpits: gateSpits);
   g.layout = ShopLayout.fromSize(const Size(400, 850));
   return g;
 }
@@ -357,7 +357,7 @@ void main() {
     expect(baseConfig.knifeWidthPerLevel, 0.04);
   });
 
-  test('Farmland gibt eine Farm, die alle 3 min einen Spieß liefert', () {
+  test('Farmland gibt eine Farm, die alle 3 min ein Tier ins Tor schickt', () {
     final g = newGame();
     g.money = 1e9;
     expect(g.buyUpgrade('farmland'), isFalse);
@@ -372,21 +372,60 @@ void main() {
     for (var t = 0; t < 179; t++) {
       g.update(1);
     }
-    expect(g.farmReady(0), 0);
-    expect(g.collectFarm(0), 0);
+    expect(g.gate.walkers, isEmpty);
     g.update(1);
-    expect(g.farmReady(0), 1);
-    // Die Farm hält nur einen Spieß, bis man ihn abholt.
-    for (var t = 0; t < 400; t++) {
+    // Das Tier läuft los, die Farm fängt von vorn an.
+    expect(g.gate.walkers, hasLength(1));
+    expect(g.farmProgress(0), 0);
+    final c = g.config;
+    for (var t = 0; t < c.gateWalkSeconds + c.gateProcessSeconds; t++) {
       g.update(1);
     }
-    expect(g.collectFarm(0), 1);
+    expect(g.gate.output, hasLength(c.gateSpitsPerAnimal));
+    expect(g.gateHasSpits, isTrue);
+    expect(g.spits, 0);
+    final id = g.gate.output.first.id;
+    expect(g.collectGateSpit(id), 1);
+    expect(g.collectGateSpit(id), 0);
     expect(g.spits, 1);
-    expect(g.farmProgress(0), 0);
     expect(g.buyUpgrade('farm'), isTrue);
     expect(g.farms, hasLength(2));
     expect(g.buyUpgrade('farmbesser'), isTrue);
     expect(g.config.farmInterval, closeTo(180 / 1.25, 1e-9));
+  });
+
+  test('Ist der Ausgang am Tor voll, warten die Tiere', () {
+    final g = newGame();
+    g.applyConfig(
+      g.config.copyWith(
+        farmCount: 1,
+        farmInterval: 1,
+        gateWalkSeconds: 1,
+        gateProcessSeconds: 1,
+        gateOutputCapacity: 3,
+      ),
+    );
+    for (var t = 0; t < 40; t++) {
+      g.update(0.5);
+    }
+    expect(g.gate.output, hasLength(3));
+    expect(g.gate.walkers, isEmpty);
+    expect(g.farmWaiting(0), isTrue);
+    expect(g.collectAllGateSpits(), 3);
+    expect(g.spits, 3);
+    g.update(0.5);
+    expect(g.gate.walkers, hasLength(1));
+    expect(g.farmWaiting(0), isFalse);
+  });
+
+  test('Spieße am Tor überstehen Speichern und Laden', () {
+    final g = newGame(gateSpits: 2);
+    expect(g.gate.output, hasLength(2));
+    expect(g.gate.pending(g.config), 2);
+    g.gate.send();
+    expect(g.gate.pending(g.config), 2 + g.config.gateSpitsPerAnimal);
+    g.reset();
+    expect(g.gate.pending(g.config), 0);
   });
 
   test('Spieß vom Lager ersetzt einen leeren Spieß gratis', () {
@@ -515,6 +554,7 @@ void main() {
         levels: {'messer': 2},
         farms: [12.5, 0],
         spits: 3,
+        gateSpits: 4,
         money: 12.5,
         satisfaction: 40,
         meatLeft: 0.3,
@@ -529,6 +569,7 @@ void main() {
     expect(d.levels, {'messer': 2});
     expect(d.farms, [12.5, 0]);
     expect(d.spits, 3);
+    expect(d.gateSpits, 4);
     expect(d.stock, 2);
   });
 

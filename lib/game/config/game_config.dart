@@ -34,8 +34,11 @@ class GameConfig {
     this.farmCount = 0,
     this.farmInterval = 180,
     this.farmSpeedPerLevel = 0.25,
-    this.farmCapacity = 1,
     this.maxFarms = 12,
+    this.gateWalkSeconds = 6,
+    this.gateProcessSeconds = 4,
+    this.gateOutputCapacity = 6,
+    this.gateSpitsPerAnimal = 1,
     this.priceFactor = 1,
     this.cutterOwned = false,
     this.cutterInterval = 4,
@@ -152,18 +155,31 @@ class GameConfig {
   /// Anzahl der Farms auf der Wiese (Farmland gibt die erste).
   final int farmCount;
 
-  /// Sekunden, bis eine Farm einen Dönerspieß fertig hat (Standard: 3 min).
+  /// Sekunden, bis eine Farm ein Tier zum Tor schickt (Standard: 3 min).
   final double farmInterval;
 
   /// Je Stufe „Bessere Farmen“ so viel schneller: Abstand =
   /// farmInterval / (1 + Stufe × Wert).
   final double farmSpeedPerLevel;
 
-  /// So viele fertige Spieße hält eine Farm, bis man sie anklickt.
-  final int farmCapacity;
-
   /// Höchstens so viele Farms passen auf die Wiese.
   final int maxFarms;
+
+  // ---------- Tor (Tiere werden zu Dönerspießen) ----------
+
+  /// Sekunden, die ein Tier von der Weide bis ins Tor läuft.
+  final double gateWalkSeconds;
+
+  /// Sekunden im Tor, bis am Ende der Dönerspieß herauskommt.
+  final double gateProcessSeconds;
+
+  /// So viele Spieße liegen höchstens am Ausgang. Ist er voll (zusammen mit
+  /// den Tieren, die schon unterwegs oder im Tor sind), schickt die Farm keine
+  /// weiteren Tiere los, bis man einsammelt.
+  final int gateOutputCapacity;
+
+  /// Dönerspieße pro Tier, das durchs Tor läuft.
+  final int gateSpitsPerAnimal;
 
   // ---------- Preis ----------
 
@@ -243,8 +259,11 @@ class GameConfig {
     int? farmCount,
     double? farmInterval,
     double? farmSpeedPerLevel,
-    int? farmCapacity,
     int? maxFarms,
+    double? gateWalkSeconds,
+    double? gateProcessSeconds,
+    int? gateOutputCapacity,
+    int? gateSpitsPerAnimal,
     double? priceFactor,
     bool? cutterOwned,
     double? cutterInterval,
@@ -289,8 +308,11 @@ class GameConfig {
       farmCount: farmCount ?? this.farmCount,
       farmInterval: farmInterval ?? this.farmInterval,
       farmSpeedPerLevel: farmSpeedPerLevel ?? this.farmSpeedPerLevel,
-      farmCapacity: farmCapacity ?? this.farmCapacity,
       maxFarms: maxFarms ?? this.maxFarms,
+      gateWalkSeconds: gateWalkSeconds ?? this.gateWalkSeconds,
+      gateProcessSeconds: gateProcessSeconds ?? this.gateProcessSeconds,
+      gateOutputCapacity: gateOutputCapacity ?? this.gateOutputCapacity,
+      gateSpitsPerAnimal: gateSpitsPerAnimal ?? this.gateSpitsPerAnimal,
       priceFactor: priceFactor ?? this.priceFactor,
       cutterOwned: cutterOwned ?? this.cutterOwned,
       cutterInterval: cutterInterval ?? this.cutterInterval,

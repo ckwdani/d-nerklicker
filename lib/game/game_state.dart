@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import '../strings/feedback.dart';
 import 'config.dart';
+import 'farm_gate.dart';
 
 export '../strings/money.dart' show formatEuro;
 
@@ -189,6 +190,7 @@ class GameState {
     this.stock = 0,
     List<double>? farms,
     this.spits = 0,
+    int gateSpits = 0,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
        farms = [...?farms] {
@@ -196,6 +198,7 @@ class GameState {
     _startSpitVisual(meatLeft);
     _buildGrid();
     _syncFarms();
+    gate.restore(gateSpits);
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -260,8 +263,12 @@ class GameState {
   /// Fortschritt bis zum nächsten Verkauf in Sekunden.
   double saleProgress = 0;
 
-  /// Fortschritt je Farm in Sekunden, siehe [farmReady].
+  /// Fortschritt je Farm in Sekunden bis zum nächsten Tier, siehe
+  /// [farmProgress].
   final List<double> farms;
+
+  /// Das Tor auf der Wiese: Tiere laufen hinein, Spieße kommen heraus.
+  final FarmGate gate = FarmGate();
 
   /// Eingesammelte Dönerspieße auf Lager. Ersetzen einen leeren Spieß gratis.
   int spits;
@@ -548,28 +555,48 @@ class GameState {
   }
 
   void _updateFarms(double dt) {
-    final cap = config.farmInterval * config.farmCapacity;
+    final interval = config.farmInterval;
     for (var i = 0; i < farms.length; i++) {
-      farms[i] = math.min(cap, farms[i] + dt);
+      farms[i] = math.min(interval, farms[i] + dt);
+      // Nach einiger Zeit läuft ein Tier ins Tor, wenn am Ausgang noch Platz
+      // ist. Sonst wartet es, bis man Spieße einsammelt.
+      if (farms[i] >= interval - 1e-9 && gate.hasRoom(config)) {
+        farms[i] = 0;
+        gate.send(
+          fromX: farms.length == 1 ? 0.5 : (i + 0.5) / farms.length,
+          fromY: 0.4,
+        );
+      }
     }
+    final before = gate.output.length;
+    gate.update(dt, config);
+    // Ein neuer Spieß am Tor: Farm-Knopf leuchtet, Spielstand speichern.
+    if (gate.output.length > before) onChanged?.call();
   }
 
-  /// Fertige Spieße auf Farm [i].
-  int farmReady(int i) => (farms[i] / config.farmInterval + 1e-9).floor();
+  /// Fortschritt zum nächsten Tier auf Farm [i] (0..1).
+  double farmProgress(int i) =>
+      (farms[i] / config.farmInterval).clamp(0.0, 1.0);
 
-  /// Fortschritt zum nächsten Spieß auf Farm [i] (0..1), 1 wenn sie voll ist.
-  double farmProgress(int i) {
-    if (farmReady(i) >= config.farmCapacity) return 1;
-    return (farms[i] % config.farmInterval) / config.farmInterval;
-  }
+  /// Wartet Farm [i], weil der Ausgang am Tor voll ist?
+  bool farmWaiting(int i) => farmProgress(i) >= 1 - 1e-9;
 
-  /// Farm anklicken: fertige Spieße einsammeln. Gibt die Anzahl zurück.
-  int collectFarm(int i) {
-    if (i < 0 || i >= farms.length) return 0;
-    final n = farmReady(i);
+  /// Liegen am Tor Spieße zum Einsammeln?
+  bool get gateHasSpits => gate.output.isNotEmpty;
+
+  /// Spieß [id] am Ausgang des Tors einsammeln. Gibt die Anzahl zurück.
+  int collectGateSpit(int id) {
+    final n = gate.take(id);
     if (n <= 0) return 0;
-    farms[i] -= n * config.farmInterval;
-    if (farms[i] < 0) farms[i] = 0;
+    spits += n;
+    onChanged?.call();
+    return n;
+  }
+
+  /// Alle Spieße am Tor einsammeln.
+  int collectAllGateSpits() {
+    final n = gate.takeAll();
+    if (n <= 0) return 0;
     spits += n;
     onChanged?.call();
     return n;
@@ -602,6 +629,7 @@ class GameState {
     pile.fillRange(0, pile.length, 0);
     levels.clear();
     farms.clear();
+    gate.clear();
     spits = 0;
     cutterTimer = 0;
     cutterMotionPhase = 0;

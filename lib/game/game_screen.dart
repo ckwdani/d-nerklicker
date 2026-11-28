@@ -72,6 +72,7 @@ class _GameScreenState extends State<GameScreen>
       stock: save.stock,
       farms: save.farms,
       spits: save.spits,
+      gateSpits: save.gateSpits,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -105,6 +106,7 @@ class _GameScreenState extends State<GameScreen>
         farms: List.of(_game.farms),
         farmVisited: _farmVisited,
         spits: _game.spits,
+        gateSpits: _game.gate.pending(_game.config),
       ),
     );
   }
@@ -740,9 +742,10 @@ class _GameScreenState extends State<GameScreen>
             child: FarmMeadow(
               game: _game,
               frame: _frame,
-              insets: const EdgeInsets.fromLTRB(10, 132, 10, 84),
-              onCollect: (i) {
-                final n = _game.collectFarm(i);
+              // Unten Platz für Spieß-Anzeige und Knöpfe, damit das Tor frei bleibt.
+              insets: const EdgeInsets.fromLTRB(10, 132, 10, 172),
+              onCollect: (id) {
+                final n = _game.collectGateSpit(id);
                 if (n > 0) HapticFeedback.mediumImpact();
               },
             ),
@@ -764,10 +767,7 @@ class _GameScreenState extends State<GameScreen>
           builder: (context, _, _) {
             if (!hasFarmland(_game.levels)) return const SizedBox.shrink();
             final highlight = !_farmVisited;
-            final ready =
-                !_farmOpen &&
-                Iterable.generate(_game.farms.length)
-                    .any((i) => _game.farmReady(i) > 0);
+            final ready = !_farmOpen && _game.gateHasSpits;
             final label = _farmOpen
                 ? FarmButtonText.back
                 : highlight

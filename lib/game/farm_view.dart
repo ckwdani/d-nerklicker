@@ -4,10 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm.dart';
+import 'farm_gate_view.dart';
 import 'game_state.dart';
 
-/// Die Wiese mit den Farms. Jede Farm lässt einen Dönerspieß wachsen,
-/// fertige Spieße sammelt man durch Antippen ein.
+/// Die Wiese mit den Farms. Nach einiger Zeit läuft ein Tier von der Farm
+/// ins Tor, am Ende kommt ein Dönerspieß heraus, den man antippt.
 class FarmMeadow extends StatelessWidget {
   const FarmMeadow({
     super.key,
@@ -19,7 +20,9 @@ class FarmMeadow extends StatelessWidget {
 
   final GameState game;
   final ValueListenable<int> frame;
-  final void Function(int farm) onCollect;
+
+  /// Ein Spieß am Tor wurde angetippt (mit seiner Id).
+  final void Function(int spitId) onCollect;
 
   /// Platz für HUD, Upgrade-Leiste und Knöpfe, den die Farms freilassen.
   final EdgeInsets insets;
@@ -32,20 +35,35 @@ class FarmMeadow extends StatelessWidget {
         Positioned.fill(
           child: Padding(
             padding: insets,
-            child: Center(
-              child: SingleChildScrollView(
-                child: ValueListenableBuilder<int>(
-                  valueListenable: frame,
-                  builder: (context, _, _) => Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 10,
-                    children: [
-                      for (var i = 0; i < game.farms.length; i++) _farm(i),
-                    ],
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: frame,
+                        builder: (context, _, _) => Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 10,
+                          children: [
+                            for (var i = 0; i < game.farms.length; i++)
+                              _farm(i),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                SizedBox(
+                  height: FarmGateView.height,
+                  child: FarmGateView(
+                    game: game,
+                    frame: frame,
+                    onCollect: onCollect,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -54,60 +72,48 @@ class FarmMeadow extends StatelessWidget {
   }
 
   Widget _farm(int i) {
-    final ready = game.farmReady(i);
     final progress = game.farmProgress(i);
-    final left = ready > 0
-        ? null
-        : (game.config.farmInterval * (1 - progress)).ceil();
+    final waiting = game.farmWaiting(i);
+    final left = (game.config.farmInterval * (1 - progress)).ceil();
     return Semantics(
-      button: true,
-      label: FarmText.status(i + 1, ready),
-      child: GestureDetector(
+      label: FarmText.status(i + 1, waiting: waiting),
+      child: SizedBox(
         key: ValueKey('farm-$i'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onCollect(i),
-        child: SizedBox(
-          width: 100,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 100,
-                height: 86,
-                child: CustomPaint(
-                  painter: _FarmPainter(
-                    progress: ready > 0 ? 1 : progress,
-                    ready: ready > 0,
-                    time: game.time,
-                  ),
+        width: 100,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 100,
+              height: 86,
+              child: CustomPaint(
+                painter: _FarmPainter(
+                  progress: progress,
+                  ready: waiting,
+                  time: game.time + i * 1.3,
                 ),
               ),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: ready > 0
-                      ? const Color(0xFFFFD34D)
-                      : const Color(0xE61B1512),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  ready > 0 ? FarmText.collect : FarmText.countdown(left!),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: ready > 0
-                        ? const Color(0xFF1B1512)
-                        : const Color(0xFFF3E6D6),
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: waiting
+                    ? const Color(0xFFE0703A)
+                    : const Color(0xE61B1512),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                waiting ? FarmText.waiting : FarmText.countdown(left),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFF3E6D6),
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -357,8 +363,8 @@ class _MeadowPainter extends CustomPainter {
   bool shouldRepaint(_MeadowPainter old) => false;
 }
 
-/// Eine Farm: Scheune mit Heuballen und ein eingezäunter Acker, auf dem ein
-/// Dönerspieß wächst.
+/// Eine Farm: Scheune mit Heuballen und ein eingezäunter Acker, auf dem das
+/// nächste Tier für das Tor heranwächst.
 class _FarmPainter extends CustomPainter {
   _FarmPainter({
     required this.progress,
@@ -440,7 +446,7 @@ class _FarmPainter extends CustomPainter {
 
     _barn(c, w * 0.05, h * 0.08, w * 0.36, h * 0.44);
     _hayBale(c, Offset(w * 0.46, h * 0.47), w * 0.07);
-    _spit(c, Offset(w * 0.7, h * 0.74), h);
+    _animal(c, Offset(w * 0.7, h * 0.8), h);
   }
 
   void _barn(Canvas c, double x, double y, double bw, double bh) {
@@ -532,135 +538,11 @@ class _FarmPainter extends CustomPainter {
     );
   }
 
-  /// Der Spieß steckt im Acker und wächst mit [progress].
-  void _spit(Canvas c, Offset base, double h) {
+  /// Auf dem Acker wartet das nächste Tier. Es wird mit [progress] größer
+  /// und tritt ungeduldig auf der Stelle, wenn das Tor voll ist.
+  void _animal(Canvas c, Offset feet, double h) {
     final grow = Curves.easeOut.transform(progress.clamp(0.0, 1.0));
-    final bounce = ready ? math.sin(time * 6).abs() * 3 : 0.0;
-    final hgt = 10 + grow * h * 0.56;
-    final b = base.translate(0, -bounce);
-    final topY = b.dy - hgt;
-    final rt = 5 + grow * 11, rb = 3 + grow * 6;
-    final cx = b.dx;
-
-    if (ready) {
-      final glowC = Offset(cx, topY + hgt * 0.5);
-      c.drawCircle(
-        glowC,
-        hgt * 0.7,
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0xAAFFD34D), Color(0x00FFD34D)],
-          ).createShader(Rect.fromCircle(center: glowC, radius: hgt * 0.7)),
-      );
-    }
-    // Erdhügel
-    c.drawOval(
-      Rect.fromCenter(
-        center: base + const Offset(0, 1),
-        width: rb * 3.4,
-        height: 6,
-      ),
-      Paint()..color = const Color(0xFF5A3A1E),
-    );
-    // Stange
-    c.drawLine(
-      Offset(cx, topY - 6),
-      Offset(cx, b.dy + 2),
-      Paint()
-        ..color = const Color(0xFFC4CACF)
-        ..strokeWidth = 2,
-    );
-    // Fleisch mit runder Schattierung
-    final meat = Path()
-      ..moveTo(cx - rt, topY)
-      ..lineTo(cx + rt, topY)
-      ..lineTo(cx + rb, b.dy)
-      ..lineTo(cx - rb, b.dy)
-      ..close();
-    final light = Color.lerp(
-      const Color(0xFFF0B49C),
-      const Color(0xFFC07A40),
-      grow,
-    )!;
-    final dark = Color.lerp(
-      const Color(0xFFC07862),
-      const Color(0xFF7A4220),
-      grow,
-    )!;
-    c.drawPath(
-      meat,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [dark, light, light, dark],
-          stops: const [0, 0.35, 0.55, 1],
-        ).createShader(Rect.fromLTRB(cx - rt, topY, cx + rt, b.dy)),
-    );
-    final ring = Paint()
-      ..color = const Color(0x553A1E0C)
-      ..strokeWidth = 1;
-    for (var k = 1; k < 6; k++) {
-      final t = k / 6;
-      final y = topY + (b.dy - topY) * t;
-      final r = rt + (rb - rt) * t;
-      c.drawArc(
-        Rect.fromCenter(center: Offset(cx, y), width: r * 2, height: 3),
-        0,
-        math.pi,
-        false,
-        ring..style = PaintingStyle.stroke,
-      );
-    }
-    // Deckel oben
-    c.drawOval(
-      Rect.fromCenter(
-        center: Offset(cx, topY),
-        width: rt * 2,
-        height: 4 + grow * 2,
-      ),
-      Paint()..color = dark,
-    );
-    // Kleine Blätter am Fuß, solange er noch jung ist
-    if (grow < 0.6) {
-      final leaf = Paint()..color = const Color(0xFF6DB33F);
-      c.drawOval(
-        Rect.fromCenter(center: b + Offset(-rb - 3, -2), width: 7, height: 3.5),
-        leaf,
-      );
-      c.drawOval(
-        Rect.fromCenter(center: b + Offset(rb + 3, -3), width: 7, height: 3.5),
-        leaf,
-      );
-    }
-    // Funkeln, wenn er fertig ist
-    if (ready) {
-      final star = Paint()..color = const Color(0xFFFFF4C2);
-      for (var k = 0; k < 3; k++) {
-        final a = time * 2 + k * 2.1;
-        final o = Offset(
-          cx + math.cos(a) * (rt + 6),
-          topY + hgt * (0.2 + 0.3 * k) + math.sin(a) * 3,
-        );
-        final sz = 1.5 + (math.sin(time * 5 + k) + 1);
-        c.drawPath(
-          Path()
-            ..moveTo(o.dx, o.dy - sz * 2)
-            ..lineTo(o.dx + sz * 0.5, o.dy)
-            ..lineTo(o.dx, o.dy + sz * 2)
-            ..lineTo(o.dx - sz * 0.5, o.dy)
-            ..close(),
-          star,
-        );
-        c.drawPath(
-          Path()
-            ..moveTo(o.dx - sz * 2, o.dy)
-            ..lineTo(o.dx, o.dy + sz * 0.5)
-            ..lineTo(o.dx + sz * 2, o.dy)
-            ..lineTo(o.dx, o.dy - sz * 0.5)
-            ..close(),
-          star,
-        );
-      }
-    }
+    paintFarmAnimal(c, feet, h * (0.14 + 0.12 * grow), ready ? time : 0);
   }
 
   @override

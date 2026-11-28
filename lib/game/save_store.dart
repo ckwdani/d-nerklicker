@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +15,7 @@ class SaveData {
     this.farms = const [],
     this.farmVisited = false,
     this.spits = 0,
+    this.gateSpits = 0,
   });
 
   static const double startSatisfaction = 0;
@@ -43,6 +45,9 @@ class SaveData {
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
 
+  /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
+  final int gateSpits;
+
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
@@ -54,6 +59,7 @@ class SaveData {
     'farms': farms,
     'farmVisited': farmVisited,
     'spits': spits,
+    'gateSpits': gateSpits,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) {
@@ -81,6 +87,7 @@ class SaveData {
           if (v is num) v.toDouble(),
       ],
       spits: (j['spits'] as num?)?.toInt() ?? 0,
+      gateSpits: math.max(0, (j['gateSpits'] as num?)?.toInt() ?? 0),
     );
   }
 }
