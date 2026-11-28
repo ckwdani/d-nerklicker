@@ -19,7 +19,8 @@ const double cutterQualityStep = 0.1;
 /// Höchste Qualitätsstufe; rohes Fleisch bleibt auch dann ein Hindernis.
 const int cutterQualityMaxLevel = 10;
 
-/// Jede Stufe verdoppelt die Schnittrate.
+/// Jede Stufe multipliziert die Schnittrate mit diesem Faktor
+/// (1,2 = +20 % je Stufe, 2 = Verdopplung).
 const double cutterSpeedFactor = 1.2;
 
 /// Besseres Messer für den Gerät: so viele Dürüm mehr pro Schnitt je Stufe.

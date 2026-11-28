@@ -784,10 +784,13 @@ void main() {
       expect(m.cutterYield, 3);
     });
 
-    test('Gerätetempo verdoppelt sich auf jeder Stufe', () {
+    test('Gerätetempo wächst je Stufe um cutterSpeedFactor', () {
       for (var level = 0; level <= 12; level++) {
         final c = buildConfig({'schneider': 1, 'schneider_tempo': level});
-        expect(c.cutterCutsPerSecond, math.pow(2, level) / 4);
+        expect(
+          c.cutterCutsPerSecond,
+          closeTo(math.pow(cutterSpeedFactor, level) / 4, 1e-9),
+        );
       }
     });
 

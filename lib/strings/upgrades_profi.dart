@@ -66,7 +66,7 @@ abstract final class ProfiUpgradeText {
 
   static const String speedName = 'Geschwindigkeit';
   static const String speedDescription =
-      'Jede Stufe verdoppelt die Schnitte pro Sekunde.';
+      'Jede Stufe erhöht die Schnitte pro Sekunde.';
   static const String knifeDescription =
       'Mehr Dürüm pro automatischem Schnitt.';
 }
