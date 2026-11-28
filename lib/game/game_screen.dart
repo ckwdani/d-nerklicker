@@ -6,9 +6,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../strings/game_screen.dart';
+import '../strings/upgrade_panel.dart';
 import 'config.dart';
 import 'game_audio.dart';
 import 'game_painter.dart';
+import '../strings/farm_button.dart';
 import 'farm_view.dart';
 import 'game_state.dart';
 import 'knife_cursor.dart';
@@ -46,18 +49,18 @@ class _GameScreenState extends State<GameScreen>
   bool _hintVisible = true;
   bool _upgradesOpen = false;
   bool _farmOpen = false;
+  late bool _farmVisited;
   bool _subsOpen = false;
   bool _resetArmed = false;
   Timer? _resetTimer;
   bool _reduceMotion = false;
-
-  static const _nf = _GermanNumber();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
+    _farmVisited = save.farmVisited;
     _game = GameState(
       config: buildConfig(save.levels),
       doener: save.doener,
@@ -100,6 +103,7 @@ class _GameScreenState extends State<GameScreen>
         meatLeft: _game.meatLeft,
         stock: _game.stock,
         farms: List.of(_game.farms),
+        farmVisited: _farmVisited,
         spits: _game.spits,
       ),
     );
@@ -131,6 +135,8 @@ class _GameScreenState extends State<GameScreen>
       return;
     }
     _resetTimer?.cancel();
+    _farmVisited = false;
+    _farmOpen = false;
     _game.reset();
     _stats.value++;
     _save();
@@ -234,7 +240,7 @@ class _GameScreenState extends State<GameScreen>
                       _game.endCut();
                     },
                     child: Semantics(
-                      label: 'Dönerspieß. Nach unten ziehen, um zu schneiden.',
+                      label: GameScreenStrings.skewerSemantics,
                       child: CustomPaint(
                         painter: GamePainter(
                           state: _game,
@@ -366,16 +372,16 @@ class _GameScreenState extends State<GameScreen>
                   key: const ValueKey('satisfaction'),
                   icon: Icons.sentiment_satisfied,
                   iconColor: const Color(0xFF7BD35A),
-                  value: _oneDecimal(sat),
-                  label: 'Zufriedenheit',
+                  value: GameScreenStrings.satisfactionValue(sat),
+                  label: GameScreenStrings.satisfaction,
                 ),
                 _divider(),
                 _topStat(
                   key: const ValueKey('money'),
                   icon: Icons.euro,
                   iconColor: const Color(0xFFFFD38A),
-                  value: formatEuro(_game.money).replaceAll(' €', ''),
-                  label: 'Kasse',
+                  value: formatEuro(_game.money, withSymbol: false),
+                  label: GameScreenStrings.cash,
                 ),
                 _divider(),
                 // Verfügbare Dürüm: hierhin fliegen die fertigen Dürüm,
@@ -393,8 +399,8 @@ class _GameScreenState extends State<GameScreen>
                       key: _counterKey,
                       icon: Icons.storefront,
                       iconColor: const Color(0xFFE9C98F),
-                      value: _nf.format(_game.stock),
-                      label: 'Dürüm da',
+                      value: GameScreenStrings.stockValue(_game.stock),
+                      label: GameScreenStrings.stock,
                       bar: _game.stock > 0
                           ? _game.saleProgress / _game.saleIntervalNow()
                           : 0,
@@ -478,7 +484,7 @@ class _GameScreenState extends State<GameScreen>
       builder: (context, _) {
         final enabled = _audio.started.value && !_audio.muted.value;
         return IconButton(
-          tooltip: enabled ? 'Ton ausschalten' : 'Ton einschalten',
+          tooltip: enabled ? GameScreenStrings.mute : GameScreenStrings.unmute,
           onPressed: () {
             if (enabled) {
               _audio.toggleMute();
@@ -515,9 +521,10 @@ class _GameScreenState extends State<GameScreen>
               key: const ValueKey('meat'),
               icon: Icons.kebab_dining,
               iconColor: const Color(0xFFC98A4B),
-              label:
-                  'Spieß ${(_game.meatLeft * 100).ceil()} %'
-                  '${_game.spits > 0 ? ' · ${_game.spits} auf Lager' : ''}',
+              label: GameScreenStrings.spitStatus(
+                (_game.meatLeft * 100).ceil(),
+                _game.spits,
+              ),
               bar: _game.meatLeft,
               barColor: const Color(0xFFC98A4B),
             ),
@@ -612,7 +619,7 @@ class _GameScreenState extends State<GameScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'Der Spieß ist leer!',
+                    GameScreenStrings.emptySpit,
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -621,11 +628,10 @@ class _GameScreenState extends State<GameScreen>
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    enough
-                        ? 'Ein neuer Spieß kostet ${formatEuro(cost)}.'
-                        : 'Ein neuer Spieß kostet ${formatEuro(cost)}. '
-                              'Das Geld reicht nicht, der Lieferant nimmt '
-                              'deine ganze Kasse.',
+                    GameScreenStrings.restockCost(
+                      formatEuro(cost),
+                      enough: enough,
+                    ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 14,
@@ -646,7 +652,7 @@ class _GameScreenState extends State<GameScreen>
                         _game.useStoredSpit();
                         HapticFeedback.mediumImpact();
                       },
-                      child: Text('Spieß von der Farm ($stored auf Lager)'),
+                      child: Text(GameScreenStrings.useStoredSpit(stored)),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -662,7 +668,9 @@ class _GameScreenState extends State<GameScreen>
                       HapticFeedback.mediumImpact();
                     },
                     child: Text(
-                      'Neuer Spieß (${formatEuro(enough ? cost : _game.money)})',
+                      GameScreenStrings.buySpit(
+                        formatEuro(enough ? cost : _game.money),
+                      ),
                     ),
                   ),
                 ],
@@ -683,9 +691,7 @@ class _GameScreenState extends State<GameScreen>
         borderRadius: BorderRadius.circular(12),
       ),
       child: const Text(
-        'Zieh mit dem Finger von oben nach unten über den Spieß. '
-        'Nur braunes Fleisch zählt. Fertige Dürüm warten auf Kunden. '
-        'Frisch geschnittene Stellen müssen erst wieder braten.',
+        GameScreenStrings.cuttingHint,
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 15, height: 1.4, color: Colors.white),
       ),
@@ -710,7 +716,9 @@ class _GameScreenState extends State<GameScreen>
     final open = _farmOpen && hasFarmland(_game.levels);
     return AnimatedPositioned(
       key: const ValueKey('farm-panel'),
-      duration: const Duration(milliseconds: 320),
+      duration: _reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
       top: 0,
       bottom: 0,
@@ -749,84 +757,165 @@ class _GameScreenState extends State<GameScreen>
     final wide = size.width >= 720;
     return Positioned(
       left: 12,
-      top: wide ? 12 : 92,
+      top: wide ? 104 : 92,
       child: SafeArea(
         child: ValueListenableBuilder<int>(
           valueListenable: _stats,
           builder: (context, _, _) {
-            final owned = hasFarmland(_game.levels);
+            if (!hasFarmland(_game.levels)) return const SizedBox.shrink();
+            final highlight = !_farmVisited;
             final ready =
-                owned &&
+                !_farmOpen &&
                 Iterable.generate(_game.farms.length)
                     .any((i) => _game.farmReady(i) > 0);
-            final label = _farmOpen && owned ? 'Zur Bude' : 'Farms';
-            return Material(
-              key: const ValueKey('farm-button'),
-              color: const Color(0xF21B1512),
-              shape: RoundedRectangleBorder(
-                side: BorderSide(
-                  color: owned
-                      ? const Color(0xFF7BD35A)
-                      : const Color(0xFF6A5A50),
-                  width: 2,
+            final label = _farmOpen
+                ? FarmButtonText.back
+                : highlight
+                ? FarmButtonText.newlyUnlocked
+                : FarmButtonText.farms;
+            return Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFF42494A), width: 2),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFFF3F3E6),
+                    Color(0xFF929B9B),
+                    Color(0xFFD9DDCF),
+                    Color(0xFF677475),
+                  ],
                 ),
-                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  const BoxShadow(
+                    color: Color(0xAA1B1512),
+                    offset: Offset(3, 5),
+                  ),
+                  if (highlight)
+                    const BoxShadow(
+                      color: Color(0xCCFFD34D),
+                      blurRadius: 18,
+                      spreadRadius: 3,
+                    ),
+                ],
               ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  if (!owned) {
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        const SnackBar(
-                          content: Text('Kaufe zuerst das Upgrade „Farmland“.'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    return;
-                  }
-                  setState(() => _farmOpen = !_farmOpen);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        owned
-                            ? (_farmOpen ? Icons.storefront : Icons.agriculture)
-                            : Icons.lock,
-                        size: 20,
-                        color: owned
-                            ? const Color(0xFF9BE37A)
-                            : const Color(0xFF8A7B6E),
+              padding: const EdgeInsets.all(5),
+              child: Stack(
+                children: [
+                  FilledButton(
+                    key: const ValueKey('farm-button'),
+                    style: FilledButton.styleFrom(
+                      fixedSize: Size((size.width - 40).clamp(0.0, 220.0), 104),
+                      backgroundColor: highlight
+                          ? const Color(0xFF5D4523)
+                          : const Color(0xFF253735),
+                      foregroundColor: const Color(0xFFFFF3D0),
+                      side: BorderSide(
+                        color: highlight
+                            ? const Color(0xFFFFD34D)
+                            : const Color(0xFF9FBEA5),
+                        width: 2,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: owned
-                              ? const Color(0xFFF3E6D6)
-                              : const Color(0xFF8A7B6E),
-                        ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(4),
                       ),
-                      if (ready && !_farmOpen) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFFFD34D),
-                            shape: BoxShape.circle,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _farmOpen = !_farmOpen;
+                        _farmVisited = true;
+                      });
+                      if (highlight) _save();
+                    },
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const ExcludeSemantics(
+                          child: Text(
+                            FarmButtonText.signHeader,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 3,
+                              color: Color(0xFFF0BE78),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _farmOpen ? Icons.storefront : Icons.agriculture,
+                              size: 34,
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                                semanticsLabel: _farmOpen
+                                    ? FarmButtonText.back
+                                    : highlight
+                                    ? FarmButtonText.discover
+                                    : FarmButtonText.open,
+                              ),
+                            ),
+                            if (ready)
+                              const Icon(
+                                Icons.circle,
+                                size: 10,
+                                semanticLabel: FarmButtonText.harvestReady,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        ExcludeSemantics(
+                          child: Text(
+                            _farmOpen
+                                ? FarmButtonText.signBack
+                                : FarmButtonText.signAction,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.5,
+                              color: Color(0xFFFFD34D),
+                            ),
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
+                  const Positioned(
+                    top: 5,
+                    left: 5,
+                    child: ExcludeSemantics(
+                      child: Icon(
+                        Icons.circle,
+                        size: 5,
+                        color: Color(0xFF9BA5A1),
+                      ),
+                    ),
+                  ),
+                  const Positioned(
+                    top: 5,
+                    right: 5,
+                    child: ExcludeSemantics(
+                      child: Icon(
+                        Icons.circle,
+                        size: 5,
+                        color: Color(0xFF9BA5A1),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },
@@ -921,7 +1010,7 @@ class _GameScreenState extends State<GameScreen>
                             ),
                             const SizedBox(width: 4),
                             const Text(
-                              'Upgrades',
+                              UpgradePanelStrings.title,
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -973,7 +1062,7 @@ class _GameScreenState extends State<GameScreen>
                 const Padding(
                   padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
                   child: Text(
-                    'Farm-Upgrades',
+                    UpgradePanelStrings.farmTitle,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -992,7 +1081,7 @@ class _GameScreenState extends State<GameScreen>
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
                 child: Text(
-                  'Upgrades',
+                  UpgradePanelStrings.title,
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -1006,7 +1095,7 @@ class _GameScreenState extends State<GameScreen>
                   key: ValueKey('next-tier'),
                   padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
                   child: Text(
-                    'Neu freigeschaltet',
+                    UpgradePanelStrings.newlyUnlocked,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -1020,7 +1109,7 @@ class _GameScreenState extends State<GameScreen>
                     key: ValueKey('profi-tier'),
                     padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
                     child: Text(
-                      'Profi-Upgrades',
+                      UpgradePanelStrings.proTitle,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -1033,7 +1122,7 @@ class _GameScreenState extends State<GameScreen>
                   const Padding(
                     padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
                     child: Text(
-                      'Mit Farmland kommen die Profi-Upgrades.',
+                      UpgradePanelStrings.proUnlockHint,
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.3,
@@ -1042,12 +1131,11 @@ class _GameScreenState extends State<GameScreen>
                     ),
                   ),
               ] else
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 2),
                   child: Text(
-                    'Neue Upgrades gibt es, wenn alle auf Stufe '
-                    '$nextTierUnlockLevel sind.',
-                    style: TextStyle(
+                    UpgradePanelStrings.tierUnlockHint(nextTierUnlockLevel),
+                    style: const TextStyle(
                       fontSize: 12,
                       height: 1.3,
                       color: Color(0xFFA8998A),
@@ -1114,7 +1202,7 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               Text(
-                'Stufe $level',
+                UpgradePanelStrings.level(level),
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -1143,7 +1231,7 @@ class _GameScreenState extends State<GameScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            maxed ? now : '$now → $next',
+            maxed ? now : UpgradePanelStrings.effectChange(now, next),
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -1185,10 +1273,12 @@ class _GameScreenState extends State<GameScreen>
                   : null,
               child: Text(
                 maxed
-                    ? (u.maxLevel == 1 ? 'Gekauft' : 'Alles gekauft')
+                    ? (u.maxLevel == 1
+                          ? UpgradePanelStrings.purchased
+                          : UpgradePanelStrings.allPurchased)
                     : u.maxLevel == 1
-                    ? 'Kaufen · ${formatEuro(cost)}'
-                    : 'Stufe ${level + 1} · ${formatEuro(cost)}',
+                    ? UpgradePanelStrings.buy(formatEuro(cost))
+                    : UpgradePanelStrings.buyLevel(level + 1, formatEuro(cost)),
               ),
             ),
           ),
@@ -1204,7 +1294,7 @@ class _GameScreenState extends State<GameScreen>
                   children: [
                     const Expanded(
                       child: Text(
-                        'Upgrades für den Gerät',
+                        UpgradePanelStrings.cutterTitle,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -1234,8 +1324,7 @@ class _GameScreenState extends State<GameScreen>
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  'Je besser der Spieß durchgegart und je voller er ist, '
-                  'desto besser fallen die Schnitte aus.',
+                  UpgradePanelStrings.cutterHint,
                   style: const TextStyle(
                     fontSize: 12,
                     height: 1.3,
@@ -1288,7 +1377,9 @@ class _GameScreenState extends State<GameScreen>
               widthFactor: 1,
               heightFactor: 1,
               child: Text(
-                _resetArmed ? 'Wirklich?' : 'Neu starten',
+                _resetArmed
+                    ? GameScreenStrings.confirmRestart
+                    : GameScreenStrings.restart,
                 style: const TextStyle(fontSize: 14, color: Color(0xFFF3E6D6)),
               ),
             ),
@@ -1296,26 +1387,5 @@ class _GameScreenState extends State<GameScreen>
         ),
       ),
     );
-  }
-}
-
-String _oneDecimal(double v) {
-  final r = (v * 10).round() / 10;
-  return r == r.roundToDouble()
-      ? r.toInt().toString()
-      : r.toStringAsFixed(1).replaceAll('.', ',');
-}
-
-/// Tausenderpunkte wie im Deutschen, ohne extra intl-Paket.
-class _GermanNumber {
-  const _GermanNumber();
-  String format(int n) {
-    final s = n.abs().toString();
-    final b = StringBuffer(n < 0 ? '-' : '');
-    for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) b.write('.');
-      b.write(s[i]);
-    }
-    return b.toString();
   }
 }

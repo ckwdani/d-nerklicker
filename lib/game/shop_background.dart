@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import '../strings/shop.dart';
 import 'game_state.dart';
 
 part 'shop_walls.dart';
@@ -96,12 +97,7 @@ void _menuStrip(Canvas c, ShopLayout g, int level) {
   final strip = Rect.fromLTWH(g.cx - w / 2, bottom - h, w, h);
   _panel(c, strip.shift(const Offset(2, 3)), _counterInk);
   _panel(c, strip, _counterInks[level].$3);
-  const menu = [
-    ('Döner', '6,00'),
-    ('Dürüm', '6,50'),
-    ('Lahmacun', '4,50'),
-    ('Ayran', '1,50'),
-  ];
+  const menu = ShopText.menu;
   final size = math.min(h * .28, w / 24);
   for (var i = 0; i < menu.length; i++) {
     final x = strip.left + (i + .5) * w / menu.length;
@@ -124,7 +120,7 @@ void _menuStrip(Canvas c, ShopLayout g, int level) {
     );
     _counterLetter(
       c,
-      '${menu[i].$2} €',
+      menu[i].$2,
       Offset(x, strip.top + h * .69),
       size * .86,
       _counterInk,

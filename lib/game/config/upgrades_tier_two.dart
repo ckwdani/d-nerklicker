@@ -1,14 +1,9 @@
+import '../../strings/upgrades_common.dart';
+import '../../strings/upgrades_tier_two.dart';
 import 'upgrade.dart';
 
 /// Zutaten in der Reihenfolge, in der sie auf dem Tresen auftauchen.
-const List<String> ingredientNames = [
-  'Salat',
-  'Tomaten',
-  'Gurken',
-  'Knoblauchsauce',
-  'Scharfe Sauce',
-  'Kräutersauce',
-];
+const List<String> ingredientNames = TierTwoUpgradeText.ingredientNames;
 
 /// Fester Zufriedenheitsbonus je Zutaten-Stufe.
 const double ingredientSatisfaction = 10;
@@ -22,9 +17,8 @@ const double ingredientGainPerLevel = 0.1;
 final List<Upgrade> tierTwoUpgrades = [
   Upgrade(
     id: 'zutaten',
-    name: 'Bessere Zutaten',
-    description:
-        'Frische Zutaten auf dem Tresen machen die Kunden zufriedener.',
+    name: TierTwoUpgradeText.ingredientsName,
+    description: TierTwoUpgradeText.ingredientsDescription,
     baseCost: 400,
     costGrowth: 1.8,
     maxLevel: ingredientNames.length,
@@ -33,24 +27,25 @@ final List<Upgrade> tierTwoUpgrades = [
       satisfactionBonus: c.satisfactionBonus + ingredientSatisfaction * l,
       satisfactionGain: c.satisfactionGain * (1 + ingredientGainPerLevel * l),
     ),
-    effect: (c) =>
-        '+${c.ingredients * ingredientSatisfaction.round()} Zufriedenheit, '
-        '×${deNum(1 + ingredientGainPerLevel * c.ingredients, 1)} pro Schnitt',
+    effect: (c) => UpgradeText.satisfaction(
+      c.ingredients * ingredientSatisfaction.round(),
+      1 + ingredientGainPerLevel * c.ingredients,
+    ),
     nextHint: (l) => l <= ingredientNames.length
-        ? 'Nächste Zutat: ${ingredientNames[l - 1]}'
+        ? TierTwoUpgradeText.nextIngredient(ingredientNames[l - 1])
         : null,
   ),
   Upgrade(
     id: 'farmland',
-    name: 'Farmland',
-    description:
-        'Eine Wiese mit der ersten Farm. Über den Farms-Knopf links oben '
-        'erreichbar, dort wachsen Dönerspieße.',
+    name: TierTwoUpgradeText.farmlandName,
+    description: TierTwoUpgradeText.farmlandDescription,
     baseCost: farmlandCost,
     costGrowth: 1,
     maxLevel: 1,
     apply: (c, l) => c.copyWith(farmCount: c.farmCount + 1),
-    effect: (c) => c.farmCount > 0 ? 'Wiese gekauft' : 'Keine Wiese',
+    effect: (c) => c.farmCount > 0
+        ? TierTwoUpgradeText.meadowOwned
+        : TierTwoUpgradeText.noMeadow,
   ),
 ];
 

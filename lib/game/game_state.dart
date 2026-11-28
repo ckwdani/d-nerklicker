@@ -2,7 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../strings/feedback.dart';
 import 'config.dart';
+
+export '../strings/money.dart' show formatEuro;
 
 const double tau = math.pi * 2;
 
@@ -464,13 +467,13 @@ class GameState {
     if (raw) {
       portion = config.cutterNormalPortion;
       satisfaction = math.max(0.0, satisfaction - config.rawPenalty);
-      text = 'Gerät: Zu roh!';
+      text = FeedbackText.cutterRaw;
       color = const Color(0xFFFF9A8A);
       result = CutResult.tooRaw;
     } else if (sizeRoll < odds.short) {
       portion = config.cutterShortPortion;
       satisfaction = math.max(0.0, satisfaction - config.shortCutPenalty);
-      text = 'Gerät: Zu wenig!';
+      text = FeedbackText.cutterShort;
       color = const Color(0xFFFFF1C9);
       result = CutResult.tooShort;
     } else {
@@ -483,7 +486,7 @@ class GameState {
       final n = config.cutterYield;
       doener += n;
       total += n;
-      text = big ? 'Gerät: Viel Fleisch! +$n' : 'Gerät: +$n Dürüm';
+      text = FeedbackText.cutterResult(n, big: big);
       color = big ? const Color(0xFFB8F08F) : const Color(0xFFFFD38A);
       if (l == null) {
         stock += n;
@@ -524,7 +527,7 @@ class GameState {
       final l = layout;
       _showFloat(
         FloatText(
-          'Einkäufer: neuer Spieß',
+          FeedbackText.restocked,
           l?.cx ?? 0,
           l?.top ?? 0,
           const Color(0xFFB8F08F),
@@ -736,7 +739,7 @@ class GameState {
     final at = counterTarget ?? Offset(layout?.cx ?? 0, 40);
     _showFloat(
       FloatText(
-        '+${formatEuro(price)}',
+        FeedbackText.sale(price),
         at.dx,
         at.dy + 70,
         const Color(0xFF9BE37A),
@@ -977,7 +980,9 @@ class GameState {
     if (frac < config.minCutFrac) {
       // Zu wenig Fleisch für einen Dürüm, der Kunde wartet umsonst.
       satisfaction = math.max(0.0, satisfaction - config.shortCutPenalty);
-      _showFloat(FloatText('Länger ziehen!', x, y, const Color(0xFFFFF1C9)));
+      _showFloat(
+        FloatText(FeedbackText.tooShort, x, y, const Color(0xFFFFF1C9)),
+      );
       onChanged?.call();
       return CutResult.tooShort;
     }
@@ -993,7 +998,7 @@ class GameState {
         0.0,
         satisfaction + config.lengthBonus * (frac - 0.6) / 0.4 - penalty,
       );
-      _showFloat(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
+      _showFloat(FloatText(FeedbackText.tooRaw, x, y, const Color(0xFFFF9A8A)));
       onChanged?.call();
       return CutResult.tooRaw;
     }
@@ -1004,7 +1009,7 @@ class GameState {
       satisfaction + satisfactionChange(portion, avg),
     );
     if (portion > 0.85) {
-      _showFloat(FloatText('Viel Fleisch!', x, y, const Color(0xFFB8F08F)));
+      _showFloat(FloatText(FeedbackText.bigCut, x, y, const Color(0xFFB8F08F)));
     }
     doener += config.yieldPerCut;
     total += config.yieldPerCut;
@@ -1028,7 +1033,7 @@ class GameState {
     flyers.add(Flyer(fx, fy, collectAt + collectDuration, config.yieldPerCut));
     _showFloat(
       FloatText(
-        '+${config.yieldPerCut} Dürüm',
+        FeedbackText.portions(config.yieldPerCut),
         fx + 40,
         fy - 20,
         const Color(0xFFFFD38A),
@@ -1111,21 +1116,6 @@ class GameState {
           math.cos(t * 4.1) * 20,
     );
   }
-}
-
-/// Euro-Betrag im deutschen Format, z. B. 12,50 €.
-String formatEuro(double v) {
-  final cents = (v * 100).round();
-  final neg = cents < 0;
-  final abs = cents.abs();
-  final euros = (abs ~/ 100).toString();
-  final b = StringBuffer(neg ? '-' : '');
-  for (var i = 0; i < euros.length; i++) {
-    if (i > 0 && (euros.length - i) % 3 == 0) b.write('.');
-    b.write(euros[i]);
-  }
-  b.write(',${(abs % 100).toString().padLeft(2, '0')} €');
-  return b.toString();
 }
 
 /// Wie [meatColor], aber direkt als ARGB-Zahl (schneller fürs Dreiecksnetz).

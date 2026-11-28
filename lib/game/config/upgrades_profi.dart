@@ -3,6 +3,8 @@ library;
 
 import 'dart:math' as math;
 
+import '../../strings/upgrades_common.dart';
+import '../../strings/upgrades_profi.dart';
 import 'upgrade.dart';
 
 // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -20,23 +22,13 @@ const int cutterQualityMaxLevel = 10;
 /// Jede Stufe verdoppelt die Schnittrate.
 const double cutterSpeedFactor = 1.2;
 
-String _cutterRate(double rate) => '${deNum(rate, 2)} Schnitte/s';
-
 /// Besseres Messer für den Gerät: so viele Dürüm mehr pro Schnitt je Stufe.
 const int cutterYieldStep = 1;
 
 // ---------- Premium Dönerfleisch ----------
 
 /// Platzhalter-Namen der Fleischsorten, Index = Stufe.
-const List<String> premiumNames = [
-  'Normal',
-  'Hähnchen',
-  'Steak',
-  'Kobe-Rind',
-  'Wagyu A5',
-  'Goldwagyu',
-  'Mondkalb',
-];
+const List<String> premiumNames = ProfiUpgradeText.premiumNames;
 
 /// Fester Zufriedenheitsbonus je Premium-Stufe.
 const double premiumSatisfaction = 15;
@@ -54,14 +46,7 @@ const double premiumFarmTimePerLevel = 0.25;
 // ---------- Dichteres Dönerfleisch ----------
 
 /// Platzhalter-Namen, Index = Stufe.
-const List<String> densityNames = [
-  'Normal',
-  'Separatoren',
-  'Trainierte Kühe',
-  'Marathon-Kühe',
-  'Genmodifikation',
-  'Schwarzes-Loch-Presse',
-];
+const List<String> densityNames = ProfiUpgradeText.densityNames;
 
 /// Je Stufe hält der Spieß so viel länger (0,25 = +25 %).
 const double densityPerLevel = 0.25;
@@ -74,14 +59,7 @@ const double buyerCost = 3000;
 // ---------- Bude renovieren ----------
 
 /// Platzhalter-Namen der Renovierungsstufen, Index = Stufe.
-const List<String> renovationNames = [
-  'Schmuddelbude',
-  'Frisch geputzt',
-  'Neue Fliesen',
-  'Bistro',
-  'Lounge',
-  'Döner-Palast',
-];
+const List<String> renovationNames = ProfiUpgradeText.renovationNames;
 
 /// Preis der ersten Renovierung und Faktor je weitere Stufe.
 const double renovationCost = 5000;
@@ -97,24 +75,20 @@ const double renovationGainPerLevel = 0.2;
 final List<Upgrade> profiUpgrades = [
   Upgrade(
     id: 'schneider',
-    name: 'Automatischer Dönerschneider',
-    description:
-        'Der Gerät schneidet von allein. Aufklappen für seine eigenen '
-        'Upgrades.',
+    name: ProfiUpgradeText.cutterName,
+    description: ProfiUpgradeText.cutterDescription,
     baseCost: cutterCost,
     costGrowth: 1,
     maxLevel: 1,
     apply: (c, l) => c.copyWith(cutterOwned: true),
     effect: (c) => c.cutterOwned
-        ? '${c.cutterYield} Dürüm pro Schnitt · ${_cutterRate(c.cutterCutsPerSecond)}'
-        : 'Noch nicht gekauft',
+        ? ProfiUpgradeText.cutter(c.cutterYield, c.cutterCutsPerSecond)
+        : ProfiUpgradeText.notOwned,
   ),
   Upgrade(
     id: 'premium',
-    name: 'Premium Dönerfleisch',
-    description:
-        'Besseres Fleisch: zufriedenere Kunden und höhere Preise, aber die '
-        'Farms brauchen länger.',
+    name: ProfiUpgradeText.premiumName,
+    description: ProfiUpgradeText.premiumDescription,
     baseCost: 2000,
     costGrowth: 2.2,
     maxLevel: premiumNames.length - 1,
@@ -125,12 +99,12 @@ final List<Upgrade> profiUpgrades = [
       priceFactor: c.priceFactor * (1 + premiumPricePerLevel * l),
       farmInterval: c.farmInterval * (1 + premiumFarmTimePerLevel * l),
     ),
-    effect: (c) => '×${deNum(c.priceFactor, 1)} Preis',
+    effect: (c) => ProfiUpgradeText.price(c.priceFactor),
   ),
   Upgrade(
     id: 'dichte',
-    name: 'Dichteres Dönerfleisch',
-    description: 'Mehr Fleisch auf gleichem Raum: Der Spieß hält länger.',
+    name: ProfiUpgradeText.densityName,
+    description: ProfiUpgradeText.densityDescription,
     baseCost: 1500,
     costGrowth: 2,
     maxLevel: densityNames.length - 1,
@@ -138,15 +112,12 @@ final List<Upgrade> profiUpgrades = [
     apply: (c, l) => c.copyWith(
       wearPerFullCut: c.wearPerFullCut / (1 + densityPerLevel * l),
     ),
-    effect: (c) =>
-        '${(0.999 / c.wearPerFullCut).ceil()} volle Schnitte pro Spieß',
+    effect: (c) => ProfiUpgradeText.fullCuts((0.999 / c.wearPerFullCut).ceil()),
   ),
   Upgrade(
     id: 'renovierung',
-    name: 'Bude renovieren',
-    description:
-        'Teuer, aber die Bude wird mit jeder Stufe aufgeräumter und '
-        'edler. Kunden lieben es.',
+    name: ProfiUpgradeText.renovationName,
+    description: ProfiUpgradeText.renovationDescription,
     baseCost: renovationCost,
     costGrowth: renovationCostGrowth,
     maxLevel: renovationNames.length - 1,
@@ -156,21 +127,21 @@ final List<Upgrade> profiUpgrades = [
       satisfactionBonus: c.satisfactionBonus + renovationSatisfaction * l,
       satisfactionGain: c.satisfactionGain * (1 + renovationGainPerLevel * l),
     ),
-    effect: (c) =>
-        '+${(renovationSatisfaction * c.renovation).round()} Zufriedenheit, '
-        '×${deNum(1 + renovationGainPerLevel * c.renovation, 1)} pro Schnitt',
+    effect: (c) => UpgradeText.satisfaction(
+      (renovationSatisfaction * c.renovation).round(),
+      1 + renovationGainPerLevel * c.renovation,
+    ),
   ),
   Upgrade(
     id: 'einkaeufer',
-    name: 'Einkäufer',
-    description:
-        'Steckt einen neuen Spieß auf, sobald der alte leer ist: zuerst vom '
-        'Farm-Lager, sonst gekauft, sobald das Geld reicht.',
+    name: ProfiUpgradeText.buyerName,
+    description: ProfiUpgradeText.buyerDescription,
     baseCost: buyerCost,
     costGrowth: 1,
     maxLevel: 1,
     apply: (c, l) => c.copyWith(autoRestock: true),
-    effect: (c) => c.autoRestock ? 'Kauft automatisch nach' : 'Kein Einkäufer',
+    effect: (c) =>
+        c.autoRestock ? ProfiUpgradeText.autoRestock : ProfiUpgradeText.noBuyer,
   ),
 ];
 
@@ -178,8 +149,8 @@ final List<Upgrade> profiUpgrades = [
 final List<Upgrade> cutterUpgrades = [
   Upgrade(
     id: 'schneider_qualitaet',
-    name: 'Qualität',
-    description: 'Seltener zu roh und seltener zu wenig Fleisch.',
+    name: ProfiUpgradeText.qualityName,
+    description: ProfiUpgradeText.qualityDescription,
     baseCost: 800,
     costGrowth: 1.8,
     maxLevel: cutterQualityMaxLevel,
@@ -192,30 +163,29 @@ final List<Upgrade> cutterUpgrades = [
       );
     },
     effect: (c) =>
-        '${(c.cutterRawChance * 100).round()} % Rohfleisch-Risikofaktor, '
-        '${(c.cutterShortChance * 100).round()} % Grundchance auf zu wenig',
+        ProfiUpgradeText.quality(c.cutterRawChance, c.cutterShortChance),
   ),
   Upgrade(
     id: 'schneider_tempo',
-    name: 'Geschwindigkeit',
-    description: 'Jede Stufe verdoppelt die Schnitte pro Sekunde.',
+    name: ProfiUpgradeText.speedName,
+    description: ProfiUpgradeText.speedDescription,
     baseCost: 600,
     costGrowth: 1.7,
     parent: 'schneider',
     apply: (c, l) => c.copyWith(
       cutterInterval: c.cutterInterval / math.pow(cutterSpeedFactor, l),
     ),
-    effect: (c) => _cutterRate(c.cutterCutsPerSecond),
+    effect: (c) => ProfiUpgradeText.cutterRate(c.cutterCutsPerSecond),
   ),
   Upgrade(
     id: 'schneider_messer',
-    name: 'Besseres Messer',
-    description: 'Mehr Dürüm pro automatischem Schnitt.',
+    name: UpgradeText.knifeName,
+    description: ProfiUpgradeText.knifeDescription,
     baseCost: 1000,
     costGrowth: 2.2,
     parent: 'schneider',
     apply: (c, l) =>
         c.copyWith(cutterYield: c.cutterYield + cutterYieldStep * l),
-    effect: (c) => '${c.cutterYield} Dürüm pro Schnitt',
+    effect: (c) => UpgradeText.perCut(c.cutterYield),
   ),
 ];

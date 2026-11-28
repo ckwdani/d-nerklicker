@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import '../../strings/upgrades_common.dart';
 import 'game_config.dart';
+
+export '../../strings/upgrades_common.dart' show deNum, deDuration;
 
 /// Ein Upgrade mit Stufen. Jede Stufe kostet mehr Geld und verändert die
 /// Basiswerte etwas mehr. Ohne [maxLevel] sind die Stufen nach oben offen.
@@ -69,23 +72,10 @@ class Upgrade {
     final own = nextHint?.call(nextLevel);
     if (own != null) return own;
     final name = levelName(nextLevel);
-    return name == null ? null : 'Nächste Stufe: $name';
+    return name == null ? null : UpgradeText.nextLevel(name);
   }
 
   /// Preis der nächsten Stufe, wenn gerade [level] gekauft ist.
   double nextCost(int level) =>
       (baseCost * math.pow(costGrowth, level) * 100).roundToDouble() / 100;
-}
-
-/// Zahl im deutschen Format mit [digits] Nachkommastellen.
-String deNum(double v, int digits) =>
-    v.toStringAsFixed(digits).replaceAll('.', ',');
-
-/// Dauer als „45 s“, „3 min“ oder „2:24 min“.
-String deDuration(double s) {
-  final total = s.round();
-  final m = total ~/ 60, sec = total % 60;
-  if (m == 0) return '$sec s';
-  if (sec == 0) return '$m min';
-  return '$m:${sec.toString().padLeft(2, '0')} min';
 }

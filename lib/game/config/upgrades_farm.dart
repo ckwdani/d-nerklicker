@@ -1,3 +1,4 @@
+import '../../strings/upgrades_farm.dart';
 import 'game_config.dart';
 import 'upgrade.dart';
 
@@ -5,23 +6,23 @@ import 'upgrade.dart';
 final List<Upgrade> farmUpgrades = [
   Upgrade(
     id: 'farm',
-    name: 'Weitere Farm',
-    description: 'Noch eine Farm auf der Wiese.',
+    name: FarmUpgradeText.farmName,
+    description: FarmUpgradeText.farmDescription,
     baseCost: 500,
     costGrowth: 1.6,
     maxLevel: baseConfig.maxFarms - 1,
     apply: (c, l) => c.copyWith(farmCount: c.farmCount + l),
-    effect: (c) => '${c.farmCount} ${c.farmCount == 1 ? 'Farm' : 'Farms'}',
+    effect: (c) => FarmUpgradeText.farmCount(c.farmCount),
   ),
   Upgrade(
     id: 'farmbesser',
-    name: 'Bessere Farmen',
-    description: 'Alle Farms liefern ihre Spieße schneller.',
+    name: FarmUpgradeText.speedName,
+    description: FarmUpgradeText.speedDescription,
     baseCost: 300,
     costGrowth: 2,
     apply: (c, l) => c.copyWith(
       farmInterval: c.farmInterval / (1 + c.farmSpeedPerLevel * l),
     ),
-    effect: (c) => '1 Spieß pro ${deDuration(c.farmInterval)}',
+    effect: (c) => FarmUpgradeText.interval(c.farmInterval),
   ),
 ];

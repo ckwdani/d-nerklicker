@@ -702,6 +702,7 @@ void main() {
   test('Euro-Format', () {
     expect(formatEuro(1234.5), '1.234,50 €');
     expect(formatEuro(0), '0,00 €');
+    expect(formatEuro(-1234.5, withSymbol: false), '-1.234,50');
   });
 
   group('Profi-Upgrades', () {

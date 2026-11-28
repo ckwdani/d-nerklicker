@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../../strings/upgrades_common.dart';
+import '../../strings/upgrades_start.dart';
 import 'game_config.dart';
 import 'upgrade.dart';
 
@@ -15,30 +17,30 @@ const int nextTierUnlockLevel = 5;
 final List<Upgrade> upgrades = [
   Upgrade(
     id: 'drehung',
-    name: 'Schnellere Drehung',
-    description: 'Der Spieß dreht sich schneller.',
+    name: StartUpgradeText.rotationName,
+    description: StartUpgradeText.rotationDescription,
     baseCost: 15,
-    costGrowth: 1.7,
+    costGrowth: 1.1,
     // +20 % Drehgeschwindigkeit je Stufe: 12 s → 6 s pro Runde auf Stufe 5.
     apply: (c, l) => c.copyWith(rotSpeed: c.rotSpeed * (1 + 0.2 * l)),
-    effect: (c) => '${deNum(math.pi * 2 / c.rotSpeed, 1)} s pro Runde',
+    effect: (c) => StartUpgradeText.rotation(math.pi * 2 / c.rotSpeed),
   ),
   Upgrade(
     id: 'heizung',
-    name: 'Besseres Heating',
-    description: 'Der Grill brät das Fleisch schneller durch.',
+    name: StartUpgradeText.heatingName,
+    description: StartUpgradeText.heatingDescription,
     baseCost: 20,
-    costGrowth: 1.7,
+    costGrowth: 1.1,
     // +30 % Bratgeschwindigkeit je Stufe: 2,5× auf Stufe 5.
     apply: (c, l) => c.copyWith(cookRate: c.cookRate * (1 + 0.3 * l)),
-    effect: (c) => '${deNum(c.cookRate / baseConfig.cookRate, 1)}× Hitze',
+    effect: (c) => StartUpgradeText.heating(c.cookRate / baseConfig.cookRate),
   ),
   Upgrade(
     id: 'messer',
-    name: 'Besseres Messer',
-    description: 'Ein Schnitt ergibt mehr Dürüm.',
+    name: UpgradeText.knifeName,
+    description: StartUpgradeText.knifeDescription,
     baseCost: 25,
-    costGrowth: 2.3,
+    costGrowth: 1.1,
     // +1 Dürüm pro Schnitt je Stufe. Ausnahme Stufe 6 ([messerBothWaysLevel]):
     // die schaltet das Schneiden in beide Richtungen frei statt +1.
     // Dazu wird der Schnitt je Stufe [GameConfig.knifeWidthPerLevel]
@@ -54,13 +56,10 @@ final List<Upgrade> upgrades = [
         wearPerFullCut: c.wearPerFullCut * (1 + c.knifeWearShare * extra),
       );
     },
-    effect: (c) =>
-        '${c.yieldPerCut} Dürüm pro Schnitt'
-        '${c.cutBothWays ? ', hoch und runter' : ''}',
+    effect: (c) => StartUpgradeText.knife(c.yieldPerCut, c.cutBothWays),
     goldenLevel: messerBothWaysLevel,
-    nextHint: (l) => l == messerBothWaysLevel
-        ? 'Goldene Stufe: Das Messer schneidet in beide Richtungen.'
-        : null,
+    nextHint: (l) =>
+        l == messerBothWaysLevel ? StartUpgradeText.goldenKnifeHint : null,
   ),
 ];
 

@@ -3,6 +3,7 @@ import 'package:doenerklicker/game/game_state.dart';
 import 'package:doenerklicker/game/knife_cursor.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:doenerklicker/main.dart';
+import 'package:doenerklicker/strings/farm_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -323,6 +324,79 @@ void main() {
     expect(rect.left, greaterThan(0));
   });
 
+  testWidgets('Farm unlock stays highlighted across reload until first open', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dispatcher = tester.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    SharedPreferences.setMockInitialValues({});
+    final store = await SaveStore.open();
+    await store.save(
+      const SaveData(
+        levels: {'drehung': 5, 'heizung': 5, 'messer': 5},
+        money: 2000,
+      ),
+    );
+    Future<void> reload() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(DoenerklickerApp(store: store));
+    }
+
+    await reload();
+    final button = find.byKey(const ValueKey('farm-button'));
+    expect(button, findsNothing);
+    final buy = find.byKey(const ValueKey('buy-farmland'));
+    await tester.scrollUntilVisible(
+      buy,
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('upgrade-list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.ensureVisible(buy);
+    await tester.pump();
+    await tester.tap(buy);
+    await tester.pump();
+    expect(find.text(FarmButtonText.newlyUnlocked), findsOneWidget);
+    await reload();
+    expect(find.text(FarmButtonText.newlyUnlocked), findsOneWidget);
+    expect(
+      tester.getSemantics(button),
+      matchesSemantics(
+        label: FarmButtonText.discover,
+        isButton: true,
+        hasTapAction: true,
+        isEnabled: true,
+        hasEnabledState: true,
+        isFocusable: true,
+        hasFocusAction: true,
+      ),
+    );
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(104));
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(find.byKey(const ValueKey('farm-panel'))).left, 0);
+    expect(store.load().farmVisited, isTrue);
+    await tester.tap(button);
+    await tester.pump();
+    expect(find.text(FarmButtonText.farms), findsOneWidget);
+    await reload();
+    expect(find.text(FarmButtonText.farms), findsOneWidget);
+    await tester.tap(find.text('Neu starten'));
+    await tester.pump();
+    await tester.tap(find.text('Wirklich?'));
+    await tester.pump();
+    expect(button, findsNothing);
+    expect(store.load().farmVisited, isFalse);
+  });
+
   testWidgets('Farms-Knopf schiebt die Wiese von links herein', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1100, 760));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -357,6 +431,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
     }
     expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
+  });
+
+  testWidgets('Farm-Aushang bleibt auf schmalem Bildschirm sichtbar', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final store = await SaveStore.open();
+    await store.save(const SaveData(levels: {'farmland': 1}));
+    await tester.pumpWidget(DoenerklickerApp(store: store));
+    final sign = find.byKey(const ValueKey('farm-button'));
+    expect(sign, findsOneWidget);
+    expect(tester.getSize(sign).height, greaterThanOrEqualTo(104));
+    expect(tester.getRect(sign).right, lessThan(390));
+    expect(find.text(FarmButtonText.signAction), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Gerät-Karte klappt seine Upgrades auf', (tester) async {
