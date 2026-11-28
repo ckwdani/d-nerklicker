@@ -25,6 +25,7 @@ class DoenerklickerApp extends StatelessWidget {
       theme: ThemeData(
         brightness: Brightness.dark,
         colorSchemeSeed: const Color(0xFFF0A23A),
+        splashFactory: InkRipple.splashFactory,
       ),
       home: GameScreen(store: store),
     );

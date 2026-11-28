@@ -5,12 +5,15 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 ## Prototyp
 
 - Der Spieß dreht sich vor dem Grill. Zieh mit dem Finger von oben nach unten über das Fleisch, um zu schneiden.
-- Ein Schnitt mit genug braunem Fleisch ergibt einen Döner und bringt 3 €.
-  Der Zähler zeigt den Erlös in Euro; bisherige Spielstände behalten ihren Wert.
+- Ein Schnitt mit genug braunem Fleisch ergibt einen Dürüm, der zur Theke fliegt.
+  Die Kasse zeigt den tatsächlichen Verkaufserlös in Euro.
 - Geschnittene Stellen sind roh und braten mit einem Zehntel der bisherigen Geschwindigkeit.
   Nur ausreichend gebräunte Stücke zählen zur Portion und werden eingesammelt.
   Rohes Fleisch zählt auch in gemischten Schnitten nicht mit.
   Bei zu wenig braunem Fleisch gibt es „Zu roh!“, bei zu kurzen Schnitten „Länger ziehen!“.
+- Fertige Dürüm warten auf der Theke, Kunden kaufen sie nacheinander: bei 0 Zufriedenheit alle 2 s, bei 200 vier pro Sekunde. Der Erlös hängt nur an der aktuellen Kundenzufriedenheit und steigt mit ihr immer weiter: 3 € bei 0 (Start), 7,50 € bei 200.
+- Kundenzufriedenheit ist eine offene Zahl ab 0. Am Anfang treiben Schnitte sie bis 200, Upgrades heben die Grenze. Lange Schnitte und gut durchgebratenes Fleisch heben sie, rohes Fleisch und zu kurze Schnitte senken sie. Später sollen Upgrades sie steigern (`maxSatisfaction`, `satisfactionBonus`, `satisfactionGain` in `GameConfig`).
+- Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).
 - Die Szene ist im Code gezeichnet; der Mauszeiger im grauen Grillbereich nutzt `example art/knife.png`.
 
@@ -38,7 +41,7 @@ Die Sounds sind eigens synthetisierte WAV-Dateien, keine lizenzierten Fremdaufna
 | `assets/audio/fly.wav` | 1,35 s, kurzer Fliegenvorbeiflug; erstmals nach 10 s, danach 14 bis 32 s Abstand |
 | `assets/audio/sale.wav` | 0,58 s, mechanischer Kassenanschlag mit hellem „Ca-ching“ bei einem Verkauf |
 
-Der erste Klick auf die Spielfläche gibt Audio im Browser frei. Oben links lässt
+Der erste Klick auf die Spielfläche gibt Audio im Browser frei. Unten lässt
 sich der Ton ausschalten. Im Hintergrund pausiert das Audio. Es gibt nur einen
 Kanal pro Datei: wiederholte Verkäufe überlagern weder die Kasse noch eine
 unbegrenzte Warteschlange; Fliegen summen nie mehrfach gleichzeitig.

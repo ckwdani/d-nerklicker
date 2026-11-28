@@ -30,8 +30,8 @@ class _GameScreenState extends State<GameScreen>
   late final GameState _game;
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
-  final _shown = ValueNotifier<int>(0);
   final _pop = ValueNotifier<bool>(false);
+  final _stats = ValueNotifier<int>(0);
   final _knifePosition = ValueNotifier<Offset?>(null);
   final _counterKey = GlobalKey();
   final _stackKey = GlobalKey();
@@ -57,17 +57,22 @@ class _GameScreenState extends State<GameScreen>
       doener: save.doener,
       total: save.total,
       owned: {...save.owned},
+      money: save.money,
+      satisfaction: save.satisfaction,
+      meatLeft: save.meatLeft,
+      stock: save.stock,
     );
-    _shown.value = _game.shownEuros;
     _hintVisible = _game.total == 0;
-    _game.onScored = () {
+    _game.onChanged = () {
       _save();
+      _stats.value++;
+    };
+    _game.onScored = () {
       if (_hintVisible) setState(() => _hintVisible = false);
       HapticFeedback.lightImpact();
-      _audio.sale();
     };
+    _game.onSold = _audio.sale;
     _game.onFlyerArrived = () {
-      _shown.value = _game.shownEuros;
       _pop.value = true;
       Future.delayed(const Duration(milliseconds: 90), () {
         if (mounted) _pop.value = false;
@@ -78,7 +83,15 @@ class _GameScreenState extends State<GameScreen>
 
   void _save() {
     widget.store?.save(
-      SaveData(doener: _game.doener, total: _game.total, owned: _game.owned),
+      SaveData(
+        doener: _game.doener,
+        total: _game.total,
+        owned: _game.owned,
+        money: _game.money,
+        satisfaction: _game.satisfaction,
+        meatLeft: _game.meatLeft,
+        stock: _game.stock,
+      ),
     );
   }
 
@@ -109,7 +122,7 @@ class _GameScreenState extends State<GameScreen>
     }
     _resetTimer?.cancel();
     _game.reset();
-    _shown.value = 0;
+    _stats.value++;
     _save();
     setState(() {
       _resetArmed = false;
@@ -130,8 +143,8 @@ class _GameScreenState extends State<GameScreen>
     _resetTimer?.cancel();
     _bg?.dispose();
     _frame.dispose();
-    _shown.dispose();
     _pop.dispose();
+    _stats.dispose();
     _knifePosition.dispose();
     super.dispose();
   }
@@ -224,7 +237,18 @@ class _GameScreenState extends State<GameScreen>
                   alignment: Alignment.topCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: IgnorePointer(child: _counter()),
+                    child: IgnorePointer(
+                      // Auf schmalen Bildschirmen verkleinern statt abschneiden.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth - 24,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _counter(),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -233,64 +257,26 @@ class _GameScreenState extends State<GameScreen>
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: IgnorePointer(
-                      child: AnimatedOpacity(
-                        opacity: _hintVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 600),
-                        child: _hint(),
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _statsRow(),
+                        // Hinweis blendet aus und gibt dann den Platz frei.
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 400),
+                          child: _hintVisible
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: IgnorePointer(child: _hint()),
+                                )
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
-              SafeArea(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _audio.muted,
-                        _audio.started,
-                      ]),
-                      builder: (context, _) {
-                        final enabled =
-                            _audio.started.value && !_audio.muted.value;
-                        return IconButton(
-                          tooltip: enabled
-                              ? 'Ton ausschalten'
-                              : 'Ton einschalten',
-                          onPressed: () {
-                            if (enabled) {
-                              _audio.toggleMute();
-                            } else {
-                              if (_audio.muted.value) _audio.toggleMute();
-                              unawaited(_audio.unlock());
-                            }
-                          },
-                          icon: Icon(
-                            enabled ? Icons.volume_up : Icons.volume_off,
-                            color: const Color(0xFFF3E6D6),
-                          ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xCC1B1512),
-                            minimumSize: const Size(44, 44),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: _resetButton(),
-                  ),
-                ),
-              ),
+              _newSpitOverlay(),
               Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
           );
@@ -299,55 +285,335 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  /// Oben: Kundenzufriedenheit, Kasse und verfügbare Dürüm auf der Theke.
   Widget _counter() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _pop,
-      builder: (context, pop, child) => AnimatedScale(
-        scale: pop ? 1.12 : 1,
-        duration: const Duration(milliseconds: 80),
-        child: child,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xE61B1512),
+        border: Border.all(color: const Color(0xFFF0A23A), width: 2),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x88000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
-      child: Container(
-        key: _counterKey,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0xE61B1512),
-          border: Border.all(color: const Color(0xFFF0A23A), width: 2),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x88000000),
-              blurRadius: 20,
-              offset: Offset(0, 6),
+      child: ValueListenableBuilder<int>(
+        valueListenable: _stats,
+        builder: (context, _, _) {
+          final sat = _game.effectiveSatisfaction;
+          final cap =
+              _game.config.maxSatisfaction + _game.config.satisfactionBonus;
+          final rel = cap > 0 ? (sat / cap).clamp(0.0, 1.0) : 0.0;
+          final satColor = Color.lerp(
+            const Color(0xFFE5533D),
+            const Color(0xFF7BD35A),
+            rel,
+          )!;
+          final satIcon = rel >= 0.66
+              ? Icons.sentiment_very_satisfied
+              : rel >= 0.33
+              ? Icons.sentiment_neutral
+              : Icons.sentiment_very_dissatisfied;
+          return IntrinsicHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _topStat(
+                  key: const ValueKey('satisfaction'),
+                  icon: satIcon,
+                  iconColor: satColor,
+                  value: _oneDecimal(sat),
+                  label: 'Zufriedenheit / ${_oneDecimal(cap)}',
+                  bar: rel,
+                  barColor: satColor,
+                ),
+                _divider(),
+                _topStat(
+                  key: const ValueKey('money'),
+                  icon: Icons.euro,
+                  iconColor: const Color(0xFFFFD38A),
+                  value: formatEuro(_game.money).replaceAll(' €', ''),
+                  label: 'Kasse',
+                ),
+                _divider(),
+                // Verfügbare Dürüm: hierhin fliegen die fertigen Dürüm,
+                // der Balken zeigt die Zeit bis zum nächsten Kunden.
+                ValueListenableBuilder<bool>(
+                  valueListenable: _pop,
+                  builder: (context, pop, child) => AnimatedScale(
+                    scale: pop ? 1.15 : 1,
+                    duration: const Duration(milliseconds: 80),
+                    child: child,
+                  ),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _frame,
+                    builder: (context, _, _) => _topStat(
+                      key: _counterKey,
+                      icon: Icons.storefront,
+                      iconColor: const Color(0xFFE9C98F),
+                      value: _nf.format(_game.stock),
+                      label: 'Dürüm da',
+                      bar: _game.stock > 0
+                          ? _game.saleProgress / _game.saleIntervalNow()
+                          : 0,
+                      barColor: const Color(0xFFE9C98F),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: ValueListenableBuilder<int>(
-          valueListenable: _shown,
-          builder: (context, n, _) => Row(
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _divider() => Container(
+    width: 1,
+    margin: const EdgeInsets.symmetric(vertical: 4),
+    color: const Color(0xFF4A3E36),
+  );
+
+  Widget _topStat({
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required String value,
+    required String label,
+    double? bar,
+    Color? barColor,
+  }) {
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
             children: [
+              Icon(icon, size: 20, color: iconColor),
+              const SizedBox(width: 5),
               Text(
-                _nf.format(n),
+                value,
                 style: const TextStyle(
-                  fontSize: 44,
-                  height: 1.05,
+                  fontSize: 24,
+                  height: 1.1,
                   fontWeight: FontWeight.w900,
                   color: Color(0xFFFFD38A),
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(width: 10),
+            ],
+          ),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: Color(0xFFCDBFAF)),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 70,
+            height: 3,
+            child: bar == null
+                ? null
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: bar.clamp(0.0, 1.0),
+                      backgroundColor: const Color(0xFF3A302A),
+                      color: barColor,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _soundButton() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_audio.muted, _audio.started]),
+      builder: (context, _) {
+        final enabled = _audio.started.value && !_audio.muted.value;
+        return IconButton(
+          tooltip: enabled ? 'Ton ausschalten' : 'Ton einschalten',
+          onPressed: () {
+            if (enabled) {
+              _audio.toggleMute();
+            } else {
+              if (_audio.muted.value) _audio.toggleMute();
+              unawaited(_audio.unlock());
+            }
+          },
+          icon: Icon(
+            enabled ? Icons.volume_up : Icons.volume_off,
+            color: const Color(0xFFF3E6D6),
+          ),
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0xCC1B1512),
+            minimumSize: const Size(44, 44),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Unten: Restfleisch am Spieß, Ton und Neustart.
+  Widget _statsRow() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _stats,
+      builder: (context, _, _) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          IgnorePointer(
+            child: _chip(
+              key: const ValueKey('meat'),
+              icon: Icons.kebab_dining,
+              iconColor: const Color(0xFFC98A4B),
+              label: 'Spieß ${(_game.meatLeft * 100).ceil()} %',
+              bar: _game.meatLeft,
+              barColor: const Color(0xFFC98A4B),
+            ),
+          ),
+          _soundButton(),
+          _resetButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip({
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    double? bar,
+    Color? barColor,
+  }) {
+    return Container(
+      key: key,
+      padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xE61B1512),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF6A5A50)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: iconColor),
+              const SizedBox(width: 6),
               Text(
-                '€',
-                style: const TextStyle(fontSize: 16, color: Color(0xFFF3E6D6)),
+                label,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFF3E6D6),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ),
-        ),
+          if (bar != null) ...[
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 86,
+              height: 4,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: bar.clamp(0.0, 1.0),
+                  backgroundColor: const Color(0xFF3A302A),
+                  color: barColor,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
+    );
+  }
+
+  /// Leerer Spieß: neuen kaufen.
+  Widget _newSpitOverlay() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _stats,
+      builder: (context, _, _) {
+        if (!_game.spitEmpty) return const SizedBox.shrink();
+        final cost = _game.config.newSpitCost;
+        final enough = _game.money >= cost;
+        final l = _game.layout!;
+        return Positioned(
+          left: 16,
+          right: 16,
+          top: l.top + (l.bot - l.top) * 0.35,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              constraints: const BoxConstraints(maxWidth: 300),
+              decoration: BoxDecoration(
+                color: const Color(0xF21B1512),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF0A23A), width: 2),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Der Spieß ist leer!',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFFFD38A),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    enough
+                        ? 'Ein neuer Spieß kostet ${formatEuro(cost)}.'
+                        : 'Ein neuer Spieß kostet ${formatEuro(cost)}. '
+                              'Das Geld reicht nicht, der Lieferant nimmt '
+                              'deine ganze Kasse.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      color: Color(0xFFF3E6D6),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    key: const ValueKey('buy-spit'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFF0A23A),
+                      foregroundColor: const Color(0xFF1B1512),
+                      minimumSize: const Size(44, 44),
+                    ),
+                    onPressed: () {
+                      _game.buyNewSpit();
+                      HapticFeedback.mediumImpact();
+                    },
+                    child: Text(
+                      'Neuer Spieß (${formatEuro(enough ? cost : _game.money)})',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -361,7 +627,7 @@ class _GameScreenState extends State<GameScreen>
       ),
       child: const Text(
         'Zieh mit dem Finger von oben nach unten über den Spieß. '
-        'Nur braunes Fleisch zählt. Jeder verkaufte Döner bringt 3 €. '
+        'Nur braunes Fleisch zählt. Fertige Dürüm warten auf Kunden. '
         'Frisch geschnittene Stellen müssen erst wieder braten.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 15, height: 1.4, color: Colors.white),
@@ -396,6 +662,13 @@ class _GameScreenState extends State<GameScreen>
       ),
     );
   }
+}
+
+String _oneDecimal(double v) {
+  final r = (v * 10).round() / 10;
+  return r == r.roundToDouble()
+      ? r.toInt().toString()
+      : r.toStringAsFixed(1).replaceAll('.', ',');
 }
 
 /// Tausenderpunkte wie im Deutschen, ohne extra intl-Paket.

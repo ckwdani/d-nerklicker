@@ -33,9 +33,11 @@ void main() {
     expect(g.doener, 1);
     expect(g.total, 1);
     expect(scored, 1);
-    expect(g.euros, 3);
-    expect(g.shownEuros, 0);
-    expect(g.floats.last.text, '+3 €');
+    expect(g.money, 0);
+    expect(g.stock, 0);
+    expect(g.shownDoener, 0);
+    expect(g.satisfaction, greaterThan(0));
+    expect(g.floats.last.text, '+1 Dürüm');
   });
 
   test('kurzer Schnitt: Länger ziehen', () {
@@ -45,12 +47,16 @@ void main() {
     expect(g.floats.last.text, 'Länger ziehen!');
   });
 
-  test('gleiche Stelle direkt nochmal: Zu roh', () {
+  test('gleiche Stelle direkt nochmal: Zu roh, senkt die Zufriedenheit', () {
     final g = newGame();
     expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    final before = g.satisfaction;
     expect(swipe(g, 0.05, 0.95), CutResult.tooRaw);
     expect(g.doener, 1);
-    expect(g.floats.last.text, 'Zu roh!');
+    expect(g.total, 1);
+    expect(g.flyers, hasLength(1));
+    expect(g.satisfaction, lessThan(before));
+    expect(g.floats.any((f) => f.text == 'Zu roh!'), isTrue);
   });
 
   test('Schnitt neben dem Spieß zählt nicht', () {
@@ -100,9 +106,66 @@ void main() {
     }
     expect(swipe(g, 0.05, 0.95), CutResult.tooRaw);
     expect(g.doener, 0);
-    expect(g.euros, 0);
+    expect(g.money, 0);
     expect(g.flyers, isEmpty);
     expect(g.shavings.every((sh) => sh.collectAt == null), isTrue);
+  });
+
+  test(
+    'raw-only cuts wear meat and penalize satisfaction without production',
+    () {
+      final g = newGame();
+      g.done.fillRange(0, g.done.length, 0);
+      g.satisfaction = 10;
+      var changed = 0, scored = 0, sold = 0;
+      g.onChanged = () => changed++;
+      g.onScored = () => scored++;
+      g.onSold = () => sold++;
+      expect(swipe(g, 0.05, 0.95), CutResult.tooRaw);
+      expect(g.satisfaction, lessThan(10));
+      expect(g.meatLeft, lessThan(1));
+      expect(g.doener, 0);
+      expect(g.total, 0);
+      expect(g.flyers, isEmpty);
+      expect(g.shavings, isNotEmpty);
+      expect(g.shavings.every((s) => !s.cooked && s.collectAt == null), isTrue);
+      for (var t = 0.0; t < 8; t += 1 / 60) {
+        g.update(1 / 60);
+      }
+      expect(g.stock, 0);
+      expect(g.money, 0);
+      expect(scored, 0);
+      expect(sold, 0);
+      expect(changed, 1);
+    },
+  );
+
+  test('tooRaw penalty applies even when average meat is browned', () {
+    final g = newGame()..applyConfig(baseConfig.copyWith(satisfactionGain: 10));
+    g.satisfaction = 10;
+    for (var i = 0; i < g.done.length; i++) {
+      g.done[i] = i % g.rows < 10 ? 1 : g.config.minDone - 0.01;
+    }
+    expect(swipe(g, 0.05, 0.95), CutResult.tooRaw);
+    expect(g.satisfaction, lessThan(10));
+  });
+
+  test('reset cancels an active cut and pending production', () {
+    final g = newGame();
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    final l = g.layout!;
+    g.startCut(Offset(l.cx, l.top));
+    g.moveCut(Offset(l.cx, l.bot));
+    g.reset();
+    expect(g.endCut(), CutResult.missed);
+    expect(g.knife, isNull);
+    expect(g.trail, isEmpty);
+    for (var t = 0.0; t < 8; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(g.doener, 0);
+    expect(g.stock, 0);
+    expect(g.money, 0);
   });
 
   test('only brown shavings are collected from a mixed cut', () {
@@ -118,27 +181,44 @@ void main() {
     expect(raw, isNotEmpty);
     expect(brown.every((sh) => sh.collectAt != null), isTrue);
     expect(raw.every((sh) => sh.collectAt == null), isTrue);
-    expect(g.euros, 3);
+    expect(g.doener, 1);
+    expect(g.money, 0);
   });
 
   test(
-    'stored kebab totals retain their value in euros and reset clears it',
+    'reset clears money and unsold stock without valuing production totals',
     () {
-      final g = GameState(doener: 5, total: 9);
-      expect(g.euros, 15);
-      expect(g.shownEuros, 15);
+      final g = GameState(doener: 5, total: 9, money: 12.5, stock: 2);
+      g.saleProgress = 1;
+      expect(g.money, 12.5);
+      expect(g.shownDoener, 5);
       g.reset();
-      expect(g.euros, 0);
-      expect(g.shownEuros, 0);
+      expect(g.money, 0);
+      expect(g.stock, 0);
+      expect(g.saleProgress, 0);
+      expect(g.shownDoener, 0);
     },
   );
 
-  test('each kebab in an upgraded yield earns three euros', () {
+  test('upgraded yield produces stock before customers pay for each kebab', () {
     final g = newGame()..applyConfig(baseConfig.copyWith(yieldPerCut: 3));
     expect(swipe(g, 0.05, 0.95), CutResult.scored);
     expect(g.doener, 3);
-    expect(g.euros, 9);
-    expect(g.floats.last.text, '+9 €');
+    expect(g.money, 0);
+    expect(g.floats.last.text, '+3 Dürüm');
+    while (g.flyers.isNotEmpty) {
+      g.update(1 / 60);
+    }
+    expect(g.stock, 3);
+    expect(g.money, 0);
+    final price = g.salePrice();
+    var sold = 0;
+    g.onSold = () => sold++;
+    while (g.stock > 0) {
+      g.update(1 / 60);
+    }
+    expect(sold, 3);
+    expect(g.money, closeTo(price * 3, 1e-9));
   });
 
   test('Upgrades verändern die Konfiguration', () {
@@ -157,11 +237,39 @@ void main() {
 
   test('Spielstand übersteht JSON', () {
     final d = SaveData.fromJson(
-      const SaveData(doener: 5, total: 9, owned: {'a'}).toJson(),
+      const SaveData(
+        doener: 5,
+        total: 9,
+        owned: {'a'},
+        money: 12.5,
+        satisfaction: 40,
+        meatLeft: 0.3,
+        stock: 2,
+      ).toJson(),
     );
+    expect(d.money, 12.5);
+    expect(d.satisfaction, 40);
+    expect(d.meatLeft, 0.3);
     expect(d.doener, 5);
     expect(d.total, 9);
     expect(d.owned, {'a'});
+    expect(d.stock, 2);
+  });
+
+  test('legacy saves convert produced kebabs to their former euro balance', () {
+    final d = SaveData.fromJson({'doener': 5, 'total': 9});
+    expect(d.money, 15);
+    expect(SaveData.fromJson(d.toJson()).money, 15);
+    expect(SaveData.fromJson({}).money, 0);
+  });
+
+  test('economy saves never convert crafted unsold kebabs to cash', () {
+    final d = SaveData.fromJson(
+      const SaveData(doener: 5, total: 9, stock: 5).toJson(),
+    );
+    expect(d.money, 0);
+    expect(d.stock, 5);
+    expect(SaveData.fromJson({'doener': 5, 'money': null}).money, 0);
   });
 
   test('Späne sammeln sich in der Schale und werden zum Dürüm', () {
@@ -186,7 +294,8 @@ void main() {
     expect(g.shavings, isEmpty);
     expect(arrived, 1);
     expect(g.shownDoener, 1);
-    expect(g.shownEuros, 3);
+    expect(g.stock, 1);
+    expect(g.money, 0);
   });
 
   test(
@@ -205,4 +314,114 @@ void main() {
       expect(g.shavings, isEmpty);
     },
   );
+
+  test('längere Schnitte machen zufriedener als kurze', () {
+    final g = newGame();
+    expect(g.satisfactionChange(1, 1), greaterThan(0));
+    expect(g.satisfactionChange(0.4, 1), lessThan(g.satisfactionChange(1, 1)));
+    expect(g.satisfactionChange(1, 0.1), lessThan(0));
+  });
+
+  test('Preis: 3 € bei 0, 7,50 € bei 200, danach weiter steigend', () {
+    final g = newGame();
+    expect(g.satisfaction, 0);
+    expect(g.salePrice(), 3);
+    g.satisfaction = 200;
+    expect(g.salePrice(), 7.5);
+    g.satisfaction = 400;
+    expect(g.salePrice(), 12);
+  });
+
+  test('Zufriedenheit steigt langsam und stoppt an der Grenze 200', () {
+    final g = newGame();
+    for (var i = 0; i < 14; i++) {
+      g.done.fillRange(0, g.done.length, 1);
+      swipe(g, 0.02, 0.98);
+      for (var t = 0.0; t < 15; t += 0.1) {
+        g.update(0.1);
+      }
+      g.meatLeft = 1;
+    }
+    // 14 gute Schnitte reichen bei Weitem nicht.
+    expect(g.satisfaction, greaterThan(10));
+    expect(g.satisfaction, lessThan(30));
+    g.satisfaction = 199.5;
+    g.done.fillRange(0, g.done.length, 1);
+    swipe(g, 0.02, 0.98);
+    expect(g.satisfaction, 200);
+  });
+
+  test('zu kurzer Schnitt senkt die Zufriedenheit', () {
+    final g = newGame();
+    g.satisfaction = 10;
+    expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
+    expect(g.satisfaction, lessThan(10));
+  });
+
+  test('Verkauf ist schneller, je zufriedener die Kunden sind', () {
+    final g = newGame();
+    expect(g.saleIntervalNow(), 2);
+    g.satisfaction = 200;
+    expect(g.saleIntervalNow(), closeTo(0.25, 1e-9));
+  });
+
+  test('Dürüm wartet auf der Theke und wird nach Wartezeit verkauft', () {
+    final g = newGame();
+    var sold = 0;
+    g.onSold = () => sold++;
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    while (g.flyers.isNotEmpty) {
+      g.update(1 / 60);
+    }
+    expect(g.stock, 1);
+    expect(g.money, 0);
+    final wait = g.saleIntervalNow();
+    for (var t = 0.0; t < wait - 0.1; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(sold, 0);
+    for (var t = 0.0; t < 0.2; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(sold, 1);
+    expect(g.stock, 0);
+    expect(g.money, g.salePrice());
+  });
+
+  test('Upgrades heben Grenze und Bonus, der Preis steigt mit', () {
+    final g = newGame();
+    g.satisfaction = 20;
+    g.applyConfig(g.config.copyWith(maxSatisfaction: 30, satisfactionBonus: 3));
+    expect(g.effectiveSatisfaction, 23);
+    expect(g.salePrice(), 3.52);
+  });
+
+  test('Spieß nutzt sich ab, längere Schnitte stärker', () {
+    final a = newGame(), b = newGame();
+    swipe(a, 0.05, 0.95);
+    swipe(b, 0.3, 0.7);
+    expect(a.meatLeft, lessThan(1));
+    expect(a.meatLeft, lessThan(b.meatLeft));
+  });
+
+  test('leerer Spieß schneidet nicht mehr, neuer kostet Geld', () {
+    final g = newGame();
+    g.meatLeft = 0;
+    g.money = 200;
+    expect(swipe(g, 0.05, 0.95), CutResult.missed);
+    g.buyNewSpit();
+    expect(g.meatLeft, 1);
+    expect(g.money, 200 - g.config.newSpitCost);
+    // Reicht das Geld nicht, geht die Kasse auf 0.
+    g.meatLeft = 0;
+    g.money = 10;
+    g.buyNewSpit();
+    expect(g.money, 0);
+    expect(g.meatLeft, 1);
+  });
+
+  test('Euro-Format', () {
+    expect(formatEuro(1234.5), '1.234,50 €');
+    expect(formatEuro(0), '0,00 €');
+  });
 }

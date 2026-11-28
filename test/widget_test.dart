@@ -10,36 +10,64 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('App startet mit Zähler bei 0', (tester) async {
+  testWidgets('Oben stehen Zufriedenheit, Kasse und verfügbare Dürüm', (
+    tester,
+  ) async {
     await tester.pumpWidget(const DoenerklickerApp());
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('€'), findsOneWidget);
+    expect(find.text('Zufriedenheit / 200'), findsOneWidget);
+    expect(find.text('Kasse'), findsOneWidget);
+    expect(find.text('0,00'), findsOneWidget);
+    expect(find.text('Dürüm da'), findsOneWidget);
     expect(find.text('Neu starten'), findsOneWidget);
+    // Alle drei Werte sitzen im oberen Viertel des Bildschirms.
+    for (final key in ['satisfaction', 'money']) {
+      expect(tester.getCenter(find.byKey(ValueKey(key))).dy, lessThan(150));
+    }
+    expect(tester.getCenter(find.text('Dürüm da')).dy, lessThan(150));
   });
 
-  testWidgets('Saved kebabs display euros and reset clears the earnings', (
+  testWidgets('Saved cash is displayed and reset clears the earnings', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     final store = await SaveStore.open();
-    await store.save(const SaveData(doener: 5, total: 9));
+    await store.save(const SaveData(doener: 5, total: 9, money: 15, stock: 2));
     await tester.pumpWidget(DoenerklickerApp(store: store));
-    expect(find.text('15'), findsOneWidget);
-    expect(find.text('€'), findsOneWidget);
+    final money = find.byKey(const ValueKey('money'));
+    expect(
+      find.descendant(of: money, matching: find.text('15,00')),
+      findsOneWidget,
+    );
     expect(find.text('Dürüm'), findsNothing);
     await tester.tap(find.text('Neu starten'));
     await tester.pump();
     await tester.tap(find.text('Wirklich?'));
     await tester.pump();
-    expect(find.text('0'), findsOneWidget);
+    expect(
+      find.descendant(of: money, matching: find.text('0,00')),
+      findsOneWidget,
+    );
     expect(store.load().doener, 0);
+    expect(store.load().money, 0);
+    expect(store.load().stock, 0);
   });
 
-  testWidgets('A completed kebab updates the visible euro balance by three', (
+  testWidgets('A kebab earns cash only when a customer buys it', (
     tester,
   ) async {
     await tester.pumpWidget(const DoenerklickerApp());
+    final game =
+        tester
+                .widget<CustomPaint>(
+                  find.byWidgetPredicate(
+                    (widget) =>
+                        widget is CustomPaint && widget.painter is GamePainter,
+                  ),
+                )
+                .painter!
+            as GamePainter;
+    game.state.applyConfig(game.state.config.copyWith(pricePerSatisfaction: 0));
     final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
     final layout = ShopLayout.fromSize(
       tester.getSize(find.byType(KnifeCursor)),
@@ -51,8 +79,20 @@ void main() {
     for (var i = 0; i < 150; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(find.text('3'), findsOneWidget);
-    expect(find.text('€'), findsOneWidget);
+    final money = find.byKey(const ValueKey('money'));
+    expect(game.state.stock, 1);
+    expect(
+      find.descendant(of: money, matching: find.text('0,00')),
+      findsOneWidget,
+    );
+    for (var i = 0; i < 150; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(game.state.stock, 0);
+    expect(
+      find.descendant(of: money, matching: find.text('3,00')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Sound control offers to enable playback before it has started', (
