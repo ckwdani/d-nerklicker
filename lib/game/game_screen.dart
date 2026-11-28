@@ -325,14 +325,17 @@ class _GameScreenState extends State<GameScreen>
       valueListenable: _stats,
       builder: (context, _, _) {
         final sat = _game.effectiveSatisfaction;
+        final cap =
+            _game.config.maxSatisfaction + _game.config.satisfactionBonus;
+        final rel = cap > 0 ? (sat / cap).clamp(0.0, 1.0) : 0.0;
         final satColor = Color.lerp(
           const Color(0xFFE5533D),
           const Color(0xFF7BD35A),
-          sat / 100,
+          rel,
         )!;
-        final satIcon = sat >= 66
+        final satIcon = rel >= 0.66
             ? Icons.sentiment_very_satisfied
-            : sat >= 33
+            : rel >= 0.33
             ? Icons.sentiment_neutral
             : Icons.sentiment_very_dissatisfied;
         return Wrap(
@@ -350,8 +353,8 @@ class _GameScreenState extends State<GameScreen>
               key: const ValueKey('satisfaction'),
               icon: satIcon,
               iconColor: satColor,
-              label: '${sat.round()} %',
-              bar: sat / 100,
+              label: '${_oneDecimal(sat)} / ${_oneDecimal(cap)}',
+              bar: rel,
               barColor: satColor,
             ),
             _chip(
@@ -540,6 +543,13 @@ class _GameScreenState extends State<GameScreen>
       ),
     );
   }
+}
+
+String _oneDecimal(double v) {
+  final r = (v * 10).round() / 10;
+  return r == r.roundToDouble()
+      ? r.toInt().toString()
+      : r.toStringAsFixed(1).replaceAll('.', ',');
 }
 
 /// Tausenderpunkte wie im Deutschen, ohne extra intl-Paket.

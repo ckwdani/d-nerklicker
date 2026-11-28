@@ -192,13 +192,14 @@ class GameState {
   /// Kasse in Euro. Steigt, wenn ein Dürüm am Zähler verkauft wird.
   double money;
 
-  /// Verdiente Kundenzufriedenheit 0..100 (Schnitte und Garzustand).
+  /// Verdiente Kundenzufriedenheit (Schnitte und Garzustand), eine offene
+  /// Zahl ab 0, die Schnitte bis [GameConfig.maxSatisfaction] treiben.
   /// Für Preis und Anzeige zählt [effectiveSatisfaction].
   double satisfaction;
 
-  /// Zufriedenheit inklusive Upgrade-Bonus, 0..100.
+  /// Zufriedenheit inklusive Upgrade-Bonus.
   double get effectiveSatisfaction =>
-      (satisfaction + config.satisfactionBonus).clamp(0.0, 100.0);
+      math.max(0.0, satisfaction + config.satisfactionBonus);
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
@@ -600,7 +601,7 @@ class GameState {
     final raw = avg < config.minDone;
     satisfaction = (satisfaction + satisfactionChange(frac, avg)).clamp(
       0.0,
-      100.0,
+      math.max(config.maxSatisfaction, satisfaction),
     );
     // Der Preis hängt nur an der Zufriedenheit nach diesem Dürüm.
     final price = salePrice();
@@ -660,12 +661,11 @@ class GameState {
     return d > 0 ? d * config.satisfactionGain : d;
   }
 
-  /// Erlös für einen Dürüm. Hängt nur an der aktuellen Zufriedenheit:
-  /// 0 % = Grundpreis (3 €), 100 % = Grundpreis + Bonus (6,50 €).
+  /// Erlös für einen Dürüm. Hängt nur an der aktuellen Zufriedenheit und
+  /// steigt mit ihr immer weiter: 0 → 3 €, 20 → 7,50 €.
   double salePrice() {
     final p =
-        config.basePrice +
-        config.maxSatisfactionBonus * effectiveSatisfaction / 100;
+        config.basePrice + config.pricePerSatisfaction * effectiveSatisfaction;
     return (p * 100).roundToDouble() / 100;
   }
 

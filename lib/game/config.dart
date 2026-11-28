@@ -15,14 +15,15 @@ class GameConfig {
     this.minDone = 0.55,
     this.yieldPerCut = 1,
     this.basePrice = 3,
-    this.maxSatisfactionBonus = 3.5,
+    this.pricePerSatisfaction = 0.225,
+    this.maxSatisfaction = 20,
     this.satisfactionBonus = 0,
     this.satisfactionGain = 1,
     this.wearPerFullCut = 0.012,
     this.newSpitCost = 120,
-    this.rawPenalty = 8,
-    this.lengthBonus = 6,
-    this.wellDoneBonus = 1,
+    this.rawPenalty = 2,
+    this.lengthBonus = 1.2,
+    this.wellDoneBonus = 0.3,
   });
 
   /// Segmente rund um den Spieß.
@@ -51,18 +52,23 @@ class GameConfig {
 
   // ---------- Economy ----------
 
-  /// Preis eines Dürüm in Euro bei 0 % Kundenzufriedenheit.
+  /// Preis eines Dürüm in Euro bei 0 Kundenzufriedenheit.
   /// Der Erlös hängt nur an der aktuellen Zufriedenheit, siehe
   /// [GameState.salePrice]. Schnitt und Rohheit wirken nur auf die
   /// Zufriedenheit, nie direkt auf den Preis.
   final double basePrice;
 
-  /// So viel Euro kommen bei 100 % Zufriedenheit oben drauf
-  /// (Standard: 3 € + 3,50 € = 6,50 €, wie auf der Menütafel).
-  final double maxSatisfactionBonus;
+  /// So viel Euro mehr bringt jeder Punkt Kundenzufriedenheit.
+  /// Die Zufriedenheit ist eine offene Zahl, der Preis steigt also immer
+  /// weiter mit ihr (Standard: 3 € + 20 × 0,225 € = 7,50 € bei 20).
+  final double pricePerSatisfaction;
 
-  /// Feste Zufriedenheit in Prozentpunkten, die Upgrades dazugeben
-  /// (z. B. bessere Soße +10). Wird zur verdienten Zufriedenheit addiert.
+  /// Obergrenze, bis zu der Schnitte die Zufriedenheit treiben können.
+  /// Am Anfang 20; Upgrades heben die Grenze an.
+  final double maxSatisfaction;
+
+  /// Feste Zufriedenheit, die Upgrades dazugeben (z. B. bessere Soße +3).
+  /// Kommt oben auf die verdiente Zufriedenheit, auch über die Grenze.
   final double satisfactionBonus;
 
   /// Faktor für positive Zufriedenheitsänderungen (Upgrades: z. B. 1,5).
@@ -75,12 +81,12 @@ class GameConfig {
   /// Preis für einen neuen Spieß in Euro.
   final double newSpitCost;
 
-  /// Zufriedenheitsverlust für einen zu rohen Dürüm (Prozentpunkte,
+  /// Zufriedenheitsverlust für einen zu rohen Dürüm (Punkte,
   /// wird bei sehr rohem Fleisch bis zu doppelt so hoch).
   final double rawPenalty;
 
   /// Zufriedenheitsgewinn für einen Schnitt über die ganze Höhe
-  /// (Prozentpunkte; kurze Schnitte geben einen Abzug).
+  /// (Punkte; kurze Schnitte geben einen Abzug).
   final double lengthBonus;
 
   /// Extra-Zufriedenheit für richtig durchgebratenes Fleisch.
@@ -96,7 +102,8 @@ class GameConfig {
     double? minDone,
     int? yieldPerCut,
     double? basePrice,
-    double? maxSatisfactionBonus,
+    double? pricePerSatisfaction,
+    double? maxSatisfaction,
     double? satisfactionBonus,
     double? satisfactionGain,
     double? wearPerFullCut,
@@ -115,7 +122,8 @@ class GameConfig {
       minDone: minDone ?? this.minDone,
       yieldPerCut: yieldPerCut ?? this.yieldPerCut,
       basePrice: basePrice ?? this.basePrice,
-      maxSatisfactionBonus: maxSatisfactionBonus ?? this.maxSatisfactionBonus,
+      pricePerSatisfaction: pricePerSatisfaction ?? this.pricePerSatisfaction,
+      maxSatisfaction: maxSatisfaction ?? this.maxSatisfaction,
       satisfactionBonus: satisfactionBonus ?? this.satisfactionBonus,
       satisfactionGain: satisfactionGain ?? this.satisfactionGain,
       wearPerFullCut: wearPerFullCut ?? this.wearPerFullCut,
@@ -155,7 +163,13 @@ class Upgrade {
 ///   id: 'sosse',
 ///   name: 'Hausgemachte Knoblauchsoße',
 ///   cost: 80,
-///   apply: (c) => c.copyWith(satisfactionBonus: c.satisfactionBonus + 10),
+///   apply: (c) => c.copyWith(satisfactionBonus: c.satisfactionBonus + 3),
+/// ),
+/// Upgrade(
+///   id: 'theke',
+///   name: 'Saubere Theke',
+///   cost: 150,
+///   apply: (c) => c.copyWith(maxSatisfaction: c.maxSatisfaction + 10),
 /// ),
 /// ```
 ///

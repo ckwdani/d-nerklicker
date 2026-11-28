@@ -163,19 +163,35 @@ void main() {
     expect(g.satisfactionChange(1, 0.1), lessThan(0));
   });
 
-  test('Erlös hängt nur an der Zufriedenheit: 3 € am Anfang', () {
+  test('Preis: 3 € bei 0, 7,50 € bei 20, danach weiter steigend', () {
     final g = newGame();
     expect(g.satisfaction, 0);
     expect(g.salePrice(), 3);
-    g.satisfaction = 100;
-    expect(g.salePrice(), 6.5);
+    g.satisfaction = 20;
+    expect(g.salePrice(), 7.5);
+    g.satisfaction = 40;
+    expect(g.salePrice(), 12);
   });
 
-  test('Upgrade-Bonus hebt die Zufriedenheit und damit den Preis', () {
+  test('Schnitte treiben die Zufriedenheit nur bis zur Anfangsgrenze 20', () {
     final g = newGame();
-    g.applyConfig(g.config.copyWith(satisfactionBonus: 20));
-    expect(g.effectiveSatisfaction, 20);
-    expect(g.salePrice(), 3.7);
+    for (var i = 0; i < 60; i++) {
+      swipe(g, 0.02, 0.98);
+      // Spieß nachgaren lassen, damit nicht roh geschnitten wird.
+      for (var t = 0.0; t < 15; t += 0.1) {
+        g.update(0.1);
+      }
+    }
+    expect(g.satisfaction, closeTo(20, 0.001));
+    expect(g.salePrice(), 7.5);
+  });
+
+  test('Upgrades heben Grenze und Bonus, der Preis steigt mit', () {
+    final g = newGame();
+    g.satisfaction = 20;
+    g.applyConfig(g.config.copyWith(maxSatisfaction: 30, satisfactionBonus: 3));
+    expect(g.effectiveSatisfaction, 23);
+    expect(g.salePrice(), 8.18);
   });
 
   test('Preis kommt nur aus der Zufriedenheit nach dem Schnitt', () {
