@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,10 +12,12 @@ class SaveData {
     this.satisfaction = startSatisfaction,
     this.meatLeft = 1,
     this.stock = 0,
-    this.farms = const [],
+    this.farmAnimals,
+    this.farmTimer = 0,
     this.farmVisited = false,
     this.spits = 0,
     this.cutterMeatLeft = 1,
+    this.gateSpits = 0,
   });
 
   static const double startSatisfaction = 0;
@@ -37,8 +40,13 @@ class SaveData {
   /// Fertige Dürüm auf der Theke, die noch auf Kunden warten.
   final int stock;
 
-  /// Fortschritt je Farm in Sekunden.
-  final List<double> farms;
+  /// Tiere auf der Farm. `null` = unbekannt (alter Spielstand), dann gibt
+  /// es die Startherde.
+  final int? farmAnimals;
+
+  /// Fortschritt bis zum nächsten Spieß der Farm in Sekunden.
+  final double farmTimer;
+
   final bool farmVisited;
 
   /// Eingesammelte Dönerspieße auf Lager.
@@ -46,6 +54,9 @@ class SaveData {
 
   /// Restfleisch am hinteren Spieß des Geräts 0..1.
   final double cutterMeatLeft;
+
+  /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
+  final int gateSpits;
 
   Map<String, Object> toJson() => {
     'doener': doener,
@@ -55,10 +66,12 @@ class SaveData {
     'satisfaction': satisfaction,
     'meatLeft': meatLeft,
     'stock': stock,
-    'farms': farms,
+    'farmAnimals': ?farmAnimals,
+    'farmTimer': farmTimer,
     'farmVisited': farmVisited,
     'spits': spits,
     'cutterMeatLeft': cutterMeatLeft,
+    'gateSpits': gateSpits,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) {
@@ -67,6 +80,24 @@ class SaveData {
         if (e.key is String && e.value is num)
           e.key as String: (e.value as num).toInt(),
     };
+    // Früher gab es mehrere Farms („Weitere Farm“). Jede zusätzliche Farm
+    // wird zu einer Ausbaustufe der Behausungen der einen Farm.
+    final extraFarms = levels.remove('farm');
+    if (extraFarms != null && extraFarms > (levels['behausung'] ?? 0)) {
+      levels['behausung'] = extraFarms;
+    }
+    // Fertige Spieße der alten Farms (je 180 s einer) bleiben erhalten.
+    final oldFarms = [
+      for (final v in (j['farms'] as List?) ?? const [])
+        if (v is num) v.toDouble(),
+    ];
+    final oldReady = oldFarms.where((v) => v >= 180).length;
+    // „Premium Dönerfleisch“ wurde durch die Tierart der Farm ersetzt:
+    // gekaufte Stufen bleiben erhalten.
+    final premium = levels.remove('premium');
+    if (premium != null && premium > (levels['tierart'] ?? 0)) {
+      levels['tierart'] = premium.clamp(0, 5);
+    }
     return SaveData(
       doener: (j['doener'] as num?)?.toInt() ?? 0,
       total: (j['total'] as num?)?.toInt() ?? 0,
@@ -81,14 +112,17 @@ class SaveData {
           (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
       meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
       stock: (j['stock'] as num?)?.toInt() ?? 0,
-      farms: [
-        for (final v in (j['farms'] as List?) ?? const [])
-          if (v is num) v.toDouble(),
-      ],
+      farmAnimals: (j['farmAnimals'] as num?)?.toInt(),
+      farmTimer: (j['farmTimer'] as num?)?.toDouble() ?? 0,
       spits: (j['spits'] as num?)?.toInt() ?? 0,
       cutterMeatLeft: ((j['cutterMeatLeft'] as num?)?.toDouble() ?? 1).clamp(
         0.0,
         1.0,
+      ),
+      // Fertige Spieße der Farm von vor dem Tor liegen jetzt am Tor.
+      gateSpits: math.max(
+        0,
+        ((j['gateSpits'] ?? j['farmSpits']) as num?)?.toInt() ?? oldReady,
       ),
     );
   }

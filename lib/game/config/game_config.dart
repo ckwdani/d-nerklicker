@@ -31,11 +31,21 @@ class GameConfig {
     this.reverseThreshold = 6,
     this.knifeWearShare = 0.5,
     this.knifeWidthPerLevel = 0.04,
-    this.farmCount = 0,
+    this.farmOwned = false,
     this.farmInterval = 180,
     this.farmSpeedPerLevel = 0.25,
-    this.farmCapacity = 1,
-    this.maxFarms = 12,
+    this.farmSpeedLevel = 0,
+    this.housingLevel = 0,
+    this.maxHousingLevel = 11,
+    this.farmBaseAnimals = 4,
+    this.farmAnimalsPerHousing = 4,
+    this.farmStartAnimals = 2,
+    this.farmAnimalArrivalInterval = 20,
+    this.farmIndustryThresholds = const [0, 3, 6, 10, 15],
+    this.gateWalkSeconds = 6,
+    this.gateProcessSeconds = 4,
+    this.gateOutputCapacity = 6,
+    this.gateSpitsPerAnimal = 1,
     this.priceFactor = 1,
     this.cutterOwned = false,
     this.cutterInterval = 4,
@@ -50,6 +60,8 @@ class GameConfig {
     this.cutterWearFactor = 1,
     this.autoRestock = false,
     this.renovation = 0,
+    this.animalTier = 0,
+    this.geneLabTier = 5,
   });
 
   /// Segmente rund um den Spieß.
@@ -148,27 +160,92 @@ class GameConfig {
   /// So viel breiter wird der Schnitt je Messer-Stufe (0,04 = +4 %).
   final double knifeWidthPerLevel;
 
-  // ---------- Farms ----------
+  // ---------- Farm ----------
+  //
+  // Es gibt genau eine Farm. Ihre Behausungen (Ställe) wachsen mit jeder
+  // Ausbaustufe, und mit ihnen die Zahl der Tiere, die herumlaufen dürfen.
+  // Je produktiver die Farm, desto industrieller sieht sie aus.
 
-  /// Anzahl der Farms auf der Wiese (Farmland gibt die erste).
-  final int farmCount;
+  /// Ist die Farm gekauft (Upgrade „Farmland“)?
+  final bool farmOwned;
 
-  /// Sekunden, bis eine Farm einen Dönerspieß fertig hat (Standard: 3 min).
+  /// Sekunden, bis die Grundherde ([farmBaseAnimals] Tiere) ein Tier ins
+  /// Tor schickt (Standard: 3 min). Mehr Tiere schicken entsprechend
+  /// schneller.
   final double farmInterval;
 
-  /// Je Stufe „Bessere Farmen“ so viel schneller: Abstand =
+  /// Je Stufe „Bessere Farm“ so viel schneller: Abstand =
   /// farmInterval / (1 + Stufe × Wert).
   final double farmSpeedPerLevel;
 
-  /// So viele fertige Spieße hält eine Farm, bis man sie anklickt.
-  final int farmCapacity;
+  /// Gekaufte Stufen „Bessere Farm“. Zählt für die Industrie-Optik mit.
+  final int farmSpeedLevel;
 
-  /// Höchstens so viele Farms passen auf die Wiese.
-  final int maxFarms;
+  /// Ausbaustufe der Behausungen, 0 = ein einzelner Stall.
+  /// Es stehen immer `housingLevel + 1` Behausungen auf der Farm.
+  final int housingLevel;
+
+  /// Höchste Ausbaustufe der Behausungen (so viele passen auf die Wiese).
+  final int maxHousingLevel;
+
+  /// Tierkapazität ohne Ausbau.
+  final int farmBaseAnimals;
+
+  /// So viele Tiere mehr fasst jede weitere Behausung.
+  final int farmAnimalsPerHousing;
+
+  /// So viele Tiere stehen auf der Farm, wenn man sie kauft. So viele
+  /// bleiben auch immer als Zuchttiere da und laufen nicht ins Tor.
+  final int farmStartAnimals;
+
+  /// Hat die Farm weniger als [farmStartAnimals] Tiere (zu wenige zum
+  /// Vermehren), kommt alle so viele Sekunden eins dazu. 0 schaltet das aus.
+  /// Sonst wächst die Herde nur durch Geburten.
+  final double farmAnimalArrivalInterval;
+
+  /// Ab welcher Produktivität ([farmProductivity]) die Farm die nächste
+  /// Optikstufe erreicht. Index = Stufe, der erste Wert sollte 0 sein.
+  /// Stufennamen: `FarmText.industryStageNames`.
+  final List<int> farmIndustryThresholds;
+
+  /// Anzahl der Behausungen auf der Farm.
+  int get housingCount => housingLevel + 1;
+
+  /// So viele Tiere passen gerade auf die Farm.
+  int get farmAnimalCapacity =>
+      farmBaseAnimals + farmAnimalsPerHousing * housingLevel;
+
+  /// Produktivität der Farm für die Optik: Behausungen + Tempo-Stufen.
+  int get farmProductivity => housingLevel + farmSpeedLevel;
+
+  /// Optikstufe der Farm: 0 = Bauernhof … letzte = Fleischfabrik.
+  int get farmIndustryStage {
+    var stage = 0;
+    for (var i = 0; i < farmIndustryThresholds.length; i++) {
+      if (farmProductivity >= farmIndustryThresholds[i]) stage = i;
+    }
+    return stage;
+  }
+
+  // ---------- Tor (Tiere werden zu Dönerspießen) ----------
+
+  /// Sekunden, die ein Tier von der Weide bis ins Tor läuft.
+  final double gateWalkSeconds;
+
+  /// Sekunden im Tor, bis am Ende der Dönerspieß herauskommt.
+  final double gateProcessSeconds;
+
+  /// So viele Spieße liegen höchstens am Ausgang. Ist er voll (zusammen mit
+  /// den Tieren, die schon unterwegs oder im Tor sind), schickt die Farm keine
+  /// weiteren Tiere los, bis man einsammelt.
+  final int gateOutputCapacity;
+
+  /// Dönerspieße pro Tier, das durchs Tor läuft.
+  final int gateSpitsPerAnimal;
 
   // ---------- Preis ----------
 
-  /// Faktor auf den Verkaufspreis (Premium Dönerfleisch hebt ihn).
+  /// Faktor auf den Verkaufspreis (die Tierart der Farm hebt ihn).
   final double priceFactor;
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -219,6 +296,18 @@ class GameConfig {
   /// Renovierungsstufe der Bude, 0 = Schmuddelbude. Bestimmt den Hintergrund.
   final int renovation;
 
+  // ---------- Tierart der Farm ----------
+
+  /// Tierart auf der Farm, 0 = Huhn. Nur sie verbessert die Fleischqualität.
+  /// Index in `animalNames` (siehe `upgrades_animals.dart`).
+  final int animalTier;
+
+  /// Ab dieser Tierart-Stufe ist der Gen-Tech-Tree freigeschaltet.
+  final int geneLabTier;
+
+  /// Ist der Gen-Tech-Tree freigeschaltet?
+  bool get geneLabUnlocked => animalTier >= geneLabTier;
+
   GameConfig copyWith({
     int? cols,
     int? rows,
@@ -245,11 +334,21 @@ class GameConfig {
     double? reverseThreshold,
     double? knifeWearShare,
     double? knifeWidthPerLevel,
-    int? farmCount,
+    bool? farmOwned,
     double? farmInterval,
     double? farmSpeedPerLevel,
-    int? farmCapacity,
-    int? maxFarms,
+    int? farmSpeedLevel,
+    int? housingLevel,
+    int? maxHousingLevel,
+    int? farmBaseAnimals,
+    int? farmAnimalsPerHousing,
+    int? farmStartAnimals,
+    double? farmAnimalArrivalInterval,
+    List<int>? farmIndustryThresholds,
+    double? gateWalkSeconds,
+    double? gateProcessSeconds,
+    int? gateOutputCapacity,
+    int? gateSpitsPerAnimal,
     double? priceFactor,
     bool? cutterOwned,
     double? cutterInterval,
@@ -264,6 +363,8 @@ class GameConfig {
     double? cutterWearFactor,
     bool? autoRestock,
     int? renovation,
+    int? animalTier,
+    int? geneLabTier,
   }) {
     return GameConfig(
       cols: cols ?? this.cols,
@@ -292,11 +393,24 @@ class GameConfig {
       reverseThreshold: reverseThreshold ?? this.reverseThreshold,
       knifeWearShare: knifeWearShare ?? this.knifeWearShare,
       knifeWidthPerLevel: knifeWidthPerLevel ?? this.knifeWidthPerLevel,
-      farmCount: farmCount ?? this.farmCount,
+      farmOwned: farmOwned ?? this.farmOwned,
       farmInterval: farmInterval ?? this.farmInterval,
       farmSpeedPerLevel: farmSpeedPerLevel ?? this.farmSpeedPerLevel,
-      farmCapacity: farmCapacity ?? this.farmCapacity,
-      maxFarms: maxFarms ?? this.maxFarms,
+      farmSpeedLevel: farmSpeedLevel ?? this.farmSpeedLevel,
+      housingLevel: housingLevel ?? this.housingLevel,
+      maxHousingLevel: maxHousingLevel ?? this.maxHousingLevel,
+      farmBaseAnimals: farmBaseAnimals ?? this.farmBaseAnimals,
+      farmAnimalsPerHousing:
+          farmAnimalsPerHousing ?? this.farmAnimalsPerHousing,
+      farmStartAnimals: farmStartAnimals ?? this.farmStartAnimals,
+      farmAnimalArrivalInterval:
+          farmAnimalArrivalInterval ?? this.farmAnimalArrivalInterval,
+      farmIndustryThresholds:
+          farmIndustryThresholds ?? this.farmIndustryThresholds,
+      gateWalkSeconds: gateWalkSeconds ?? this.gateWalkSeconds,
+      gateProcessSeconds: gateProcessSeconds ?? this.gateProcessSeconds,
+      gateOutputCapacity: gateOutputCapacity ?? this.gateOutputCapacity,
+      gateSpitsPerAnimal: gateSpitsPerAnimal ?? this.gateSpitsPerAnimal,
       priceFactor: priceFactor ?? this.priceFactor,
       cutterOwned: cutterOwned ?? this.cutterOwned,
       cutterInterval: cutterInterval ?? this.cutterInterval,
@@ -311,6 +425,8 @@ class GameConfig {
       cutterWearFactor: cutterWearFactor ?? this.cutterWearFactor,
       autoRestock: autoRestock ?? this.autoRestock,
       renovation: renovation ?? this.renovation,
+      animalTier: animalTier ?? this.animalTier,
+      geneLabTier: geneLabTier ?? this.geneLabTier,
     );
   }
 }
