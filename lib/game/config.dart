@@ -10,7 +10,7 @@ class GameConfig {
     this.rows = 48,
     this.rotSpeed = math.pi * 2 / 12,
     this.cookRate = 0.08,
-    this.cutHalfWidth = 2,
+    this.cutHalfWidth = 2.0,
     this.minCutFrac = 0.35,
     this.minDone = 0.55,
     this.yieldPerCut = 1,
@@ -28,6 +28,13 @@ class GameConfig {
     this.wellDoneBonus = 0.3,
     this.cutBothWays = false,
     this.ingredients = 0,
+    this.knifeWearShare = 0.5,
+    this.knifeWidthPerLevel = 0.04,
+    this.farmCount = 0,
+    this.farmInterval = 180,
+    this.farmSpeedPerLevel = 0.25,
+    this.farmCapacity = 1,
+    this.maxFarms = 12,
   });
 
   /// Segmente rund um den Spieß.
@@ -43,7 +50,9 @@ class GameConfig {
   final double cookRate;
 
   /// Messerbreite: Segmente links und rechts vom Treffer.
-  final int cutHalfWidth;
+  /// Kann gebrochen sein: Der Nachkommaanteil ist die Chance, dass auch die
+  /// nächste Spalte noch voll geschnitten wird.
+  final double cutHalfWidth;
 
   /// So viel der Spießhöhe muss ein Schnitt mindestens abdecken (0..1).
   final double minCutFrac;
@@ -110,12 +119,40 @@ class GameConfig {
   /// So viele Zutaten aus [ingredientNames] stehen auf dem Tresen.
   final int ingredients;
 
+  // ---------- Messer ----------
+
+  /// Besseres Messer nutzt den Spieß stärker ab, und zwar um diesen Anteil
+  /// des Zusatzertrags: 0,5 = halb so viel. Beispiel: 2 statt 1 Dürüm pro
+  /// Schnitt (+100 %) → +50 % Abnutzung.
+  final double knifeWearShare;
+
+  /// So viel breiter wird der Schnitt je Messer-Stufe (0,04 = +4 %).
+  final double knifeWidthPerLevel;
+
+  // ---------- Farms ----------
+
+  /// Anzahl der Farms auf der Wiese (Farmland gibt die erste).
+  final int farmCount;
+
+  /// Sekunden, bis eine Farm einen Dönerspieß fertig hat (Standard: 3 min).
+  final double farmInterval;
+
+  /// Je Stufe „Bessere Farmen“ so viel schneller: Abstand =
+  /// farmInterval / (1 + Stufe × Wert).
+  final double farmSpeedPerLevel;
+
+  /// So viele fertige Spieße hält eine Farm, bis man sie anklickt.
+  final int farmCapacity;
+
+  /// Höchstens so viele Farms passen auf die Wiese.
+  final int maxFarms;
+
   GameConfig copyWith({
     int? cols,
     int? rows,
     double? rotSpeed,
     double? cookRate,
-    int? cutHalfWidth,
+    double? cutHalfWidth,
     double? minCutFrac,
     double? minDone,
     int? yieldPerCut,
@@ -133,6 +170,13 @@ class GameConfig {
     double? wellDoneBonus,
     bool? cutBothWays,
     int? ingredients,
+    double? knifeWearShare,
+    double? knifeWidthPerLevel,
+    int? farmCount,
+    double? farmInterval,
+    double? farmSpeedPerLevel,
+    int? farmCapacity,
+    int? maxFarms,
   }) {
     return GameConfig(
       cols: cols ?? this.cols,
@@ -158,6 +202,13 @@ class GameConfig {
       wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,
       cutBothWays: cutBothWays ?? this.cutBothWays,
       ingredients: ingredients ?? this.ingredients,
+      knifeWearShare: knifeWearShare ?? this.knifeWearShare,
+      knifeWidthPerLevel: knifeWidthPerLevel ?? this.knifeWidthPerLevel,
+      farmCount: farmCount ?? this.farmCount,
+      farmInterval: farmInterval ?? this.farmInterval,
+      farmSpeedPerLevel: farmSpeedPerLevel ?? this.farmSpeedPerLevel,
+      farmCapacity: farmCapacity ?? this.farmCapacity,
+      maxFarms: maxFarms ?? this.maxFarms,
     );
   }
 }
@@ -253,10 +304,19 @@ final List<Upgrade> upgrades = [
     costGrowth: 2.3,
     // +1 Dürüm pro Schnitt je Stufe. Ausnahme Stufe 6 ([messerBothWaysLevel]):
     // die schaltet das Schneiden in beide Richtungen frei statt +1.
-    apply: (c, l) => c.copyWith(
-      yieldPerCut: c.yieldPerCut + l - (l >= messerBothWaysLevel ? 1 : 0),
-      cutBothWays: l >= messerBothWaysLevel,
-    ),
+    // Dazu wird der Schnitt je Stufe [GameConfig.knifeWidthPerLevel]
+    // breiter, und der Spieß nutzt sich um [GameConfig.knifeWearShare] des
+    // Zusatzertrags stärker ab.
+    apply: (c, l) {
+      final y = c.yieldPerCut + l - (l >= messerBothWaysLevel ? 1 : 0);
+      final extra = (y - c.yieldPerCut) / c.yieldPerCut;
+      return c.copyWith(
+        yieldPerCut: y,
+        cutBothWays: l >= messerBothWaysLevel,
+        cutHalfWidth: c.cutHalfWidth * (1 + c.knifeWidthPerLevel * l),
+        wearPerFullCut: c.wearPerFullCut * (1 + c.knifeWearShare * extra),
+      );
+    },
     effect: (c) =>
         '${c.yieldPerCut} Dürüm pro Schnitt'
         '${c.cutBothWays ? ', hoch und runter' : ''}',
@@ -305,14 +365,72 @@ final List<Upgrade> tierTwoUpgrades = [
         ? 'Nächste Zutat: ${ingredientNames[l - 1]}'
         : null,
   ),
+  Upgrade(
+    id: 'farmland',
+    name: 'Farmland',
+    description:
+        'Eine Wiese mit der ersten Farm. Über den Farms-Knopf links oben '
+        'erreichbar, dort wachsen Dönerspieße.',
+    baseCost: farmlandCost,
+    costGrowth: 1,
+    maxLevel: 1,
+    apply: (c, l) => c.copyWith(farmCount: c.farmCount + 1),
+    effect: (c) => c.farmCount > 0 ? 'Wiese gekauft' : 'Keine Wiese',
+  ),
 ];
 
+/// Preis für Farmland in Euro.
+const double farmlandCost = 1500;
+
+/// Upgrades auf der Wiese. Sie erscheinen nur dort, und erst nach Farmland.
+final List<Upgrade> farmUpgrades = [
+  Upgrade(
+    id: 'farm',
+    name: 'Weitere Farm',
+    description: 'Noch eine Farm auf der Wiese.',
+    baseCost: 500,
+    costGrowth: 1.6,
+    maxLevel: baseConfig.maxFarms - 1,
+    apply: (c, l) => c.copyWith(farmCount: c.farmCount + l),
+    effect: (c) => '${c.farmCount} ${c.farmCount == 1 ? 'Farm' : 'Farms'}',
+  ),
+  Upgrade(
+    id: 'farmbesser',
+    name: 'Bessere Farmen',
+    description: 'Alle Farms liefern ihre Spieße schneller.',
+    baseCost: 300,
+    costGrowth: 2,
+    apply: (c, l) => c.copyWith(
+      farmInterval: c.farmInterval / (1 + c.farmSpeedPerLevel * l),
+    ),
+    effect: (c) => '1 Spieß pro ${_duration(c.farmInterval)}',
+  ),
+];
+
+String _duration(double s) {
+  final total = s.round();
+  final m = total ~/ 60, sec = total % 60;
+  if (m == 0) return '$sec s';
+  if (sec == 0) return '$m min';
+  return '$m:${sec.toString().padLeft(2, '0')} min';
+}
+
 /// Alle Upgrades, Start-Upgrades zuerst.
-List<Upgrade> get allUpgrades => [...upgrades, ...tierTwoUpgrades];
+List<Upgrade> get allUpgrades => [
+  ...upgrades,
+  ...tierTwoUpgrades,
+  ...farmUpgrades,
+];
+
+/// Ist die Wiese gekauft?
+bool hasFarmland(Map<String, int> levels) => (levels['farmland'] ?? 0) > 0;
 
 /// Kann dieses Upgrade gerade gekauft werden (freigeschaltet)?
-bool upgradeAvailable(Upgrade u, Map<String, int> levels) =>
-    !tierTwoUpgrades.contains(u) || nextTierUnlocked(levels);
+bool upgradeAvailable(Upgrade u, Map<String, int> levels) {
+  if (farmUpgrades.contains(u)) return hasFarmland(levels);
+  if (tierTwoUpgrades.contains(u)) return nextTierUnlocked(levels);
+  return true;
+}
 
 Upgrade? upgradeById(String id) {
   for (final u in allUpgrades) {

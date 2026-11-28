@@ -322,4 +322,34 @@ void main() {
     expect(rect.right, lessThanOrEqualTo(390));
     expect(rect.left, greaterThan(0));
   });
+
+  testWidgets('Farms-Knopf schiebt die Wiese von links herein', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final store = await SaveStore.open();
+    await store.save(
+      const SaveData(
+        levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'farmland': 1},
+        farms: [180],
+      ),
+    );
+    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.pump(const Duration(milliseconds: 100));
+    final panel = find.byKey(const ValueKey('farm-panel'));
+    expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
+    await tester.tap(find.byKey(const ValueKey('farm-button')));
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    final rect = tester.getRect(panel);
+    expect(rect.left, 0);
+    // Der Spieß bleibt am Rand der Wiese sichtbar.
+    expect(rect.right, lessThan(550));
+    expect(find.text('Farm-Upgrades'), findsOneWidget);
+    expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('farm-0')));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.textContaining('1 auf Lager'), findsOneWidget);
+  });
 }

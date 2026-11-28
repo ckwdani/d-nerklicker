@@ -247,6 +247,61 @@ void main() {
     expect(buildConfig({'messer': 9}).yieldPerCut, 9);
   });
 
+  test('Besseres Messer: breiterer Schnitt und halbe Zusatz-Abnutzung', () {
+    final c = buildConfig({'messer': 1});
+    // 2 statt 1 Dürüm (+100 %) → +50 % Abnutzung.
+    expect(c.wearPerFullCut, closeTo(baseConfig.wearPerFullCut * 1.5, 1e-12));
+    expect(c.cutHalfWidth, closeTo(baseConfig.cutHalfWidth * 1.04, 1e-12));
+    final c5 = buildConfig({'messer': 5});
+    expect(c5.wearPerFullCut, closeTo(baseConfig.wearPerFullCut * 3.5, 1e-12));
+    expect(c5.cutHalfWidth, closeTo(baseConfig.cutHalfWidth * 1.2, 1e-12));
+    expect(baseConfig.knifeWearShare, 0.5);
+    expect(baseConfig.knifeWidthPerLevel, 0.04);
+  });
+
+  test('Farmland gibt eine Farm, die alle 3 min einen Spieß liefert', () {
+    final g = newGame();
+    g.money = 1e9;
+    expect(g.buyUpgrade('farmland'), isFalse);
+    expect(g.buyUpgrade('farm'), isFalse);
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    expect(g.buyUpgrade('farmland'), isTrue);
+    expect(g.buyUpgrade('farmland'), isFalse);
+    expect(g.farms, hasLength(1));
+    expect(baseConfig.farmInterval, 180);
+    for (var t = 0; t < 179; t++) {
+      g.update(1);
+    }
+    expect(g.farmReady(0), 0);
+    expect(g.collectFarm(0), 0);
+    g.update(1);
+    expect(g.farmReady(0), 1);
+    // Die Farm hält nur einen Spieß, bis man ihn abholt.
+    for (var t = 0; t < 400; t++) {
+      g.update(1);
+    }
+    expect(g.collectFarm(0), 1);
+    expect(g.spits, 1);
+    expect(g.farmProgress(0), 0);
+    expect(g.buyUpgrade('farm'), isTrue);
+    expect(g.farms, hasLength(2));
+    expect(g.buyUpgrade('farmbesser'), isTrue);
+    expect(g.config.farmInterval, closeTo(180 / 1.25, 1e-9));
+  });
+
+  test('Spieß vom Lager ersetzt einen leeren Spieß gratis', () {
+    final g = newGame()..spits = 1;
+    expect(g.useStoredSpit(), isFalse);
+    g.meatLeft = 0;
+    g.money = 10;
+    expect(g.useStoredSpit(), isTrue);
+    expect(g.spits, 0);
+    expect(g.meatLeft, 1);
+    expect(g.money, 10);
+  });
+
   test('Messer Stufe 6 ist die goldene Stufe', () {
     final m = upgradeById('messer')!;
     expect(m.goldenLevel, 6);
@@ -323,6 +378,8 @@ void main() {
         doener: 5,
         total: 9,
         levels: {'messer': 2},
+        farms: [12.5, 0],
+        spits: 3,
         money: 12.5,
         satisfaction: 40,
         meatLeft: 0.3,
@@ -335,6 +392,8 @@ void main() {
     expect(d.doener, 5);
     expect(d.total, 9);
     expect(d.levels, {'messer': 2});
+    expect(d.farms, [12.5, 0]);
+    expect(d.spits, 3);
     expect(d.stock, 2);
   });
 
