@@ -163,27 +163,68 @@ void main() {
     expect(g.satisfactionChange(1, 0.1), lessThan(0));
   });
 
-  test('Preis: 3 € bei 0, 7,50 € bei 20, danach weiter steigend', () {
+  test('Preis: 3 € bei 0, 7,50 € bei 200, danach weiter steigend', () {
     final g = newGame();
     expect(g.satisfaction, 0);
     expect(g.salePrice(), 3);
-    g.satisfaction = 20;
+    g.satisfaction = 200;
     expect(g.salePrice(), 7.5);
-    g.satisfaction = 40;
+    g.satisfaction = 400;
     expect(g.salePrice(), 12);
   });
 
-  test('Schnitte treiben die Zufriedenheit nur bis zur Anfangsgrenze 20', () {
+  test('Zufriedenheit steigt langsam und stoppt an der Grenze 200', () {
     final g = newGame();
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 14; i++) {
       swipe(g, 0.02, 0.98);
-      // Spieß nachgaren lassen, damit nicht roh geschnitten wird.
       for (var t = 0.0; t < 15; t += 0.1) {
         g.update(0.1);
       }
+      g.meatLeft = 1;
     }
-    expect(g.satisfaction, closeTo(20, 0.001));
-    expect(g.salePrice(), 7.5);
+    // 14 gute Schnitte reichen bei Weitem nicht.
+    expect(g.satisfaction, greaterThan(10));
+    expect(g.satisfaction, lessThan(30));
+    g.satisfaction = 199.5;
+    swipe(g, 0.02, 0.98);
+    expect(g.satisfaction, 200);
+  });
+
+  test('zu kurzer Schnitt senkt die Zufriedenheit', () {
+    final g = newGame();
+    g.satisfaction = 10;
+    expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
+    expect(g.satisfaction, lessThan(10));
+  });
+
+  test('Verkauf ist schneller, je zufriedener die Kunden sind', () {
+    final g = newGame();
+    expect(g.saleIntervalNow(), 6);
+    g.satisfaction = 200;
+    expect(g.saleIntervalNow(), closeTo(1, 1e-9));
+  });
+
+  test('Dürüm wartet auf der Theke und wird nach Wartezeit verkauft', () {
+    final g = newGame();
+    var sold = 0;
+    g.onSold = () => sold++;
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    while (g.flyers.isNotEmpty) {
+      g.update(1 / 60);
+    }
+    expect(g.stock, 1);
+    expect(g.money, 0);
+    final wait = g.saleIntervalNow();
+    for (var t = 0.0; t < wait - 0.1; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(sold, 0);
+    for (var t = 0.0; t < 0.2; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(sold, 1);
+    expect(g.stock, 0);
+    expect(g.money, g.salePrice());
   });
 
   test('Upgrades heben Grenze und Bonus, der Preis steigt mit', () {
@@ -191,24 +232,7 @@ void main() {
     g.satisfaction = 20;
     g.applyConfig(g.config.copyWith(maxSatisfaction: 30, satisfactionBonus: 3));
     expect(g.effectiveSatisfaction, 23);
-    expect(g.salePrice(), 8.18);
-  });
-
-  test('Preis kommt nur aus der Zufriedenheit nach dem Schnitt', () {
-    final g = newGame();
-    g.satisfaction = 50;
-    swipe(g, 0.05, 0.95);
-    expect(g.flyers.single.price, g.salePrice());
-  });
-
-  test('Dürüm wird beim Ankommen verkauft', () {
-    final g = newGame();
-    expect(swipe(g, 0.05, 0.95), CutResult.scored);
-    expect(g.money, 0);
-    for (var t = 0.0; t < 4; t += 1 / 60) {
-      g.update(1 / 60);
-    }
-    expect(g.money, greaterThan(0));
+    expect(g.salePrice(), 3.52);
   });
 
   test('Spieß nutzt sich ab, längere Schnitte stärker', () {

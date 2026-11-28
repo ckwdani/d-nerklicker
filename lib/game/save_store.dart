@@ -10,6 +10,7 @@ class SaveData {
     this.money = 0,
     this.satisfaction = startSatisfaction,
     this.meatLeft = 1,
+    this.stock = 0,
   });
 
   static const double startSatisfaction = 0;
@@ -27,6 +28,9 @@ class SaveData {
   /// Restfleisch am Spieß 0..1.
   final double meatLeft;
 
+  /// Fertige Dürüm auf der Theke, die noch auf Kunden warten.
+  final int stock;
+
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
@@ -34,6 +38,7 @@ class SaveData {
     'money': money,
     'satisfaction': satisfaction,
     'meatLeft': meatLeft,
+    'stock': stock,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) => SaveData(
@@ -43,6 +48,7 @@ class SaveData {
     money: (j['money'] as num?)?.toDouble() ?? 0,
     satisfaction: (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
     meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
+    stock: (j['stock'] as num?)?.toInt() ?? 0,
   );
 }
 

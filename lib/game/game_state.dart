@@ -130,11 +130,8 @@ class FloatText {
 /// Ein Dürüm: wartet, bis die Späne in der Schale liegen, wird daraus
 /// gerollt und fliegt dann zum Zähler.
 class Flyer {
-  Flyer(this.x, this.y, this.startAt, this.price);
+  Flyer(this.x, this.y, this.startAt);
   final double x, y;
-
-  /// Verkaufserlös, der beim Ankommen am Zähler in die Kasse geht.
-  final double price;
 
   /// Zeitpunkt, ab dem der Dürüm losfliegt.
   final double startAt;
@@ -175,6 +172,7 @@ class GameState {
     this.money = 0,
     this.satisfaction = 0,
     this.meatLeft = 1,
+    this.stock = 0,
   }) : rng = random ?? math.Random(),
        owned = owned ?? {} {
     shownDoener = doener;
@@ -203,6 +201,13 @@ class GameState {
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
+
+  /// Fertige Dürüm auf der Theke. Kunden kaufen sie nacheinander,
+  /// je zufriedener, desto schneller (siehe [saleIntervalNow]).
+  int stock;
+
+  /// Fortschritt bis zum nächsten Verkauf in Sekunden.
+  double saleProgress = 0;
 
   /// Ist der Spieß leer? Dann muss ein neuer gekauft werden.
   bool get spitEmpty => meatLeft <= 0;
@@ -253,6 +258,9 @@ class GameState {
   /// Wird aufgerufen, wenn sich Speicherwürdiges ändert (Geld, Spieß, ...).
   void Function()? onChanged;
 
+  /// Wird aufgerufen, wenn ein Kunde einen Dürüm kauft.
+  void Function()? onSold;
+
   /// Wird aufgerufen, wenn ein Dürüm am Zähler ankommt.
   void Function()? onFlyerArrived;
 
@@ -299,6 +307,7 @@ class GameState {
     rot = (rot + config.rotSpeed * dt) % tau;
     cook(dt);
     _updateEffects(dt);
+    _updateSales(dt);
     if (!reduceMotion) {
       if (flicker > 0) {
         flicker -= dt;
@@ -389,23 +398,46 @@ class GameState {
       if (time < flyers[i].startAt) continue;
       flyers[i].t += dt * 1.6;
       if (flyers[i].t >= 1) {
-        final f = flyers.removeAt(i);
-        money += f.price;
-        final at = counterTarget ?? Offset(layout?.cx ?? 0, 40);
-        floats.add(
-          FloatText(
-            '+${formatEuro(f.price)}',
-            at.dx,
-            at.dy + 70,
-            const Color(0xFF9BE37A),
-          ),
-        );
+        flyers.removeAt(i);
+        // Der Dürüm liegt jetzt auf der Theke und wartet auf einen Kunden.
+        stock += config.yieldPerCut;
         shownDoener = doener;
         onFlyerArrived?.call();
         onChanged?.call();
       }
     }
   }
+
+  /// Kunden kaufen die fertigen Dürüm nacheinander.
+  void _updateSales(double dt) {
+    if (stock <= 0) {
+      saleProgress = 0;
+      return;
+    }
+    saleProgress += dt;
+    final interval = saleIntervalNow();
+    if (saleProgress < interval) return;
+    saleProgress -= interval;
+    stock--;
+    final price = salePrice();
+    money += price;
+    final at = counterTarget ?? Offset(layout?.cx ?? 0, 40);
+    floats.add(
+      FloatText(
+        '+${formatEuro(price)}',
+        at.dx,
+        at.dy + 70,
+        const Color(0xFF9BE37A),
+      ),
+    );
+    onSold?.call();
+    onChanged?.call();
+  }
+
+  /// Sekunden zwischen zwei Verkäufen bei der aktuellen Zufriedenheit.
+  double saleIntervalNow() =>
+      config.saleInterval /
+      (1 + effectiveSatisfaction * config.saleSpeedPerSatisfaction);
 
   int _bucket(double x, ShopLayout l) =>
       ((x - l.trayLeft) / (l.trayRight - l.trayLeft) * _pileBuckets)
@@ -592,6 +624,8 @@ class GameState {
     // Jeder Schnitt nutzt den Spieß ab, längere Schnitte mehr.
     meatLeft = math.max(0.0, meatLeft - config.wearPerFullCut * frac);
     if (frac < config.minCutFrac) {
+      // Zu wenig Fleisch für einen Dürüm, der Kunde wartet umsonst.
+      satisfaction = math.max(0.0, satisfaction - config.shortCutPenalty);
       floats.add(FloatText('Länger ziehen!', x, y, const Color(0xFFFFF1C9)));
       onChanged?.call();
       return CutResult.tooShort;
@@ -603,8 +637,6 @@ class GameState {
       0.0,
       math.max(config.maxSatisfaction, satisfaction),
     );
-    // Der Preis hängt nur an der Zufriedenheit nach diesem Dürüm.
-    final price = salePrice();
     if (raw) {
       floats.add(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
     } else if (frac > 0.85) {
@@ -629,7 +661,7 @@ class GameState {
       if (sh.strokeId == s.id) sh.collectAt = collectAt;
     }
     final fx = l?.cx ?? x, fy = (l?.trayY ?? y) - 14;
-    flyers.add(Flyer(fx, fy, collectAt + collectDuration, price));
+    flyers.add(Flyer(fx, fy, collectAt + collectDuration));
     floats.add(
       FloatText(
         '+${config.yieldPerCut}',
@@ -662,7 +694,7 @@ class GameState {
   }
 
   /// Erlös für einen Dürüm. Hängt nur an der aktuellen Zufriedenheit und
-  /// steigt mit ihr immer weiter: 0 → 3 €, 20 → 7,50 €.
+  /// steigt mit ihr immer weiter: 0 → 3 €, 200 → 7,50 €.
   double salePrice() {
     final p =
         config.basePrice + config.pricePerSatisfaction * effectiveSatisfaction;

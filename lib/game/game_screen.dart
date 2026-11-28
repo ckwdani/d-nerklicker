@@ -58,6 +58,7 @@ class _GameScreenState extends State<GameScreen>
       money: save.money,
       satisfaction: save.satisfaction,
       meatLeft: save.meatLeft,
+      stock: save.stock,
     );
     _shown.value = _game.shownDoener;
     _hintVisible = _game.total == 0;
@@ -89,6 +90,7 @@ class _GameScreenState extends State<GameScreen>
         money: _game.money,
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
+        stock: _game.stock,
       ),
     );
   }
@@ -236,13 +238,15 @@ class _GameScreenState extends State<GameScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IgnorePointer(child: _statsRow()),
-                        const SizedBox(height: 12),
-                        IgnorePointer(
-                          child: AnimatedOpacity(
-                            opacity: _hintVisible ? 1 : 0,
-                            duration: const Duration(milliseconds: 600),
-                            child: _hint(),
-                          ),
+                        // Hinweis blendet aus und gibt dann den Platz frei.
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 400),
+                          child: _hintVisible
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: IgnorePointer(child: _hint()),
+                                )
+                              : const SizedBox(width: double.infinity),
                         ),
                       ],
                     ),
@@ -356,6 +360,20 @@ class _GameScreenState extends State<GameScreen>
               label: '${_oneDecimal(sat)} / ${_oneDecimal(cap)}',
               bar: rel,
               barColor: satColor,
+            ),
+            // Fertige Dürüm auf der Theke, Balken bis zum nächsten Kunden.
+            ValueListenableBuilder<int>(
+              valueListenable: _frame,
+              builder: (context, _, _) => _chip(
+                key: const ValueKey('stock'),
+                icon: Icons.storefront,
+                iconColor: const Color(0xFFE9C98F),
+                label: 'Theke ${_game.stock}',
+                bar: _game.stock > 0
+                    ? _game.saleProgress / _game.saleIntervalNow()
+                    : 0,
+                barColor: const Color(0xFFE9C98F),
+              ),
             ),
             _chip(
               key: const ValueKey('meat'),
