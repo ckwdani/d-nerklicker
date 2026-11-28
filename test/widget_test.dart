@@ -406,7 +406,7 @@ void main() {
     await store.save(
       const SaveData(
         levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'farmland': 1},
-        farms: [180],
+        gateSpits: 1,
       ),
     );
     await tester.pumpWidget(DoenerklickerApp(store: store));
@@ -426,9 +426,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('farm-0')));
+    // Der Spieß liegt am Ausgang des Tors und wird angetippt.
+    await tester.tap(find.byKey(const ValueKey('gate-spit-0')));
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.textContaining('1 auf Lager'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-spit-0')), findsNothing);
     // Klick daneben in die Bude schließt die Wiese.
     await tester.tapAt(const Offset(800, 400));
     for (var i = 0; i < 25; i++) {
@@ -467,7 +469,7 @@ void main() {
           'messer': 5,
           'farmland': 1,
           'schneider': 1,
-          'premium': 1,
+          'dichte': 1,
         },
         money: 5000,
       ),
@@ -492,14 +494,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('besser der Spieß durchgegart'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('level-name-premium')),
-      200,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('upgrade-list')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(find.text('Hähnchen'), findsOneWidget);
+    expect(find.text('Separatoren', skipOffstage: false), findsOneWidget);
   });
 }

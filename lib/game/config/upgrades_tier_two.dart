@@ -45,8 +45,8 @@ final List<Upgrade> tierTwoUpgrades = [
     baseCost: farmlandCost,
     costGrowth: 1,
     maxLevel: 1,
-    apply: (c, l) => c.copyWith(farmCount: c.farmCount + 1),
-    effect: (c) => c.farmCount > 0
+    apply: (c, l) => c.copyWith(farmOwned: true),
+    effect: (c) => c.farmOwned
         ? TierTwoUpgradeText.meadowOwned
         : TierTwoUpgradeText.noMeadow,
   ),
