@@ -358,4 +358,45 @@ void main() {
     }
     expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
   });
+
+  testWidgets('Gerät-Karte klappt seine Upgrades auf', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final store = await SaveStore.open();
+    await store.save(
+      const SaveData(
+        levels: {
+          'drehung': 5,
+          'heizung': 5,
+          'messer': 5,
+          'farmland': 1,
+          'schneider': 1,
+          'premium': 1,
+        },
+        money: 5000,
+      ),
+    );
+    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('subs-schneider')),
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('upgrade-list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('subs-schneider')));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const ValueKey('upgrade-schneider_tempo')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('subs-schneider')));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      find.byKey(const ValueKey('upgrade-schneider_tempo')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Wurf:'), findsOneWidget);
+    expect(find.text('Hähnchen'), findsOneWidget);
+  });
 }

@@ -41,10 +41,12 @@ class _GameScreenState extends State<GameScreen>
   ui.Picture? _bg;
   Size? _bgSize;
   int _bgIngredients = 0;
+  int _bgRenovation = 0;
   int? _pointer;
   bool _hintVisible = true;
   bool _upgradesOpen = false;
   bool _farmOpen = false;
+  bool _subsOpen = false;
   bool _resetArmed = false;
   Timer? _resetTimer;
   bool _reduceMotion = false;
@@ -159,12 +161,22 @@ class _GameScreenState extends State<GameScreen>
 
   void _ensureLayout(Size size) {
     final ingredients = _game.config.ingredients;
-    if (_bgSize == size && _bgIngredients == ingredients) return;
+    final renovation = _game.config.renovation;
+    if (_bgSize == size &&
+        _bgIngredients == ingredients &&
+        _bgRenovation == renovation) {
+      return;
+    }
+    _bgRenovation = renovation;
     if (_bgSize != size) _game.layout = ShopLayout.fromSize(size);
     _bgSize = size;
     _bgIngredients = ingredients;
     _bg?.dispose();
-    _bg = buildShopBackground(_game.layout!, ingredients: ingredients);
+    _bg = buildShopBackground(
+      _game.layout!,
+      ingredients: ingredients,
+      renovation: renovation,
+    );
   }
 
   @override
@@ -867,7 +879,12 @@ class _GameScreenState extends State<GameScreen>
           final affordable =
               (_showFarmUpgrades
                       ? farmUpgrades
-                      : [...upgrades, ...tierTwoUpgrades])
+                      : [
+                          ...upgrades,
+                          ...tierTwoUpgrades,
+                          ...profiUpgrades,
+                          ...cutterUpgrades,
+                        ])
                   .any(_game.canBuyUpgrade);
           return Material(
             key: const ValueKey('upgrade-tab'),
@@ -968,6 +985,7 @@ class _GameScreenState extends State<GameScreen>
             );
           }
           return ListView(
+            key: const ValueKey('upgrade-list'),
             padding: const EdgeInsets.all(10),
             children: [
               const Padding(
@@ -996,6 +1014,32 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
                 for (final u in tierTwoUpgrades) _upgradeCard(u),
+                if (hasFarmland(_game.levels)) ...[
+                  const Padding(
+                    key: ValueKey('profi-tier'),
+                    padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
+                    child: Text(
+                      'Profi-Upgrades',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFB8F08F),
+                      ),
+                    ),
+                  ),
+                  for (final u in profiUpgrades) _upgradeCard(u),
+                ] else
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
+                    child: Text(
+                      'Mit Farmland kommen die Profi-Upgrades.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        color: Color(0xFFA8998A),
+                      ),
+                    ),
+                  ),
               ] else
                 const Padding(
                   padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
@@ -1022,7 +1066,13 @@ class _GameScreenState extends State<GameScreen>
     final canBuy = _game.canBuyUpgrade(u);
     final maxed = u.isMaxed(level);
     final golden = !maxed && u.goldenLevel == level + 1;
-    final hint = maxed ? null : u.nextHint?.call(level + 1);
+    final hint = maxed ? null : u.hintFor(level + 1);
+    final levelName = u.levelName(level);
+    final subs = [
+      for (final s in cutterUpgrades)
+        if (s.parent == u.id) s,
+    ];
+    final showSubs = subs.isNotEmpty && level > 0;
     final now = u.effect(_game.config);
     final next = u.effect(buildConfig({..._game.levels, u.id: level + 1}));
     const gold = Color(0xFFFFD34D);
@@ -1073,6 +1123,19 @@ class _GameScreenState extends State<GameScreen>
             ],
           ),
           const SizedBox(height: 4),
+          if (levelName != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              levelName,
+              key: ValueKey('level-name-${u.id}'),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                fontStyle: FontStyle.italic,
+                color: Color(0xFFFFD38A),
+              ),
+            ),
+          ],
           Text(
             u.description,
             style: const TextStyle(fontSize: 12, color: Color(0xFFCDBFAF)),
@@ -1121,14 +1184,78 @@ class _GameScreenState extends State<GameScreen>
                   : null,
               child: Text(
                 maxed
-                    ? 'Alles gekauft'
+                    ? (u.maxLevel == 1 ? 'Gekauft' : 'Alles gekauft')
+                    : u.maxLevel == 1
+                    ? 'Kaufen · ${formatEuro(cost)}'
                     : 'Stufe ${level + 1} · ${formatEuro(cost)}',
               ),
             ),
           ),
+          if (showSubs) ...[
+            const SizedBox(height: 6),
+            InkWell(
+              key: ValueKey('subs-${u.id}'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => _subsOpen = !_subsOpen),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Upgrades für den Gerät',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFF3E6D6),
+                        ),
+                      ),
+                    ),
+                    if (!_subsOpen && subs.any(_game.canBuyUpgrade))
+                      Container(
+                        width: 9,
+                        height: 9,
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF7BD35A),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    Icon(
+                      _subsOpen ? Icons.expand_less : Icons.expand_more,
+                      color: const Color(0xFFF0A23A),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_subsOpen) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  _cutterOddsText(),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    color: Color(0xFFCDBFAF),
+                  ),
+                ),
+              ),
+              for (final sub in subs) _upgradeCard(sub),
+            ],
+          ],
         ],
       ),
     );
+  }
+
+  /// Wurf des Geräts in Prozent, für das Aufklappmenü.
+  String _cutterOddsText() {
+    final o = _game.cutterOdds();
+    String pct(double v) => '${(v * 100).round()} %';
+    return 'Wurf: ${pct(o.short)} zu wenig, ${pct(o.normal)} normal, '
+        '${pct(o.big)} viel Fleisch. Dazu ${pct(_game.config.cutterRawChance)} '
+        'Chance auf zu roh.';
   }
 
   IconData _upgradeIcon(String id) => switch (id) {
@@ -1139,6 +1266,14 @@ class _GameScreenState extends State<GameScreen>
     'farmland' => Icons.grass,
     'farm' => Icons.agriculture,
     'farmbesser' => Icons.speed,
+    'schneider' => Icons.precision_manufacturing,
+    'schneider_qualitaet' => Icons.verified,
+    'schneider_tempo' => Icons.speed,
+    'schneider_messer' => Icons.content_cut,
+    'premium' => Icons.workspace_premium,
+    'dichte' => Icons.compress,
+    'renovierung' => Icons.format_paint,
+    'einkaeufer' => Icons.shopping_cart,
     _ => Icons.upgrade,
   };
 

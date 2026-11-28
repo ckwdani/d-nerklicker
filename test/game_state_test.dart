@@ -605,4 +605,133 @@ void main() {
     expect(formatEuro(1234.5), '1.234,50 €');
     expect(formatEuro(0), '0,00 €');
   });
+
+  group('Profi-Upgrades', () {
+    GameState profi() {
+      final g = newGame();
+      g.money = 1e9;
+      for (final u in upgrades) {
+        g.levels[u.id] = nextTierUnlockLevel;
+      }
+      g.levels['farmland'] = 1;
+      g.applyConfig(buildConfig(g.levels));
+      return g;
+    }
+
+    test('erst mit Farmland kaufbar, Unter-Upgrades erst mit dem Gerät', () {
+      final g = newGame()..money = 1e9;
+      expect(g.buyUpgrade('schneider'), isFalse);
+      final p = profi();
+      expect(p.buyUpgrade('schneider_tempo'), isFalse);
+      expect(p.buyUpgrade('schneider'), isTrue);
+      expect(p.buyUpgrade('schneider'), isFalse);
+      expect(p.buyUpgrade('schneider_tempo'), isTrue);
+    });
+
+    test('Gerät schneidet alle 4 s automatisch', () {
+      final g = profi()..buyUpgrade('schneider');
+      expect(baseConfig.cutterInterval, 4);
+      var cuts = 0;
+      g.onCutterCut = (_) => cuts++;
+      for (var t = 0; t < 4 * 60 - 1; t++) {
+        g.update(1 / 60);
+      }
+      expect(cuts, 0);
+      for (var t = 0; t < 4 * 60 + 2; t++) {
+        g.update(1 / 60);
+      }
+      expect(cuts, 2);
+    });
+
+    test('Wurf: 0 ist zu wenig, 1 ist viel Fleisch, dazwischen normal', () {
+      final g = profi()..buyUpgrade('schneider');
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.tooShort);
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+      expect(g.floats.last.text, 'Gerät: +1 Dürüm');
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
+      expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
+      expect(g.autoCut(rawRoll: 0, sizeRoll: 0.5), CutResult.tooRaw);
+      final o = g.cutterOdds();
+      expect(o.normal, greaterThanOrEqualTo(baseConfig.cutterMinNormal));
+      expect(o.short + o.normal + o.big, closeTo(1, 1e-12));
+    });
+
+    test('Qualität senkt zu roh und zu wenig um je 10 % je Stufe', () {
+      final c = buildConfig(const {'schneider': 1, 'schneider_qualitaet': 3});
+      expect(
+        c.cutterRawChance,
+        closeTo(baseConfig.cutterRawChance * 0.7, 1e-12),
+      );
+      expect(
+        c.cutterShortChance,
+        closeTo(baseConfig.cutterShortChance * 0.7, 1e-12),
+      );
+      final t = buildConfig(const {'schneider': 1, 'schneider_tempo': 2});
+      expect(t.cutterInterval, closeTo(4 * 0.81, 1e-12));
+      final m = buildConfig(const {'schneider': 1, 'schneider_messer': 2});
+      expect(m.cutterYield, 3);
+    });
+
+    test('Premium: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
+      final u = upgradeById('premium')!;
+      expect(u.levelName(0), 'Normal');
+      expect(u.levelName(1), 'Hähnchen');
+      expect(u.levelName(2), 'Steak');
+      expect(u.levelName(3), 'Kobe-Rind');
+      expect(u.hintFor(1), 'Nächste Stufe: Hähnchen');
+      final c = buildConfig(const {'premium': 2});
+      expect(c.satisfactionBonus, premiumSatisfaction * 2);
+      expect(c.priceFactor, closeTo(1 + premiumPricePerLevel * 2, 1e-12));
+      expect(
+        c.farmInterval,
+        closeTo(180 * (1 + premiumFarmTimePerLevel * 2), 1e-9),
+      );
+      final g = profi()..satisfaction = 0;
+      final before = g.salePrice();
+      g.buyUpgrade('premium');
+      expect(g.salePrice(), greaterThan(before * 1.2));
+    });
+
+    test('Dichteres Fleisch: Spieß hält länger, Stufen haben Namen', () {
+      final u = upgradeById('dichte')!;
+      expect(u.levelName(1), 'Separatoren');
+      expect(u.levelName(2), 'Trainierte Kühe');
+      final c = buildConfig(const {'dichte': 2});
+      expect(c.wearPerFullCut, closeTo(baseConfig.wearPerFullCut / 1.5, 1e-12));
+    });
+
+    test('Einkäufer steckt zuerst Lager-Spieße auf, sonst kauft er', () {
+      final g = profi()..buyUpgrade('einkaeufer');
+      g.spits = 1;
+      g.meatLeft = 0;
+      final money = g.money;
+      g.update(1 / 60);
+      expect(g.meatLeft, 1);
+      expect(g.spits, 0);
+      expect(g.money, money);
+      g.meatLeft = 0;
+      g.update(1 / 60);
+      expect(g.meatLeft, 1);
+      expect(g.money, money - baseConfig.newSpitCost);
+      g
+        ..money = 10
+        ..meatLeft = 0
+        ..update(1 / 60);
+      expect(g.meatLeft, 0);
+      expect(g.money, 10);
+    });
+
+    test('Bude renovieren: Namen, hoher Bonus und Faktor', () {
+      final u = upgradeById('renovierung')!;
+      expect(u.levelName(0), 'Schmuddelbude');
+      expect(u.maxLevel, renovationNames.length - 1);
+      final c = buildConfig(const {'renovierung': 2});
+      expect(c.renovation, 2);
+      expect(c.satisfactionBonus, renovationSatisfaction * 2);
+      expect(
+        c.satisfactionGain,
+        closeTo(1 + renovationGainPerLevel * 2, 1e-12),
+      );
+    });
+  });
 }

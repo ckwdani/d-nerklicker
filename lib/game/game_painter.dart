@@ -29,14 +29,102 @@ class GamePainter extends CustomPainter {
     if (g == null) return;
     if (background != null) canvas.drawPicture(background!);
     _drawSpit(canvas, g);
+    if (state.config.cutterOwned) _drawCutter(canvas, g);
     _drawEffects(canvas, g);
-    if (!reduceMotion) _drawFly(canvas);
+    // Ab „Neue Fliesen“ ist die Fliege weg.
+    if (!reduceMotion && state.config.renovation < 2) _drawFly(canvas);
     if (state.flicker > 0) {
       canvas.drawRect(
         Offset.zero & size,
         Paint()..color = const Color.fromRGBO(20, 15, 10, .18),
       );
     }
+  }
+
+  /// Der Gerät: Kasten links am Grill mit Arm und Klinge.
+  void _drawCutter(Canvas c, ShopLayout g) {
+    final s = state;
+    final zone = g.skewerZone;
+    const bw = 40.0, bh = 64.0;
+    final bx = math.max(4.0, zone.left - bw - 6);
+    final by = g.top + (g.bot - g.top) * 0.28;
+    final box = RRect.fromRectAndRadius(
+      Rect.fromLTWH(bx, by, bw, bh),
+      const Radius.circular(6),
+    );
+    // Arm: fährt beim Schnitt kurz an den Spieß und nach unten.
+    final since = s.time - s.cutterLastCut;
+    final swing = since < 0.35 ? math.sin(since / 0.35 * math.pi) : 0.0;
+    final reach = s.spitEmpty
+        ? g.cx - g.rt * 0.5
+        : g.cx - s.spitRadiusAt(by + bh / 2);
+    final armStart = Offset(bx + bw, by + bh * 0.35);
+    final armEnd = Offset(
+      armStart.dx + (reach - armStart.dx) * (0.55 + 0.45 * swing),
+      armStart.dy + swing * 30,
+    );
+    c.drawLine(
+      armStart,
+      armEnd,
+      Paint()
+        ..color = const Color(0xFF5E6266)
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round,
+    );
+    // Klinge
+    c.drawPath(
+      Path()
+        ..moveTo(armEnd.dx - 3, armEnd.dy - 10)
+        ..lineTo(armEnd.dx + 5, armEnd.dy - 6)
+        ..lineTo(armEnd.dx + 5, armEnd.dy + 10)
+        ..lineTo(armEnd.dx - 3, armEnd.dy + 6)
+        ..close(),
+      Paint()..color = const Color(0xFFE3E7EA),
+    );
+    c.drawRRect(
+      box,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(bx, by),
+          Offset(bx + bw, by),
+          const [Color(0xFF9EA3A7), Color(0xFFD9DCDE), Color(0xFF7D8388)],
+          const [0, .4, 1],
+        ),
+    );
+    c.drawRRect(
+      box,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0xFF4B4F53),
+    );
+    // Lämpchen: grün beim Schneiden, sonst gelb
+    c.drawCircle(
+      Offset(bx + bw / 2, by + 12),
+      5,
+      Paint()
+        ..color = since < 0.35
+            ? const Color(0xFF7BD35A)
+            : const Color(0xFFF0A23A),
+    );
+    // Fortschritt bis zum nächsten Schnitt
+    final bar = Rect.fromLTWH(bx + 6, by + bh - 12, bw - 12, 5);
+    c.drawRRect(
+      RRect.fromRectAndRadius(bar, const Radius.circular(2)),
+      Paint()..color = const Color(0xFF3A302A),
+    );
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          bar.left,
+          bar.top,
+          bar.width * s.cutterProgress,
+          bar.height,
+        ),
+        const Radius.circular(2),
+      ),
+      Paint()..color = const Color(0xFF7BD35A),
+    );
   }
 
   void _drawSpit(Canvas c, ShopLayout g) {

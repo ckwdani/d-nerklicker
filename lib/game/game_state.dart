@@ -134,8 +134,11 @@ class FloatText {
 /// Ein Dürüm: wartet, bis die Späne in der Schale liegen, wird daraus
 /// gerollt und fliegt dann zum Zähler.
 class Flyer {
-  Flyer(this.x, this.y, this.startAt);
+  Flyer(this.x, this.y, this.startAt, [this.amount = 1]);
   final double x, y;
+
+  /// So viele Dürüm bringt dieser Flug auf die Theke.
+  final int amount;
 
   /// Zeitpunkt, ab dem der Dürüm losfliegt.
   final double startAt;
@@ -303,6 +306,124 @@ class GameState {
     _syncFarms();
   }
 
+  // ---------- Automatischer Dönerschneider (Der Gerät) ----------
+
+  /// Fortschritt bis zum nächsten automatischen Schnitt in Sekunden.
+  double cutterTimer = 0;
+
+  /// Zeitpunkt des letzten automatischen Schnitts (für die Animation).
+  double cutterLastCut = -10;
+
+  /// Ergebnis eines automatischen Schnitts.
+  CutResult? lastCutterResult;
+
+  /// Wird nach jedem automatischen Schnitt aufgerufen.
+  void Function(CutResult result)? onCutterCut;
+
+  /// Anteil bis zum nächsten automatischen Schnitt (0..1).
+  double get cutterProgress =>
+      (cutterTimer / config.cutterInterval).clamp(0.0, 1.0);
+
+  /// Wahrscheinlichkeiten (zu wenig, normal, viel) für einen Wurf, wenn das
+  /// Fleisch gar ist. Zu wenig liegt beim Wurf ganz unten, viel ganz oben.
+  ({double short, double normal, double big}) cutterOdds() {
+    final short = config.cutterShortChance.clamp(0.0, 1.0);
+    final big = math.max(
+      0.0,
+      math.min(config.cutterBigChance, 1 - short - config.cutterMinNormal),
+    );
+    return (short: short, normal: 1 - short - big, big: big);
+  }
+
+  void _updateCutter(double dt) {
+    if (!config.cutterOwned || spitEmpty) return;
+    cutterTimer += dt;
+    while (cutterTimer >= config.cutterInterval && !spitEmpty) {
+      cutterTimer -= config.cutterInterval;
+      autoCut();
+    }
+  }
+
+  /// Ein automatischer Schnitt. [rawRoll] und [sizeRoll] (0..1) sind für
+  /// Tests, sonst wird gewürfelt.
+  CutResult autoCut({double? rawRoll, double? sizeRoll}) {
+    final l = layout;
+    final x = l == null ? 0.0 : l.cx - l.rt * 1.1;
+    final y = l == null ? 0.0 : (l.top + l.bot) / 2;
+    cutterLastCut = time;
+    CutResult result;
+    final odds = cutterOdds();
+    final roll = sizeRoll ?? rng.nextDouble();
+    final raw = (rawRoll ?? rng.nextDouble()) < config.cutterRawChance;
+    if (raw) {
+      meatLeft = math.max(
+        0.0,
+        meatLeft - config.wearPerFullCut * config.cutterNormalPortion,
+      );
+      satisfaction = math.max(0.0, satisfaction - config.rawPenalty);
+      floats.add(FloatText('Gerät: Zu roh!', x, y, const Color(0xFFFF9A8A)));
+      result = CutResult.tooRaw;
+    } else if (roll < odds.short) {
+      meatLeft = math.max(
+        0.0,
+        meatLeft - config.wearPerFullCut * config.cutterShortPortion,
+      );
+      satisfaction = math.max(0.0, satisfaction - config.shortCutPenalty);
+      floats.add(FloatText('Gerät: Zu wenig!', x, y, const Color(0xFFFFF1C9)));
+      result = CutResult.tooShort;
+    } else {
+      final big = roll >= 1 - odds.big;
+      final portion = big
+          ? config.cutterBigPortion
+          : config.cutterNormalPortion;
+      meatLeft = math.max(0.0, meatLeft - config.wearPerFullCut * portion);
+      satisfaction = math.max(
+        0.0,
+        satisfaction + satisfactionChange(portion, 0.95),
+      );
+      final n = config.cutterYield;
+      doener += n;
+      total += n;
+      if (l != null) flyers.add(Flyer(x, l.trayY - 14, time, n));
+      floats.add(
+        FloatText(
+          big ? 'Gerät: Viel Fleisch! +$n' : 'Gerät: +$n Dürüm',
+          x,
+          y,
+          big ? const Color(0xFFB8F08F) : const Color(0xFFFFD38A),
+        ),
+      );
+      if (l == null) stock += n;
+      result = CutResult.scored;
+    }
+    lastCutterResult = result;
+    onCutterCut?.call(result);
+    onChanged?.call();
+    return result;
+  }
+
+  // ---------- Einkäufer ----------
+
+  void _updateBuyer() {
+    if (!config.autoRestock || !spitEmpty) return;
+    var restocked = useStoredSpit();
+    if (!restocked && money >= config.newSpitCost) {
+      buyNewSpit();
+      restocked = true;
+    }
+    if (restocked) {
+      final l = layout;
+      floats.add(
+        FloatText(
+          'Einkäufer: neuer Spieß',
+          l?.cx ?? 0,
+          l?.top ?? 0,
+          const Color(0xFFB8F08F),
+        ),
+      );
+    }
+  }
+
   // ---------- Farms ----------
 
   /// Liste der Farms an [GameConfig.farmCount] anpassen.
@@ -370,6 +491,7 @@ class GameState {
     levels.clear();
     farms.clear();
     spits = 0;
+    cutterTimer = 0;
     applyConfig(buildConfig(levels));
   }
 
@@ -382,10 +504,12 @@ class GameState {
     _updateEffects(dt);
     _updateSales(dt);
     _updateFarms(dt);
+    _updateCutter(dt);
+    _updateBuyer();
     if (!reduceMotion) {
       if (flicker > 0) {
         flicker -= dt;
-      } else if (rng.nextDouble() < 0.004) {
+      } else if (config.renovation == 0 && rng.nextDouble() < 0.004) {
         flicker = 0.12;
       }
     } else {
@@ -472,9 +596,9 @@ class GameState {
       if (time < flyers[i].startAt) continue;
       flyers[i].t += dt * 1.6;
       if (flyers[i].t >= 1) {
-        flyers.removeAt(i);
+        final f = flyers.removeAt(i);
         // Der Dürüm liegt jetzt auf der Theke und wartet auf einen Kunden.
-        stock += config.yieldPerCut;
+        stock += f.amount;
         shownDoener = doener;
         onFlyerArrived?.call();
         onChanged?.call();
@@ -786,7 +910,7 @@ class GameState {
       if (sh.strokeId == s.id && sh.cooked) sh.collectAt = collectAt;
     }
     final fx = l?.cx ?? x, fy = (l?.trayY ?? y) - 14;
-    flyers.add(Flyer(fx, fy, collectAt + collectDuration));
+    flyers.add(Flyer(fx, fy, collectAt + collectDuration, config.yieldPerCut));
     floats.add(
       FloatText(
         '+${config.yieldPerCut} Dürüm',
@@ -822,7 +946,9 @@ class GameState {
   /// steigt mit ihr immer weiter: 0 → 3 €, 200 → 7,50 €.
   double salePrice() {
     final p =
-        config.basePrice + config.pricePerSatisfaction * effectiveSatisfaction;
+        (config.basePrice +
+            config.pricePerSatisfaction * effectiveSatisfaction) *
+        config.priceFactor;
     return (p * 100).roundToDouble() / 100;
   }
 
