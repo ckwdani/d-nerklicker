@@ -728,6 +728,38 @@ void main() {
     expect(fly.overlaps, 0);
   });
 
+  test('renovation silences the fly and prevents later buzzes', () async {
+    await unlock();
+    advance(10);
+    await settle();
+    expect(fly.playing, isTrue);
+    audio.setFlyEnabled(false);
+    await settle();
+    expect(fly.playing, isFalse);
+    expect(fly.gain, 0);
+    final starts = fly.starts;
+    advance(100);
+    await settle();
+    expect(fly.starts, starts);
+    audio.setFlyEnabled(true);
+    advance(40);
+    await settle();
+    expect(fly.starts, starts + 1);
+    expect(fly.overlaps, 0);
+  });
+
+  test('renovation cancels a pending fly onset', () async {
+    await unlock();
+    fly.resuming = Completer<void>();
+    advance(10);
+    await settle();
+    audio.setFlyEnabled(false);
+    fly.resuming!.complete();
+    await settle();
+    expect(fly.playing, isFalse);
+    expect(fly.gain, 0);
+  });
+
   test(
     'invalid time steps do nothing and large jumps cannot burst cues',
     () async {

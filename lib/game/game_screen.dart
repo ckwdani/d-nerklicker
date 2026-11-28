@@ -6,6 +6,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../strings/farm_button.dart';
+import '../strings/game_screen.dart';
+import '../strings/upgrade_panel.dart';
 import 'config.dart';
 import 'farm_view.dart';
 import 'game_audio.dart';
@@ -47,11 +50,13 @@ class _GameScreenState extends State<GameScreen>
   ui.Picture? _bg;
   Size? _bgSize;
   int _bgIngredients = 0;
+  int _bgRenovation = 0;
   int? _pointer;
   bool _crispContact = false;
   bool _hintVisible = true;
   bool _upgradesOpen = false;
   bool _farmOpen = false;
+  late bool _farmVisited;
   bool _resetArmed = false;
   Timer? _resetTimer;
   bool _reduceMotion = false;
@@ -67,6 +72,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _playerName = save.playerName;
+    _farmVisited = save.farmVisited;
     _game = GameState(
       config: buildConfig(save.levels),
       doener: save.doener,
@@ -80,11 +86,16 @@ class _GameScreenState extends State<GameScreen>
       spits: save.spits,
     );
     _audio.setActive(!_needsName);
+    _audio.setFlyEnabled(_game.config.renovation < 2);
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
+      _audio.setFlyEnabled(_game.config.renovation < 2);
       _save();
       _stats.value++;
-      if (_bgIngredients != _game.config.ingredients) setState(() {});
+      if (_bgIngredients != _game.config.ingredients ||
+          _bgRenovation != _game.config.renovation) {
+        setState(() {});
+      }
     };
     _game.onScored = () {
       if (_hintVisible) setState(() => _hintVisible = false);
@@ -127,6 +138,7 @@ class _GameScreenState extends State<GameScreen>
           meatLeft: _game.meatLeft,
           stock: _game.stock,
           farms: List.of(_game.farms),
+          farmVisited: _farmVisited,
           spits: _game.spits,
         ),
       ),
@@ -176,6 +188,7 @@ class _GameScreenState extends State<GameScreen>
     _pointer = null;
     _knifePosition.value = null;
     _audio.reset();
+    _farmVisited = false;
     _game.reset();
     _stats.value++;
     _save();
@@ -217,15 +230,22 @@ class _GameScreenState extends State<GameScreen>
 
   void _ensureLayout(Size size) {
     final ingredients = _game.config.ingredients;
-    if (_bgSize == size && _bgIngredients == ingredients) return;
+    final renovation = _game.config.renovation;
+    if (_bgSize == size &&
+        _bgIngredients == ingredients &&
+        _bgRenovation == renovation) {
+      return;
+    }
     if (_bgSize != size) _game.layout = ShopLayout.fromSize(size);
     _bgSize = size;
     _bgIngredients = ingredients;
+    _bgRenovation = renovation;
     _bg?.dispose();
     _bg = buildShopBackground(
       _game.layout!,
       art: _art,
       ingredients: ingredients,
+      renovation: renovation,
     );
   }
 
@@ -267,15 +287,17 @@ class _GameScreenState extends State<GameScreen>
                       satisfaction: ShopCounter(
                         key: const ValueKey('satisfaction'),
                         icon: Icons.sentiment_satisfied,
-                        value: _number(_game.effectiveSatisfaction),
-                        label: 'Zufriedenheit',
+                        value: GameScreenStrings.satisfactionValue(
+                          _game.effectiveSatisfaction,
+                        ),
+                        label: GameScreenStrings.satisfaction,
                         green: true,
                       ),
                       money: ShopCounter(
                         key: const ValueKey('money'),
                         icon: Icons.euro,
                         value: formatEuro(_game.money).replaceAll(' €', ''),
-                        label: 'Kasse',
+                        label: GameScreenStrings.cash,
                       ),
                       stock: ValueListenableBuilder<int>(
                         valueListenable: _frame,
@@ -288,8 +310,10 @@ class _GameScreenState extends State<GameScreen>
                                 child: ShopCounter(
                                   key: _counterKey,
                                   icon: Icons.kebab_dining,
-                                  value: '${_game.stock}',
-                                  label: 'Dürüm da',
+                                  value: GameScreenStrings.stockValue(
+                                    _game.stock,
+                                  ),
+                                  label: GameScreenStrings.stock,
                                 ),
                               ),
                             ),
@@ -309,7 +333,7 @@ class _GameScreenState extends State<GameScreen>
                     bottom: layout.footerHeight + 12,
                     child: const IgnorePointer(
                       child: Text(
-                        'Von oben nach unten schneiden. Nur braunes Fleisch zählt.',
+                        GameScreenStrings.cuttingHint,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 12,
@@ -331,14 +355,16 @@ class _GameScreenState extends State<GameScreen>
                       meat: _meatCounter(),
                       sound: _soundButton(layout.isWide),
                       reset: ShopButton(
-                        label: _resetArmed ? 'Wirklich?' : 'Neu starten',
+                        label: _resetArmed
+                            ? GameScreenStrings.confirmRestart
+                            : GameScreenStrings.restart,
                         onPressed: _onReset,
                       ),
                       upgrades: layout.isWide
                           ? null
                           : IconButton(
                               key: const ValueKey('upgrade-tab'),
-                              tooltip: 'Upgrades',
+                              tooltip: UpgradePanelStrings.title,
                               onPressed: () {
                                 _knifePosition.value = null;
                                 _audio.shave(false);
@@ -453,7 +479,7 @@ class _GameScreenState extends State<GameScreen>
           children: [
             Positioned.fill(
               child: Semantics(
-                label: 'Dönerspieß. Nach unten ziehen, um zu schneiden.',
+                label: GameScreenStrings.skewerSemantics,
                 child: CustomPaint(
                   painter: GamePainter(
                     state: _game,
@@ -499,7 +525,9 @@ class _GameScreenState extends State<GameScreen>
     final width = layout.isWide ? layout.cx - layout.rt * .4 : size.width - 52;
     return AnimatedPositioned(
       key: const ValueKey('farm-panel'),
-      duration: const Duration(milliseconds: 320),
+      duration: _reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
       top: layout.headerHeight,
       bottom: layout.footerHeight,
@@ -536,6 +564,7 @@ class _GameScreenState extends State<GameScreen>
       valueListenable: _stats,
       builder: (context, _, _) {
         final owned = hasFarmland(_game.levels);
+        final highlight = owned && !_farmVisited;
         final ready =
             owned &&
             Iterable.generate(_game.farms.length)
@@ -545,7 +574,11 @@ class _GameScreenState extends State<GameScreen>
           color: shopBlue,
           shape: RoundedRectangleBorder(
             side: BorderSide(
-              color: owned ? const Color(0xFF9BE37A) : const Color(0xFFAFB1AC),
+              color: highlight
+                  ? const Color(0xFFFFD34D)
+                  : owned
+                  ? const Color(0xFF9BE37A)
+                  : const Color(0xFFAFB1AC),
               width: 2,
             ),
             borderRadius: BorderRadius.circular(12),
@@ -567,33 +600,94 @@ class _GameScreenState extends State<GameScreen>
               _crispContact = false;
               _audio.shave(false);
               _knifePosition.value = null;
-              setState(() => _farmOpen = !_farmOpen);
+              setState(() {
+                _farmOpen = !_farmOpen;
+                _farmVisited = true;
+              });
+              if (highlight) _save();
             },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    owned
-                        ? (_farmOpen ? Icons.storefront : Icons.agriculture)
-                        : Icons.lock,
-                    size: 20,
-                    color: const Color(0xFFFFDE96),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _showFarmUpgrades ? 'Zur Bude' : 'Farms',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: owned ? 104 : 44,
+                maxWidth: (layout.size.width - 40).clamp(0.0, 220.0),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (owned)
+                      const ExcludeSemantics(
+                        child: Text(
+                          FarmButtonText.signHeader,
+                          style: TextStyle(
+                            color: Color(0xFFFFDE96),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          owned
+                              ? (_farmOpen
+                                    ? Icons.storefront
+                                    : Icons.agriculture)
+                              : Icons.lock,
+                          size: 20,
+                          color: const Color(0xFFFFDE96),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            _showFarmUpgrades
+                                ? FarmButtonText.back
+                                : highlight
+                                ? FarmButtonText.newlyUnlocked
+                                : FarmButtonText.farms,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            semanticsLabel: _showFarmUpgrades
+                                ? FarmButtonText.back
+                                : highlight
+                                ? FarmButtonText.discover
+                                : FarmButtonText.open,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (ready && !_farmOpen) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.circle,
+                            size: 9,
+                            color: Color(0xFFFFD34D),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                  if (ready && !_farmOpen) ...[
-                    const SizedBox(width: 6),
-                    const Icon(Icons.circle, size: 9, color: Color(0xFFFFD34D)),
+                    if (owned)
+                      ExcludeSemantics(
+                        child: Text(
+                          _farmOpen
+                              ? FarmButtonText.signBack
+                              : FarmButtonText.signAction,
+                          style: const TextStyle(
+                            color: Color(0xFFFFD34D),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -638,8 +732,10 @@ class _GameScreenState extends State<GameScreen>
         children: [
           FittedBox(
             child: Text(
-              'Spieß ${(_game.meatLeft * 100).ceil()} %'
-              '${_game.spits > 0 ? ' · ${_game.spits} auf Lager' : ''}',
+              GameScreenStrings.spitStatus(
+                (_game.meatLeft * 100).ceil(),
+                _game.spits,
+              ),
               style: const TextStyle(
                 fontSize: 26,
                 height: 1.15,
@@ -668,7 +764,7 @@ class _GameScreenState extends State<GameScreen>
     builder: (context, _) {
       final enabled = _audio.started.value && !_audio.muted.value;
       return IconButton(
-        tooltip: enabled ? 'Ton ausschalten' : 'Ton einschalten',
+        tooltip: enabled ? GameScreenStrings.mute : GameScreenStrings.unmute,
         onPressed: () {
           if (enabled) {
             _audio.toggleMute();
@@ -713,7 +809,7 @@ class _GameScreenState extends State<GameScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        'Der Spieß ist leer!',
+                        GameScreenStrings.emptySpit,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: shopBlue,
@@ -723,20 +819,17 @@ class _GameScreenState extends State<GameScreen>
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Ein neuer Spieß kostet ${formatEuro(cost)}.',
+                        GameScreenStrings.restockCost(
+                          formatEuro(cost),
+                          enough: _game.money >= cost,
+                        ),
                         style: const TextStyle(color: shopInk),
                       ),
-                      if (_game.money < cost)
-                        const Text(
-                          'Das Geld reicht nicht. Der Lieferant nimmt deine ganze Kasse.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: shopInk),
-                        ),
                       const SizedBox(height: 12),
                       if (stored > 0) ...[
                         ShopButton(
                           key: const ValueKey('use-stored-spit'),
-                          label: 'Spieß von der Farm ($stored auf Lager)',
+                          label: GameScreenStrings.useStoredSpit(stored),
                           onPressed: () {
                             _game.useStoredSpit();
                             HapticFeedback.mediumImpact();
@@ -746,8 +839,9 @@ class _GameScreenState extends State<GameScreen>
                       ],
                       ShopButton(
                         key: const ValueKey('buy-spit'),
-                        label:
-                            'Neuer Spieß (${formatEuro(_game.money < cost ? _game.money : cost)})',
+                        label: GameScreenStrings.buySpit(
+                          formatEuro(_game.money < cost ? _game.money : cost),
+                        ),
                         onPressed: () {
                           _game.buyNewSpit();
                           HapticFeedback.mediumImpact();
@@ -764,7 +858,3 @@ class _GameScreenState extends State<GameScreen>
     },
   );
 }
-
-String _number(double value) => value == value.roundToDouble()
-    ? '${value.toInt()}'
-    : value.toStringAsFixed(1).replaceAll('.', ',');

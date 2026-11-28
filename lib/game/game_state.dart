@@ -2,7 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../strings/feedback.dart';
 import 'config.dart';
+
+export '../strings/money.dart' show formatEuro;
 
 const double tau = math.pi * 2;
 
@@ -162,18 +165,22 @@ class Shaving {
 }
 
 class FloatText {
-  FloatText(this.text, this.x, this.y, this.color);
+  FloatText(this.text, this.x, this.y, this.color, {this.isSale = false});
   final String text;
   final double x, y;
   final Color color;
+  final bool isSale;
   double t = 0;
 }
 
 /// Ein Dürüm: wartet, bis die Späne in der Schale liegen, wird daraus
 /// gerollt und fliegt dann zum Zähler.
 class Flyer {
-  Flyer(this.x, this.y, this.startAt);
+  Flyer(this.x, this.y, this.startAt, [this.amount = 1]);
   final double x, y;
+
+  /// So viele Dürüm bringt dieser Flug auf die Theke.
+  int amount;
 
   /// Zeitpunkt, ab dem der Dürüm losfliegt.
   final double startAt;
@@ -229,6 +236,7 @@ class GameState {
        levels = levels ?? {},
        farms = [...?farms] {
     shownDoener = doener;
+    _startSpitVisual(meatLeft);
     _buildGrid();
     _syncFarms();
   }
@@ -256,6 +264,37 @@ class GameState {
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
+
+  static const _minSpitSeconds = 0.5;
+  double _shownMeat = 0, _shownWearPerSecond = 0;
+  bool _replacementPending = false;
+
+  double get shownMeatScale => _shownMeat <= 0 ? 0 : 0.3 + 0.7 * _shownMeat;
+
+  void _startSpitVisual(double fill) {
+    _shownMeat = fill;
+    _shownWearPerSecond = fill / _minSpitSeconds;
+    _replacementPending = false;
+  }
+
+  void _refillSpit() {
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    if (_shownMeat <= 0) {
+      _startSpitVisual(1);
+    } else {
+      // Mehrere Nachkäufe während einer Animation nie hintereinander abspielen.
+      _replacementPending = true;
+    }
+  }
+
+  void _updateSpitVisual(double dt) {
+    final target = _replacementPending ? 0.0 : meatLeft;
+    _shownMeat = math.max(target, _shownMeat - dt * _shownWearPerSecond);
+    if (_replacementPending && _shownMeat <= 0) {
+      _startSpitVisual(spitEmpty ? 0 : 1);
+    }
+  }
 
   /// Fertige Dürüm auf der Theke. Kunden kaufen sie nacheinander,
   /// je zufriedener, desto schneller (siehe [saleIntervalNow]).
@@ -304,6 +343,15 @@ class GameState {
 
   int _strokeCount = 0;
   final List<FloatText> floats = [];
+
+  void _showFloat(FloatText message) {
+    if (floats.length >= 3) {
+      if (message.isSale) return;
+      floats.removeAt(0);
+    }
+    floats.add(message);
+  }
+
   final List<Flyer> flyers = [];
   final List<TrailPoint> trail = [];
 
@@ -346,9 +394,198 @@ class GameState {
   /// Neue Werte übernehmen (z. B. nach einem Upgrade-Kauf).
   void applyConfig(GameConfig c) {
     final rebuild = c.cols != config.cols || c.rows != config.rows;
+    if (c.cutterInterval != config.cutterInterval &&
+        config.cutterInterval > 0) {
+      cutterTimer = cutterTimer / config.cutterInterval * c.cutterInterval;
+    }
     config = c;
     if (rebuild) _buildGrid();
     _syncFarms();
+  }
+
+  // ---------- Automatischer Dönerschneider (Der Gerät) ----------
+
+  /// Fortschritt bis zum nächsten automatischen Schnitt in Sekunden.
+  double cutterTimer = 0;
+
+  /// Position im Fahrzyklus: 0 oben, 0,5 unten, 1 wieder oben.
+  double cutterMotionPhase = 0;
+  double _cutterFeedbackAt = 0;
+  Flyer? _cutterFlyer;
+
+  /// Ergebnis eines automatischen Schnitts.
+  CutResult? lastCutterResult;
+
+  /// Wird nach jedem automatischen Schnitt aufgerufen.
+  void Function(CutResult result)? onCutterCut;
+
+  /// Bei niedrigem Tempo folgt die Bewegung den Schnitten. Danach steigt
+  /// sie langsamer und erreicht bei 200 Schnitten/s maximal 30 Zyklen/s.
+  double get cutterMotionRate {
+    final rate = config.cutterCutsPerSecond;
+    return rate <= 1 ? rate : 1 + 29 * ((rate - 1) / 199).clamp(0.0, 1.0);
+  }
+
+  ({double rawChance, double cookedMean}) _cutterDoneness() {
+    var cooked = 0;
+    var sum = 0.0;
+    for (final d in done) {
+      if (d >= config.minDone) {
+        cooked++;
+        sum += d;
+      }
+    }
+    final rawShare = 1 - cooked / done.length;
+    return (
+      rawChance: rawShare + rawShare * (1 - rawShare) * config.cutterRawChance,
+      cookedMean: cooked == 0 ? 0.0 : sum / cooked,
+    );
+  }
+
+  /// Wahrscheinlichkeiten (zu wenig, normal, viel) für einen Wurf, wenn das
+  /// Fleisch gar ist. Zu wenig liegt beim Wurf ganz unten, viel ganz oben.
+  ({double short, double normal, double big}) cutterOdds() {
+    final remaining = meatLeft.clamp(0.0, 1.0);
+    final short =
+        (config.cutterShortChance +
+                (1 - config.cutterShortChance) * (1 - remaining) * 0.5)
+            .clamp(0.0, 1 - config.cutterMinNormal);
+    final big = math.max(
+      0.0,
+      math.min(
+        config.cutterBigChance * remaining,
+        1 - short - config.cutterMinNormal,
+      ),
+    );
+    return (short: short, normal: 1 - short - big, big: big);
+  }
+
+  void _updateCutter(double dt) {
+    final interval = config.cutterInterval;
+    if (!config.cutterOwned || spitEmpty || interval <= 0) {
+      cutterTimer = 0;
+      cutterMotionPhase = 0;
+      return;
+    }
+    cutterMotionPhase = (cutterMotionPhase + dt * cutterMotionRate) % 1;
+    cutterTimer += dt;
+    final tolerance = interval * 1e-9;
+    if (cutterTimer + tolerance < interval) return;
+    // Beide Zustandswerte nur einmal pro Frame aus dem Fleischraster lesen.
+    final doneness = _cutterDoneness();
+    while (cutterTimer + tolerance >= interval && !spitEmpty) {
+      cutterTimer -= interval;
+      final feedback = time >= _cutterFeedbackAt;
+      if (feedback) _cutterFeedbackAt = time + 0.25;
+      _autoCut(doneness, rng.nextDouble(), rng.nextDouble(), feedback);
+    }
+    cutterTimer = spitEmpty ? 0 : math.max(0.0, cutterTimer);
+    onChanged?.call();
+  }
+
+  /// Ein automatischer Schnitt. [rawRoll] und [sizeRoll] (0..1) sind für
+  /// Tests, sonst wird gewürfelt.
+  CutResult autoCut({double? rawRoll, double? sizeRoll}) {
+    if (spitEmpty) return CutResult.missed;
+    final result = _autoCut(
+      _cutterDoneness(),
+      rawRoll ?? rng.nextDouble(),
+      sizeRoll ?? rng.nextDouble(),
+      true,
+    );
+    onChanged?.call();
+    return result;
+  }
+
+  CutResult _autoCut(
+    ({double rawChance, double cookedMean}) doneness,
+    double rawRoll,
+    double sizeRoll,
+    bool feedback,
+  ) {
+    final l = layout;
+    final x = l == null ? 0.0 : l.cx - l.rt * 1.1;
+    final y = l == null ? 0.0 : (l.top + l.bot) / 2;
+    CutResult result;
+    PortionOutcome? outcome;
+    final odds = cutterOdds();
+    final raw = doneness.rawChance >= 1 || rawRoll < doneness.rawChance;
+    late final double portion;
+    late final String text;
+    late final Color color;
+    if (raw) {
+      portion = config.cutterNormalPortion;
+      satisfaction = math.max(0.0, satisfaction - config.rawPenalty);
+      text = FeedbackText.cutterRaw;
+      color = const Color(0xFFFF9A8A);
+      result = CutResult.tooRaw;
+      outcome = PortionOutcome.raw;
+    } else if (sizeRoll < odds.short) {
+      portion = config.cutterShortPortion;
+      satisfaction = math.max(0.0, satisfaction - config.shortCutPenalty);
+      text = FeedbackText.cutterShort;
+      color = const Color(0xFFFFF1C9);
+      result = CutResult.tooShort;
+    } else {
+      final big = odds.big > 0 && sizeRoll >= 1 - odds.big;
+      portion = big ? config.cutterBigPortion : config.cutterNormalPortion;
+      satisfaction = math.max(
+        0.0,
+        satisfaction + satisfactionChange(portion, doneness.cookedMean),
+      );
+      final n = config.cutterYield;
+      doener += n;
+      total += n;
+      text = FeedbackText.cutterResult(n, big: big);
+      color = big ? const Color(0xFFB8F08F) : const Color(0xFFFFD38A);
+      if (l == null) {
+        stock += n;
+      } else if (_cutterFlyer case final pending?) {
+        pending.amount += n;
+      } else {
+        final flyer = Flyer(x, l.trayY - 14, time, n);
+        _cutterFlyer = flyer;
+        flyers.add(flyer);
+      }
+      result = CutResult.scored;
+      outcome = big ? PortionOutcome.extra : PortionOutcome.fresh;
+    }
+    meatLeft = math.max(0.0, meatLeft - config.wearPerFullCut * portion);
+    // Der Schlitten schneidet links am Spieß und legt dort rohes Fleisch frei.
+    final col = ((-math.pi / 3 - rot) / tau * cols).floor();
+    final cutRows = (rows * portion).round().clamp(0, rows);
+    final top = (rows - cutRows) ~/ 2;
+    for (var offset = -1; offset <= 1; offset++) {
+      final start = ((col + offset) % cols) * rows + top;
+      done.fillRange(start, start + cutRows, 0);
+    }
+    if (feedback) _showFloat(FloatText(text, x, y, color));
+    lastCutterResult = result;
+    if (outcome != null) onPortionOutcome?.call(outcome);
+    onCutterCut?.call(result);
+    return result;
+  }
+
+  // ---------- Einkäufer ----------
+
+  void _updateBuyer() {
+    if (!config.autoRestock || !spitEmpty) return;
+    var restocked = useStoredSpit();
+    if (!restocked && money >= config.newSpitCost) {
+      buyNewSpit();
+      restocked = true;
+    }
+    if (restocked) {
+      final l = layout;
+      _showFloat(
+        FloatText(
+          FeedbackText.restocked,
+          l?.cx ?? 0,
+          l?.top ?? 0,
+          const Color(0xFFB8F08F),
+        ),
+      );
+    }
   }
 
   // ---------- Farms ----------
@@ -394,8 +631,7 @@ class GameState {
   bool useStoredSpit() {
     if (spits <= 0 || !spitEmpty) return false;
     spits--;
-    meatLeft = 1;
-    done.fillRange(0, done.length, 1);
+    _refillSpit();
     onChanged?.call();
     return true;
   }
@@ -407,6 +643,7 @@ class GameState {
     money = 0;
     satisfaction = 0;
     meatLeft = 1;
+    _startSpitVisual(1);
     stock = 0;
     saleProgress = 0;
     _stroke = null;
@@ -419,6 +656,10 @@ class GameState {
     levels.clear();
     farms.clear();
     spits = 0;
+    cutterTimer = 0;
+    cutterMotionPhase = 0;
+    _cutterFeedbackAt = 0;
+    _cutterFlyer = null;
     applyConfig(buildConfig(levels));
   }
 
@@ -431,10 +672,13 @@ class GameState {
     _updateEffects(dt);
     _updateSales(dt);
     _updateFarms(dt);
+    _updateCutter(dt);
+    _updateSpitVisual(dt);
+    _updateBuyer();
     if (!reduceMotion) {
       if (flicker > 0) {
         flicker -= dt;
-      } else if (rng.nextDouble() < 0.004) {
+      } else if (config.renovation == 0 && rng.nextDouble() < 0.004) {
         flicker = 0.12;
       }
     } else {
@@ -521,9 +765,10 @@ class GameState {
       if (time < flyers[i].startAt) continue;
       flyers[i].t += dt * 1.6;
       if (flyers[i].t >= 1) {
-        flyers.removeAt(i);
+        final f = flyers.removeAt(i);
+        if (identical(f, _cutterFlyer)) _cutterFlyer = null;
         // Der Dürüm liegt jetzt auf der Theke und wartet auf einen Kunden.
-        stock += config.yieldPerCut;
+        stock += f.amount;
         shownDoener = doener;
         onFlyerArrived?.call();
         onChanged?.call();
@@ -545,12 +790,13 @@ class GameState {
     final price = salePrice();
     money += price;
     final at = counterTarget ?? Offset(layout?.cx ?? 0, 40);
-    floats.add(
+    _showFloat(
       FloatText(
-        '+${formatEuro(price)}',
+        FeedbackText.sale(price),
         at.dx,
         at.dy + 70,
         const Color(0xFF9BE37A),
+        isSale: true,
       ),
     );
     onSold?.call();
@@ -796,7 +1042,9 @@ class GameState {
     if (frac < config.minCutFrac) {
       // Zu wenig Fleisch für einen Dürüm, der Kunde wartet umsonst.
       satisfaction = math.max(0.0, satisfaction - config.shortCutPenalty);
-      floats.add(FloatText('Länger ziehen!', x, y, const Color(0xFFFFF1C9)));
+      _showFloat(
+        FloatText(FeedbackText.tooShort, x, y, const Color(0xFFFFF1C9)),
+      );
       onChanged?.call();
       return CutResult.tooShort;
     }
@@ -812,7 +1060,7 @@ class GameState {
         0.0,
         satisfaction + config.lengthBonus * (frac - 0.6) / 0.4 - penalty,
       );
-      floats.add(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
+      _showFloat(FloatText(FeedbackText.tooRaw, x, y, const Color(0xFFFF9A8A)));
       onPortionOutcome?.call(PortionOutcome.raw);
       onChanged?.call();
       return CutResult.tooRaw;
@@ -824,7 +1072,7 @@ class GameState {
       satisfaction + satisfactionChange(portion, avg),
     );
     if (portion > 0.85) {
-      floats.add(FloatText('Viel Fleisch!', x, y, const Color(0xFFB8F08F)));
+      _showFloat(FloatText(FeedbackText.bigCut, x, y, const Color(0xFFB8F08F)));
     }
     doener += config.yieldPerCut;
     total += config.yieldPerCut;
@@ -845,10 +1093,10 @@ class GameState {
       if (sh.strokeId == s.id && sh.cooked) sh.collectAt = collectAt;
     }
     final fx = l?.cx ?? x, fy = (l?.trayY ?? y) - 14;
-    flyers.add(Flyer(fx, fy, collectAt + collectDuration));
-    floats.add(
+    flyers.add(Flyer(fx, fy, collectAt + collectDuration, config.yieldPerCut));
+    _showFloat(
       FloatText(
-        '+${config.yieldPerCut} Dürüm',
+        FeedbackText.portions(config.yieldPerCut),
         fx + 40,
         fy - 20,
         const Color(0xFFFFD38A),
@@ -884,7 +1132,9 @@ class GameState {
   /// steigt mit ihr immer weiter: 0 → 3 €, 200 → 7,50 €.
   double salePrice() {
     final p =
-        config.basePrice + config.pricePerSatisfaction * effectiveSatisfaction;
+        (config.basePrice +
+            config.pricePerSatisfaction * effectiveSatisfaction) *
+        config.priceFactor;
     return (p * 100).roundToDouble() / 100;
   }
 
@@ -913,8 +1163,7 @@ class GameState {
   /// damit man nie festhängt.
   void buyNewSpit() {
     money = math.max(0.0, money - config.newSpitCost);
-    meatLeft = 1;
-    done.fillRange(0, done.length, 1);
+    _refillSpit();
     onChanged?.call();
   }
 
@@ -933,21 +1182,6 @@ class GameState {
           math.cos(t * 4.1) * 20,
     );
   }
-}
-
-/// Euro-Betrag im deutschen Format, z. B. 12,50 €.
-String formatEuro(double v) {
-  final cents = (v * 100).round();
-  final neg = cents < 0;
-  final abs = cents.abs();
-  final euros = (abs ~/ 100).toString();
-  final b = StringBuffer(neg ? '-' : '');
-  for (var i = 0; i < euros.length; i++) {
-    if (i > 0 && (euros.length - i) % 3 == 0) b.write('.');
-    b.write(euros[i]);
-  }
-  b.write(',${(abs % 100).toString().padLeft(2, '0')} €');
-  return b.toString();
 }
 
 /// Wie [meatColor], aber direkt als ARGB-Zahl (schneller fürs Dreiecksnetz).

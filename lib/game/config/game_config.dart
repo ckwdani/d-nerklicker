@@ -1,0 +1,312 @@
+/// Zentrale Spielwerte. Upgrades verändern nur diese Werte, die
+/// Spiellogik liest ausschließlich aus [GameConfig].
+library;
+
+import 'dart:math' as math;
+
+class GameConfig {
+  const GameConfig({
+    this.cols = 96,
+    this.rows = 48,
+    this.rotSpeed = math.pi * 2 / 12,
+    this.cookRate = 0.08,
+    this.cutHalfWidth = 2.0,
+    this.minCutFrac = 0.35,
+    this.minDone = 0.55,
+    this.yieldPerCut = 1,
+    this.basePrice = 3,
+    this.pricePerSatisfaction = 0.0225,
+    this.saleInterval = 2,
+    this.saleSpeedPerSatisfaction = 0.035,
+    this.shortCutPenalty = 1,
+    this.satisfactionBonus = 0,
+    this.satisfactionGain = 1,
+    this.wearPerFullCut = 0.012,
+    this.newSpitCost = 120,
+    this.rawPenalty = 2,
+    this.lengthBonus = 1.2,
+    this.wellDoneBonus = 0.3,
+    this.cutBothWays = false,
+    this.ingredients = 0,
+    this.reverseThreshold = 6,
+    this.knifeWearShare = 0.5,
+    this.knifeWidthPerLevel = 0.04,
+    this.farmCount = 0,
+    this.farmInterval = 180,
+    this.farmSpeedPerLevel = 0.25,
+    this.farmCapacity = 1,
+    this.maxFarms = 12,
+    this.priceFactor = 1,
+    this.cutterOwned = false,
+    this.cutterInterval = 4,
+    this.cutterYield = 1,
+    this.cutterRawChance = 0.3,
+    this.cutterShortChance = 0.3,
+    this.cutterBigChance = 0.15,
+    this.cutterMinNormal = 0.1,
+    this.cutterNormalPortion = 0.7,
+    this.cutterBigPortion = 1.0,
+    this.cutterShortPortion = 0.25,
+    this.autoRestock = false,
+    this.renovation = 0,
+  });
+
+  /// Segmente rund um den Spieß.
+  final int cols;
+
+  /// Segmente in der Höhe.
+  final int rows;
+
+  /// Drehgeschwindigkeit in rad/s (Standard: eine Umdrehung in 12 s).
+  final double rotSpeed;
+
+  /// Bratgeschwindigkeit an der Grillseite (Garfortschritt pro Sekunde).
+  final double cookRate;
+
+  /// Messerbreite: Segmente links und rechts vom Treffer.
+  /// Kann gebrochen sein: Der Nachkommaanteil ist die Chance, dass auch die
+  /// nächste Spalte noch voll geschnitten wird.
+  final double cutHalfWidth;
+
+  /// So viel der Spießhöhe muss ein Schnitt mindestens abdecken (0..1).
+  final double minCutFrac;
+
+  /// Mindestbräunung eines einzelnen Fleischstücks, damit es zählt (0..1).
+  final double minDone;
+
+  /// Dürüm pro gültigem Schnitt.
+  final int yieldPerCut;
+
+  // ---------- Economy ----------
+
+  /// Preis eines Dürüm in Euro bei 0 Kundenzufriedenheit.
+  /// Der Erlös hängt nur an der aktuellen Zufriedenheit, siehe
+  /// [GameState.salePrice]. Schnitt und Rohheit wirken nur auf die
+  /// Zufriedenheit, nie direkt auf den Preis.
+  final double basePrice;
+
+  /// So viel Euro mehr bringt jeder Punkt Kundenzufriedenheit.
+  /// Die Zufriedenheit ist eine offene Zahl, der Preis steigt also immer
+  /// weiter mit ihr (Standard: 3 € + 200 × 0,0225 € = 7,50 € bei 200).
+  final double pricePerSatisfaction;
+
+  /// Sekunden bis zum nächsten Verkauf bei 0 Zufriedenheit. Fertige Dürüm
+  /// warten auf der Theke, bis ein Kunde kommt.
+  final double saleInterval;
+
+  /// Wie stark Zufriedenheit den Verkauf beschleunigt:
+  /// Abstand = saleInterval / (1 + Zufriedenheit × Wert).
+  /// Standard: 0 → 2 s, 200 → 0,25 s (4 pro Sekunde).
+  final double saleSpeedPerSatisfaction;
+
+  /// Zufriedenheitsverlust für einen zu kurzen Schnitt („Länger ziehen!“).
+  final double shortCutPenalty;
+
+  /// Feste Zufriedenheit, die Upgrades dazugeben (z. B. bessere Soße +30).
+  /// Wird zur verdienten Zufriedenheit addiert.
+  final double satisfactionBonus;
+
+  /// Faktor für positive Zufriedenheitsänderungen (Upgrades: z. B. 1,5).
+  final double satisfactionGain;
+
+  /// So viel vom Spieß (0..1) verbraucht ein Schnitt über die ganze Höhe.
+  /// Kürzere Schnitte verbrauchen anteilig weniger.
+  final double wearPerFullCut;
+
+  /// Preis für einen neuen Spieß in Euro.
+  final double newSpitCost;
+
+  /// Zufriedenheitsverlust für einen zu rohen Dürüm (Punkte,
+  /// wird bei sehr rohem Fleisch bis zu doppelt so hoch).
+  final double rawPenalty;
+
+  /// Zufriedenheitsgewinn für einen Schnitt über die ganze Höhe
+  /// (Punkte; kurze Schnitte geben einen Abzug).
+  final double lengthBonus;
+
+  /// Extra-Zufriedenheit für richtig durchgebratenes Fleisch.
+  final double wellDoneBonus;
+
+  /// Schneidet das Messer auch beim Hochziehen (Messer-Stufe 6)?
+  final bool cutBothWays;
+
+  /// So viele Zutaten aus [ingredientNames] stehen auf dem Tresen.
+  final int ingredients;
+
+  // ---------- Messer ----------
+
+  /// Ab so vielen Pixeln in die Gegenrichtung zählt eine Bewegung als
+  /// Richtungswechsel. Dann endet der Schnitt und ein neuer beginnt.
+  final double reverseThreshold;
+
+  /// Besseres Messer nutzt den Spieß stärker ab, und zwar um diesen Anteil
+  /// des Zusatzertrags: 0,5 = halb so viel. Beispiel: 2 statt 1 Dürüm pro
+  /// Schnitt (+100 %) → +50 % Abnutzung.
+  final double knifeWearShare;
+
+  /// So viel breiter wird der Schnitt je Messer-Stufe (0,04 = +4 %).
+  final double knifeWidthPerLevel;
+
+  // ---------- Farms ----------
+
+  /// Anzahl der Farms auf der Wiese (Farmland gibt die erste).
+  final int farmCount;
+
+  /// Sekunden, bis eine Farm einen Dönerspieß fertig hat (Standard: 3 min).
+  final double farmInterval;
+
+  /// Je Stufe „Bessere Farmen“ so viel schneller: Abstand =
+  /// farmInterval / (1 + Stufe × Wert).
+  final double farmSpeedPerLevel;
+
+  /// So viele fertige Spieße hält eine Farm, bis man sie anklickt.
+  final int farmCapacity;
+
+  /// Höchstens so viele Farms passen auf die Wiese.
+  final int maxFarms;
+
+  // ---------- Preis ----------
+
+  /// Faktor auf den Verkaufspreis (Premium Dönerfleisch hebt ihn).
+  final double priceFactor;
+
+  // ---------- Automatischer Dönerschneider (Der Gerät) ----------
+
+  /// Ist der automatische Dönerschneider gekauft?
+  final bool cutterOwned;
+
+  /// Sekunden zwischen zwei automatischen Schnitten (Standard: 4 s).
+  final double cutterInterval;
+
+  double get cutterCutsPerSecond => 1 / cutterInterval;
+
+  /// Dürüm pro automatischem Schnitt.
+  final int cutterYield;
+
+  /// Zusätzliche Fehleranfälligkeit bei einem teilweise rohen Spieß (0..1).
+  final double cutterRawChance;
+
+  /// Grundchance auf zu wenig Fleisch bei einem vollen Spieß (0..1).
+  final double cutterShortChance;
+
+  /// Chance auf viel Fleisch bei einem vollen Spieß (0..1).
+  final double cutterBigChance;
+
+  /// Mindestchance auf einen normalen Schnitt, egal wie die anderen stehen.
+  final double cutterMinNormal;
+
+  /// Anteil der Spießhöhe bei normal / viel / zu wenig Fleisch. Bestimmt
+  /// Zufriedenheit und Abnutzung wie bei einem Handschnitt.
+  final double cutterNormalPortion;
+
+  final double cutterBigPortion;
+
+  final double cutterShortPortion;
+
+  // ---------- Einkäufer ----------
+
+  /// Kauft automatisch einen neuen Spieß, wenn der alte leer ist. Nimmt
+  /// zuerst einen Spieß vom Farm-Lager, sonst kauft er, sobald das Geld reicht.
+  final bool autoRestock;
+
+  // ---------- Bude renovieren ----------
+
+  /// Renovierungsstufe der Bude, 0 = Schmuddelbude. Bestimmt den Hintergrund.
+  final int renovation;
+
+  GameConfig copyWith({
+    int? cols,
+    int? rows,
+    double? rotSpeed,
+    double? cookRate,
+    double? cutHalfWidth,
+    double? minCutFrac,
+    double? minDone,
+    int? yieldPerCut,
+    double? basePrice,
+    double? pricePerSatisfaction,
+    double? saleInterval,
+    double? saleSpeedPerSatisfaction,
+    double? shortCutPenalty,
+    double? satisfactionBonus,
+    double? satisfactionGain,
+    double? wearPerFullCut,
+    double? newSpitCost,
+    double? rawPenalty,
+    double? lengthBonus,
+    double? wellDoneBonus,
+    bool? cutBothWays,
+    int? ingredients,
+    double? reverseThreshold,
+    double? knifeWearShare,
+    double? knifeWidthPerLevel,
+    int? farmCount,
+    double? farmInterval,
+    double? farmSpeedPerLevel,
+    int? farmCapacity,
+    int? maxFarms,
+    double? priceFactor,
+    bool? cutterOwned,
+    double? cutterInterval,
+    int? cutterYield,
+    double? cutterRawChance,
+    double? cutterShortChance,
+    double? cutterBigChance,
+    double? cutterMinNormal,
+    double? cutterNormalPortion,
+    double? cutterBigPortion,
+    double? cutterShortPortion,
+    bool? autoRestock,
+    int? renovation,
+  }) {
+    return GameConfig(
+      cols: cols ?? this.cols,
+      rows: rows ?? this.rows,
+      rotSpeed: rotSpeed ?? this.rotSpeed,
+      cookRate: cookRate ?? this.cookRate,
+      cutHalfWidth: cutHalfWidth ?? this.cutHalfWidth,
+      minCutFrac: minCutFrac ?? this.minCutFrac,
+      minDone: minDone ?? this.minDone,
+      yieldPerCut: yieldPerCut ?? this.yieldPerCut,
+      basePrice: basePrice ?? this.basePrice,
+      pricePerSatisfaction: pricePerSatisfaction ?? this.pricePerSatisfaction,
+      saleInterval: saleInterval ?? this.saleInterval,
+      saleSpeedPerSatisfaction:
+          saleSpeedPerSatisfaction ?? this.saleSpeedPerSatisfaction,
+      shortCutPenalty: shortCutPenalty ?? this.shortCutPenalty,
+      satisfactionBonus: satisfactionBonus ?? this.satisfactionBonus,
+      satisfactionGain: satisfactionGain ?? this.satisfactionGain,
+      wearPerFullCut: wearPerFullCut ?? this.wearPerFullCut,
+      newSpitCost: newSpitCost ?? this.newSpitCost,
+      rawPenalty: rawPenalty ?? this.rawPenalty,
+      lengthBonus: lengthBonus ?? this.lengthBonus,
+      wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,
+      cutBothWays: cutBothWays ?? this.cutBothWays,
+      ingredients: ingredients ?? this.ingredients,
+      reverseThreshold: reverseThreshold ?? this.reverseThreshold,
+      knifeWearShare: knifeWearShare ?? this.knifeWearShare,
+      knifeWidthPerLevel: knifeWidthPerLevel ?? this.knifeWidthPerLevel,
+      farmCount: farmCount ?? this.farmCount,
+      farmInterval: farmInterval ?? this.farmInterval,
+      farmSpeedPerLevel: farmSpeedPerLevel ?? this.farmSpeedPerLevel,
+      farmCapacity: farmCapacity ?? this.farmCapacity,
+      maxFarms: maxFarms ?? this.maxFarms,
+      priceFactor: priceFactor ?? this.priceFactor,
+      cutterOwned: cutterOwned ?? this.cutterOwned,
+      cutterInterval: cutterInterval ?? this.cutterInterval,
+      cutterYield: cutterYield ?? this.cutterYield,
+      cutterRawChance: cutterRawChance ?? this.cutterRawChance,
+      cutterShortChance: cutterShortChance ?? this.cutterShortChance,
+      cutterBigChance: cutterBigChance ?? this.cutterBigChance,
+      cutterMinNormal: cutterMinNormal ?? this.cutterMinNormal,
+      cutterNormalPortion: cutterNormalPortion ?? this.cutterNormalPortion,
+      cutterBigPortion: cutterBigPortion ?? this.cutterBigPortion,
+      cutterShortPortion: cutterShortPortion ?? this.cutterShortPortion,
+      autoRestock: autoRestock ?? this.autoRestock,
+      renovation: renovation ?? this.renovation,
+    );
+  }
+}
+
+/// Die Basiswerte ohne Upgrades.
+const GameConfig baseConfig = GameConfig();

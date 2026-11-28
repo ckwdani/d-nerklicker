@@ -186,6 +186,7 @@ class GameAudio {
   bool _syncQueued = false, _saleBusy = false, _flyBusy = false;
   bool _syncAgain = false;
   bool _reactionBusy = false, _knifeVisible = false;
+  bool _flyEnabled = true;
   bool _freshCut = false;
   double _cutLeft = 0, _envelope = 0, _duck = 1, _cutPitch = 1;
   double _reactionCooldown = 0,
@@ -271,6 +272,23 @@ class GameAudio {
     }
     _cutLeft = active ? mix.cuttingHold : 0;
     _freshCut = active;
+  }
+
+  /// Renovated shops no longer have a fly, including its occasional buzz.
+  void setFlyEnabled(bool enabled) {
+    if (_disposed || _flyEnabled == enabled) return;
+    _flyEnabled = enabled;
+    if (!enabled) {
+      _flyBusy = false;
+      unawaited(
+        _enqueue(() async {
+          if (!_flyEnabled) {
+            await _fly.volume(0);
+            await _fly.pause();
+          }
+        }),
+      );
+    }
   }
 
   void sale() {
@@ -370,7 +388,7 @@ class GameAudio {
         }),
       );
     }
-    if (_canPlay) {
+    if (_canPlay && _flyEnabled) {
       _flyIn -= dt;
       if (_flyIn <= 0 && !_flyBusy && _available.contains(_fly)) {
         _flyBusy = true;
@@ -378,11 +396,13 @@ class GameAudio {
         final epoch = _epoch;
         unawaited(
           _enqueue(() async {
-            if (!_canPlay || epoch != _epoch) return;
+            if (!_canPlay || !_flyEnabled || epoch != _epoch) return;
             try {
               await _fly.stop();
               await _fly.volume(mix.fly * _duck);
-              if (_canPlay && epoch == _epoch) await _fly.resume();
+              if (_canPlay && _flyEnabled && epoch == _epoch) {
+                await _fly.resume();
+              }
             } catch (error) {
               _flyBusy = false;
               _log(error);
@@ -457,7 +477,9 @@ class GameAudio {
           if (_available.contains(_register)) {
             await _register.volume(mix.ui * _duck);
           }
-          if (_available.contains(_fly)) await _fly.volume(mix.fly * _duck);
+          if (_available.contains(_fly)) {
+            await _fly.volume(_flyEnabled ? mix.fly * _duck : 0);
+          }
         } finally {
           _syncQueued = false;
           // One latest-state follow-up, not a queue of obsolete frame mixes.

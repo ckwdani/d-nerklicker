@@ -8,6 +8,9 @@ import 'package:flutter/rendering.dart';
 import 'game_state.dart';
 import 'shop_art.dart';
 
+const _ink = Color(0xFF392922);
+const _cream = Color(0xFFFFE8B6);
+
 /// Zeichnet Hintergrund, Spieß und alle Effekte eines Frames.
 class GamePainter extends CustomPainter {
   GamePainter({
@@ -34,14 +37,116 @@ class GamePainter extends CustomPainter {
     if (g == null) return;
     if (background != null) canvas.drawPicture(background!);
     _drawSpit(canvas, g);
+    if (state.config.cutterOwned) _drawCutter(canvas, g);
     _drawEffects(canvas, g);
-    if (!reduceMotion) _drawFly(canvas);
+    if (!reduceMotion && state.config.renovation < 2) _drawFly(canvas);
     if (state.flicker > 0) {
       canvas.drawRect(
         Offset.zero & size,
         Paint()..color = const Color.fromRGBO(20, 15, 10, .18),
       );
     }
+  }
+
+  /// Der Gerät: Motor und senkrechte Führung mit einem Messerschlitten.
+  void _drawCutter(Canvas c, ShopLayout g) {
+    final s = state;
+    final height = g.bot - g.top;
+    final top = g.top + height * 0.1;
+    final bottom = g.bot - height * 0.1;
+    final railX = math.max(21.0, g.skewerZone.left - 18);
+    final angle = (reduceMotion ? 0.0 : s.cutterMotionPhase) * tau;
+    final stroke = (1 - math.cos(angle)) / 2;
+    final y = top + (bottom - top) * stroke;
+    final reach = s.shownMeatScale == 0
+        ? railX + 20
+        : g.cx - g.radiusAt(y) * s.shownMeatScale * 0.87;
+    final lift = math.max(0.0, -math.sin(angle)) * 9;
+    final bladeX = math.max(railX + 18, reach - lift);
+    final paint = Paint();
+
+    RRect rounded(Rect rect, double radius) =>
+        RRect.fromRectAndRadius(rect, Radius.circular(radius));
+
+    final rail = Rect.fromLTRB(railX - 7, top - 12, railX + 7, bottom + 12);
+    c.drawRRect(rounded(rail, 4), paint..color = _ink);
+    c.drawRRect(
+      rounded(rail.deflate(3), 2),
+      paint..color = const Color(0xFFADA58D),
+    );
+    c.drawRect(
+      Rect.fromLTWH(railX - 1, rail.top + 4, 2, rail.height - 8),
+      paint..color = const Color(0xFF3C4247),
+    );
+    c.drawRRect(
+      rounded(
+        Rect.fromCenter(
+          center: Offset(railX, bottom + 13),
+          width: 28,
+          height: 12,
+        ),
+        3,
+      ),
+      paint..color = const Color(0xFF535B60),
+    );
+
+    final arm = Rect.fromLTRB(railX, y - 4, bladeX, y + 4);
+    c.drawRRect(rounded(arm, 3), paint..color = const Color(0xFF474E54));
+    c.drawRect(
+      Rect.fromLTRB(arm.left, y - 3, arm.right, y - 1),
+      paint..color = const Color(0xFFACB4B8),
+    );
+    final blade = Path()
+      ..moveTo(bladeX - 5, y - 9)
+      ..lineTo(bladeX + 5, y - 7)
+      ..lineTo(bladeX + 5, y + 5)
+      ..lineTo(bladeX + 1, y + 11)
+      ..lineTo(bladeX - 5, y + 7)
+      ..close();
+    c.drawPath(blade, paint..color = _cream);
+    c.drawPath(
+      blade,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = _ink,
+    );
+    final carriage = Rect.fromCenter(
+      center: Offset(railX, y),
+      width: 24,
+      height: 24,
+    );
+    c.drawRRect(rounded(carriage, 4), paint..color = _ink);
+    c.drawRRect(
+      rounded(carriage.deflate(2), 3),
+      paint..color = const Color(0xFFCA7851),
+    );
+    c.drawCircle(Offset(railX, y), 3, paint..color = const Color(0xFF3C4247));
+
+    final motor = Rect.fromCenter(
+      center: Offset(railX, top - 16),
+      width: 34,
+      height: 25,
+    );
+    c.drawRRect(rounded(motor, 5), paint..color = _ink);
+    c.drawRRect(
+      rounded(motor.deflate(2), 4),
+      paint..color = const Color(0xFFE5AF73),
+    );
+    for (var i = 0; i < 3; i++) {
+      c.drawRect(
+        Rect.fromLTWH(motor.left + 6, motor.top + 7 + i * 4, 12, 2),
+        paint..color = const Color(0xFF586369),
+      );
+    }
+    c.drawCircle(
+      Offset(motor.right - 9, motor.center.dy),
+      3.5,
+      paint
+        ..color = s.spitEmpty
+            ? const Color(0xFFF0A23A)
+            : const Color(0xFF7BD35A),
+    );
   }
 
   void _drawSpit(Canvas c, ShopLayout g) {
@@ -164,10 +269,11 @@ class GamePainter extends CustomPainter {
     final crusts = <Rect>[];
     final crustAlpha = <double>[];
     // Leerer Spieß: nur noch die Stange.
-    final meatRows = s.spitEmpty ? 0 : rows;
+    final scale = s.shownMeatScale;
+    final meatRows = scale == 0 ? 0 : rows;
     for (var k = 0; k < meatRows; k++) {
       final y0 = g.rowY(k, rows), y1 = g.rowY(k + 1, rows);
-      final r0 = s.spitRadiusAt(y0), r1 = s.spitRadiusAt(y1);
+      final r0 = g.radiusAt(y0) * scale, r1 = g.radiusAt(y1) * scale;
       for (var j = 0; j < n; j++) {
         var a = wrapAngle(j * step + s.rot);
         var b = a + step;
@@ -263,7 +369,7 @@ class GamePainter extends CustomPainter {
       ..strokeWidth = 1.5
       ..color = const Color.fromRGBO(70, 35, 15, .22);
     for (var k = 3; art == null && k < meatRows; k += 4) {
-      final y1 = g.rowY(k + 1, rows), r1 = s.spitRadiusAt(y1);
+      final y1 = g.rowY(k + 1, rows), r1 = g.radiusAt(y1) * scale;
       c.drawArc(
         Rect.fromCenter(
           center: Offset(cx, y1),
@@ -296,7 +402,7 @@ class GamePainter extends CustomPainter {
     }
 
     // Oberseite und obere Platte
-    final rTop = g.rt * s.meatScale;
+    final rTop = g.rt * scale;
     if (rTop > 0 && art == null) {
       _ellipse(
         c,

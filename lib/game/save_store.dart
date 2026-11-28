@@ -13,6 +13,7 @@ class SaveData {
     this.meatLeft = 1,
     this.stock = 0,
     this.farms = const [],
+    this.farmVisited = false,
     this.spits = 0,
     this.playerName = '',
   });
@@ -45,6 +46,7 @@ class SaveData {
 
   /// Fortschritt je Farm in Sekunden.
   final List<double> farms;
+  final bool farmVisited;
 
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
@@ -58,34 +60,41 @@ class SaveData {
     'meatLeft': meatLeft,
     'stock': stock,
     'farms': farms,
+    'farmVisited': farmVisited,
     'spits': spits,
     'playerName': playerName,
   };
 
-  factory SaveData.fromJson(Map<String, dynamic> j) => SaveData(
-    doener: (j['doener'] as num?)?.toInt() ?? 0,
-    total: (j['total'] as num?)?.toInt() ?? 0,
-    levels: {
+  factory SaveData.fromJson(Map<String, dynamic> j) {
+    final levels = {
       for (final e in ((j['levels'] as Map?) ?? const {}).entries)
         if (e.key is String && e.value is num)
           e.key as String: (e.value as num).toInt(),
-    },
-    // Only pre-economy saves lack money; unsold stock must not become cash.
-    money: j.containsKey('money')
-        ? (j['money'] as num?)?.toDouble() ?? 0
-        : ((j['doener'] as num?)?.toInt() ?? 0) * 3.0,
-    satisfaction: (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
-    meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
-    stock: (j['stock'] as num?)?.toInt() ?? 0,
-    farms: [
-      for (final v in (j['farms'] as List?) ?? const [])
-        if (v is num) v.toDouble(),
-    ],
-    spits: (j['spits'] as num?)?.toInt() ?? 0,
-    playerName: normalizePlayerName(
-      j['playerName'] is String ? j['playerName'] as String : '',
-    ),
-  );
+    };
+    return SaveData(
+      doener: (j['doener'] as num?)?.toInt() ?? 0,
+      total: (j['total'] as num?)?.toInt() ?? 0,
+      levels: levels,
+      // Older saves never tracked visits; don't re-announce existing farmland.
+      farmVisited: j['farmVisited'] as bool? ?? (levels['farmland'] ?? 0) > 0,
+      // Only pre-economy saves lack money; unsold stock must not become cash.
+      money: j.containsKey('money')
+          ? (j['money'] as num?)?.toDouble() ?? 0
+          : ((j['doener'] as num?)?.toInt() ?? 0) * 3.0,
+      satisfaction:
+          (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
+      meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
+      stock: (j['stock'] as num?)?.toInt() ?? 0,
+      farms: [
+        for (final v in (j['farms'] as List?) ?? const [])
+          if (v is num) v.toDouble(),
+      ],
+      spits: (j['spits'] as num?)?.toInt() ?? 0,
+      playerName: normalizePlayerName(
+        j['playerName'] is String ? j['playerName'] as String : '',
+      ),
+    );
+  }
 }
 
 /// Lokaler Spielstand (SharedPreferences, im Web localStorage).
