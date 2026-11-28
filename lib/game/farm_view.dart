@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm.dart';
+import 'farm/herd.dart';
+import 'farm/herd_view.dart';
 import 'farm_gate_view.dart';
 import 'game_state.dart';
 
@@ -57,64 +59,93 @@ class FarmMeadow extends StatelessWidget {
             Positioned.fill(
               child: Padding(
                 padding: insets,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        label: FarmText.status(
-                          game.farmAnimals,
-                          c.farmAnimalCapacity,
-                          waiting: waiting,
-                        ),
-                        child: CustomPaint(
-                          key: const ValueKey('farm-scene'),
-                          size: Size.infinite,
-                          painter: FarmScenePainter(
-                            stage: stage,
-                            housings: c.housingCount,
-                            animals: game.farmAnimals,
-                            time: game.time,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _chip(
-                          FarmText.stageName(stage),
-                          const Color(0xE61B1512),
-                          const Color(0xFFB8F08F),
-                        ),
-                        _chip(
-                          FarmText.animals(
+                child: LayoutBuilder(
+                  builder: (context, box) => Column(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          label: FarmText.status(
                             game.farmAnimals,
                             c.farmAnimalCapacity,
+                            waiting: waiting,
                           ),
-                          const Color(0xE61B1512),
-                          const Color(0xFFF3E6D6),
+                          child: LayoutBuilder(
+                            builder: (context, box) {
+                              final pen = FarmScenePainter.penRect(box.biggest)
+                                  .deflate(8);
+                              return Stack(
+                                children: [
+                                  Positioned.fill(
+                                    child: CustomPaint(
+                                      key: const ValueKey('farm-scene'),
+                                      painter: FarmScenePainter(
+                                        stage: stage,
+                                        housings: c.housingCount,
+                                        animals: game.farmAnimals,
+                                        time: game.time,
+                                      ),
+                                    ),
+                                  ),
+                                  // Die Tiere laufen im Gehege herum.
+                                  Positioned.fromRect(
+                                    rect: pen,
+                                    child: HerdView(
+                                      herd: game.herd,
+                                      frame: frame,
+                                      animalTier: c.animalTier,
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
-                        _chip(
-                          waiting ? FarmText.waiting : FarmText.countdown(left),
-                          waiting
-                              ? const Color(0xFFE0703A)
-                              : const Color(0xE61B1512),
-                          const Color(0xFFF3E6D6),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                      height: FarmGateView.height,
-                      child: FarmGateView(
-                        game: game,
-                        frame: frame,
-                        onCollect: onCollect,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          _chip(
+                            FarmText.stageName(stage),
+                            const Color(0xE61B1512),
+                            const Color(0xFFB8F08F),
+                          ),
+                          _chip(
+                            FarmText.animals(
+                              game.farmAnimals,
+                              c.farmAnimalCapacity,
+                            ),
+                            const Color(0xE61B1512),
+                            const Color(0xFFF3E6D6),
+                          ),
+                          _chip(
+                            waiting
+                                ? FarmText.waiting
+                                : FarmText.countdown(left),
+                            waiting
+                                ? const Color(0xFFE0703A)
+                                : const Color(0xE61B1512),
+                            const Color(0xFFF3E6D6),
+                          ),
+                        ],
+                      ),
+                      SizedBox(
+                        // Auf sehr kleinen Bildschirmen wird das Tor flacher,
+                        // damit Farm und Anzeigen noch Platz haben.
+                        height: (box.maxHeight - 100).clamp(
+                          0.0,
+                          FarmGateView.height,
+                        ),
+                        child: FarmGateView(
+                          game: game,
+                          frame: frame,
+                          onCollect: onCollect,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -463,9 +494,9 @@ class FarmScenePainter extends CustomPainter {
 
   /// Das Gehege, in dem die Tiere herumlaufen, in einer Szene der Größe [s].
   static Rect penRect(Size s) => Rect.fromLTWH(
-    s.width * 0.02,
+    s.width * penLeftFraction,
     s.height * 0.55,
-    s.width * 0.96,
+    s.width * penWidthFraction,
     s.height * 0.43,
   );
 
@@ -497,7 +528,6 @@ class FarmScenePainter extends CustomPainter {
     // ---- Gehege ----
     final pen = penRect(s);
     _pen(c, pen);
-    paintFarmAnimals(c, pen.deflate(8), animals, time, stage);
   }
 
   void _housing(Canvas c, double x, double y, double bw, double bh, int i) {
@@ -833,62 +863,4 @@ class FarmScenePainter extends CustomPainter {
       old.stage != stage ||
       old.housings != housings ||
       old.animals != animals;
-}
-
-/// Platzhalter-Tiere: kleine Tiere, die im Gehege [pen] auf festen Bahnen
-/// herumlaufen. Die richtigen Tiere mit Kollisionen und Geburten ersetzen
-/// diese Funktion.
-void paintFarmAnimals(Canvas c, Rect pen, int count, double time, int stage) {
-  if (count <= 0 || pen.width <= 0 || pen.height <= 0) return;
-  final r = _Rng(97);
-  final size = math.max(5.0, math.min(11.0, pen.height / 7));
-  final body = Paint()..color = const Color(0xFFF6F1E7);
-  final shade = Paint()..color = const Color(0x33000000);
-  final leg = Paint()
-    ..color = const Color(0xFF5A4636)
-    ..strokeWidth = 1.4;
-  for (var i = 0; i < count; i++) {
-    final sx = 0.15 + r.next() * 0.3, sy = 0.2 + r.next() * 0.3;
-    final px = r.next() * math.pi * 2, py = r.next() * math.pi * 2;
-    final fx = 0.5 + 0.45 * math.sin(time * sx + px);
-    final fy = 0.5 + 0.42 * math.sin(time * sy + py);
-    final o = Offset(
-      pen.left + size + (pen.width - size * 2) * fx,
-      pen.top + size + (pen.height - size * 2) * fy,
-    );
-    final dir = math.cos(time * sx + px) >= 0 ? 1.0 : -1.0;
-    final step = math.sin(time * 8 + i) * size * 0.15;
-    c.drawOval(
-      Rect.fromCenter(
-        center: o + Offset(0, size * 0.75),
-        width: size * 1.8,
-        height: size * 0.4,
-      ),
-      shade,
-    );
-    c.drawLine(
-      o + Offset(-size * 0.4, 0),
-      o + Offset(-size * 0.4 + step, size * 0.7),
-      leg,
-    );
-    c.drawLine(
-      o + Offset(size * 0.4, 0),
-      o + Offset(size * 0.4 - step, size * 0.7),
-      leg,
-    );
-    c.drawOval(
-      Rect.fromCenter(center: o, width: size * 1.6, height: size * 1.05),
-      body,
-    );
-    c.drawCircle(
-      o + Offset(dir * size * 0.85, -size * 0.25),
-      size * 0.38,
-      body,
-    );
-    c.drawCircle(
-      o + Offset(dir * size * 1.0, -size * 0.32),
-      size * 0.08,
-      Paint()..color = const Color(0xFF1B1512),
-    );
-  }
 }

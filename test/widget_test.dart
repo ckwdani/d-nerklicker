@@ -405,7 +405,7 @@ void main() {
     await store.save(
       const SaveData(
         levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'farmland': 1},
-        farmSpits: 1,
+        gateSpits: 1,
       ),
     );
     await tester.pumpWidget(DoenerklickerApp(store: store));
@@ -422,9 +422,11 @@ void main() {
     expect(rect.right, lessThan(550));
     expect(find.text('Farm-Upgrades'), findsOneWidget);
     expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('farm-collect')));
+    // Der Spieß liegt am Ausgang des Tors und wird angetippt.
+    await tester.tap(find.byKey(const ValueKey('gate-spit-0')));
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.textContaining('1 auf Lager'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-spit-0')), findsNothing);
     // Klick daneben in die Bude schließt die Wiese.
     await tester.tapAt(const Offset(800, 400));
     for (var i = 0; i < 25; i++) {

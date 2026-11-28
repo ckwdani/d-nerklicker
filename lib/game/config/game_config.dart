@@ -193,11 +193,13 @@ class GameConfig {
   /// So viele Tiere mehr fasst jede weitere Behausung.
   final int farmAnimalsPerHousing;
 
-  /// So viele Tiere stehen auf der Farm, wenn man sie kauft.
+  /// So viele Tiere stehen auf der Farm, wenn man sie kauft. So viele
+  /// bleiben auch immer als Zuchttiere da und laufen nicht ins Tor.
   final int farmStartAnimals;
 
-  /// Übergang bis zu den Geburten: alle so viele Sekunden kommt ein Tier
-  /// dazu, solange Platz ist. 0 schaltet das aus.
+  /// Hat die Farm weniger als [farmStartAnimals] Tiere (zu wenige zum
+  /// Vermehren), kommt alle so viele Sekunden eins dazu. 0 schaltet das aus.
+  /// Sonst wächst die Herde nur durch Geburten.
   final double farmAnimalArrivalInterval;
 
   /// Ab welcher Produktivität ([farmProductivity]) die Farm die nächste

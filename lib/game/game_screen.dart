@@ -745,8 +745,9 @@ class _GameScreenState extends State<GameScreen>
             child: FarmMeadow(
               game: _game,
               frame: _frame,
-              // Oben Platz für HUD und Farm-Aushang.
-              insets: const EdgeInsets.fromLTRB(10, 226, 10, 84),
+              // Oben Platz für HUD und Farm-Aushang, unten für Spieß-Anzeige und
+              // Knöpfe, damit das Tor frei bleibt.
+              insets: const EdgeInsets.fromLTRB(10, 226, 10, 160),
               onCollect: (id) {
                 final n = _game.collectGateSpit(id);
                 if (n > 0) HapticFeedback.mediumImpact();

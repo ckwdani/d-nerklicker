@@ -23,7 +23,7 @@ class FarmGateView extends StatelessWidget {
   /// Wird mit der [GateSpit.id] des angetippten Spießes aufgerufen.
   final void Function(int spitId) onCollect;
 
-  /// Höhe des Streifens.
+  /// Höhe des Streifens, wenn genug Platz ist.
   static const height = 150.0;
 
   @override
@@ -31,7 +31,7 @@ class FarmGateView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final geo = GateGeometry(
-          Size(box.maxWidth, height),
+          Size(box.maxWidth, box.maxHeight.isFinite ? box.maxHeight : height),
           game.config.gateOutputCapacity,
         );
         return ValueListenableBuilder<int>(

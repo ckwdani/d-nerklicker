@@ -2,12 +2,20 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:doenerklicker/game/config.dart';
+import 'package:doenerklicker/game/config/herd_config.dart';
 import 'package:doenerklicker/game/game_state.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-GameState newGame() {
-  final g = GameState(random: math.Random(1));
+/// Herde ohne Liebe: keine zufälligen Geburten in Tests, die Spieße zählen.
+const noLove = HerdConfig(loveChance: 0);
+
+GameState newGame({int gateSpits = 0, HerdConfig herd = herdConfig}) {
+  final g = GameState(
+    random: math.Random(1),
+    gateSpits: gateSpits,
+    herdConfig: herd,
+  );
   g.layout = ShopLayout.fromSize(const Size(400, 850));
   return g;
 }
@@ -357,8 +365,9 @@ void main() {
     expect(baseConfig.knifeWidthPerLevel, 0.04);
   });
 
-  test('Farmland gibt eine Farm, die Grundherde liefert alle 3 min', () {
-    final g = newGame();
+  test('Farmland gibt eine Farm, die Grundherde schickt alle 3 min ein Tier '
+      'ins Tor', () {
+    final g = newGame(herd: noLove);
     g.money = 1e9;
     expect(g.buyUpgrade('farmland'), isFalse);
     expect(g.buyUpgrade(housingUpgradeId), isFalse);
@@ -369,6 +378,7 @@ void main() {
     expect(g.buyUpgrade('farmland'), isFalse);
     expect(g.config.farmOwned, isTrue);
     expect(g.farmAnimals, baseConfig.farmStartAnimals);
+    expect(g.herd.capacity, g.config.farmAnimalCapacity);
     expect(baseConfig.farmInterval, 180);
     // Für den Test feste Grundherde, ohne zulaufende Tiere.
     g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
@@ -377,22 +387,101 @@ void main() {
     for (var t = 0; t < 179; t++) {
       g.update(1);
     }
-    expect(g.farmReady, 0);
-    expect(g.collectFarm(), 0);
+    expect(g.gate.walkers, isEmpty);
     g.update(1);
-    expect(g.farmReady, 1);
-    // Die Farm hält nur farmSpitStorage Spieße, bis man sie abholt.
-    for (var t = 0; t < 2000; t++) {
+    // Ein Tier verlässt die Herde und läuft los, die Farm fängt von vorn an.
+    expect(g.gate.walkers, hasLength(1));
+    expect(g.farmAnimals, baseConfig.farmBaseAnimals - 1);
+    expect(g.farmProgress, 0);
+    final c = g.config;
+    for (var t = 0; t < c.gateWalkSeconds + c.gateProcessSeconds; t++) {
       g.update(1);
     }
-    expect(g.farmReady, baseConfig.farmSpitStorage);
-    expect(g.farmProgress, 1);
-    expect(g.collectFarm(), baseConfig.farmSpitStorage);
-    expect(g.spits, baseConfig.farmSpitStorage);
-    expect(g.farmProgress, 0);
+    expect(g.gate.output, hasLength(c.gateSpitsPerAnimal));
+    expect(g.gateHasSpits, isTrue);
+    expect(g.spits, 0);
+    final id = g.gate.output.first.id;
+    expect(g.collectGateSpit(id), 1);
+    expect(g.collectGateSpit(id), 0);
+    expect(g.spits, 1);
     expect(g.buyUpgrade('farmbesser'), isTrue);
     expect(g.config.farmInterval, closeTo(180 / 1.25, 1e-9));
     expect(g.config.farmSpeedLevel, 1);
+  });
+
+  test('Die letzten Tiere bleiben als Zuchttiere auf der Farm', () {
+    final g = newGame(herd: noLove)..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
+    for (var t = 0; t < 3000; t++) {
+      g.update(1);
+    }
+    expect(g.farmAnimals, g.config.farmStartAnimals);
+    expect(g.gate.walkers, isEmpty);
+  });
+
+  test('Ist der Ausgang am Tor voll, warten die Tiere', () {
+    final g = newGame(herd: noLove)..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    g.applyConfig(
+      g.config.copyWith(
+        housingLevel: 5,
+        farmInterval: 1,
+        farmAnimalArrivalInterval: 0,
+        gateWalkSeconds: 1,
+        gateProcessSeconds: 1,
+        gateOutputCapacity: 3,
+      ),
+    );
+    g.addFarmAnimals(20);
+    for (var t = 0; t < 40; t++) {
+      g.update(0.5);
+    }
+    expect(g.gate.output, hasLength(3));
+    expect(g.gate.walkers, isEmpty);
+    expect(g.farmWaiting, isTrue);
+    expect(g.collectAllGateSpits(), 3);
+    expect(g.spits, 3);
+    g.update(0.5);
+    expect(g.gate.walkers, hasLength(1));
+    expect(g.farmWaiting, isFalse);
+  });
+
+  test('Spieße am Tor überstehen Speichern und Laden', () {
+    final g = GameState(
+      config: baseConfig.copyWith(farmOwned: true),
+      gateSpits: 2,
+    );
+    expect(g.gate.output, hasLength(2));
+    expect(g.gate.pending(g.config), 2);
+    g.gate.send();
+    expect(g.gate.pending(g.config), 2 + g.config.gateSpitsPerAnimal);
+    g.reset();
+    expect(g.gate.pending(g.config), 0);
+  });
+
+  test('Geburten füllen die Farm, nie über die Kapazität', () {
+    final g = newGame(herd: const HerdConfig(loveChance: 1))..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    // Keine Tiere ins Tor, damit nur Geburten zählen.
+    g.applyConfig(
+      g.config.copyWith(farmAnimalArrivalInterval: 0, farmInterval: 1e9),
+    );
+    for (var t = 0; t < 6000 && g.herd.births == 0; t++) {
+      g.update(0.05);
+    }
+    expect(g.herd.births, greaterThan(0));
+    expect(g.farmAnimals, greaterThan(g.config.farmStartAnimals));
+    expect(g.farmAnimals, lessThanOrEqualTo(g.config.farmAnimalCapacity));
   });
 
   test('Behausungen erhöhen die Tierkapazität', () {
@@ -417,25 +506,29 @@ void main() {
     expect(g.removeFarmAnimals(3), 3);
     expect(g.removeFarmAnimals(1000), g.config.farmAnimalCapacity - 4 - 3);
     expect(g.farmAnimals, 0);
-    // Ohne Tiere entsteht kein Spieß.
+    // Ohne Tiere läuft keins ins Tor.
     g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
     g.update(1000);
-    expect(g.farmReady, 0);
+    expect(g.gate.walkers, isEmpty);
+    expect(g.gate.output, isEmpty);
   });
 
-  test('Tiere laufen bis zur Kapazität zu', () {
-    final g = newGame()..money = 1e9;
+  test('Zu wenige Tiere zum Vermehren: es laufen welche zu', () {
+    final g = newGame(herd: noLove)..money = 1e9;
     for (final u in upgrades) {
       g.levels[u.id] = nextTierUnlockLevel;
     }
     g.buyUpgrade('farmland');
+    g.removeFarmAnimals(100);
+    expect(g.farmAnimals, 0);
     final every = g.config.farmAnimalArrivalInterval;
     g.update(every + 0.01);
-    expect(g.farmAnimals, g.config.farmStartAnimals + 1);
+    expect(g.farmAnimals, 1);
     for (var t = 0; t < 100; t++) {
       g.update(every);
     }
-    expect(g.farmAnimals, g.config.farmAnimalCapacity);
+    // Danach sorgen Geburten für Nachschub.
+    expect(g.farmAnimals, g.config.farmStartAnimals);
   });
 
   test('Optikstufe der Farm folgt der Produktivität', () {
@@ -577,7 +670,7 @@ void main() {
         levels: {'messer': 2},
         farmAnimals: 7,
         farmTimer: 12.5,
-        farmSpits: 2,
+        gateSpits: 2,
         spits: 3,
         money: 12.5,
         satisfaction: 40,
@@ -593,7 +686,7 @@ void main() {
     expect(d.levels, {'messer': 2});
     expect(d.farmAnimals, 7);
     expect(d.farmTimer, 12.5);
-    expect(d.farmSpits, 2);
+    expect(d.gateSpits, 2);
     expect(d.spits, 3);
     expect(d.stock, 2);
   });
