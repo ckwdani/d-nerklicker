@@ -4,6 +4,7 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 
 ## Prototyp
 
+- Beim ersten Start wählst du einen Namen mit maximal 12 Zeichen. Er wird lokal gespeichert und ersetzt „Babo“ im Ladenschild; der Slogan lautet „Beste Döner“. Ein Spielneustart behält den Namen.
 - Der Spieß dreht sich vor dem Grill. Zieh mit dem Finger von oben nach unten über das Fleisch, um zu schneiden.
 - Ein Schnitt mit genug braunem Fleisch ergibt einen Dürüm, der zur Theke fliegt.
   Die Kasse zeigt den tatsächlichen Verkaufserlös in Euro.
@@ -16,21 +17,30 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 - Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
 - Upgrades rechts (auf dem Handy als Schublade): Schnellere Drehung (+20 % je Stufe), Besseres Heating (+30 % Hitze je Stufe), Besseres Messer (+1 Dürüm pro Schnitt je Stufe, Stufe 6 ist golden und lässt das Messer stattdessen in beide Richtungen schneiden). Die Stufen sind offen, jede kostet mehr (×2,2 bzw. ×2,3). Sind alle drei auf Stufe 5, wird „Bessere Zutaten“ freigeschaltet: 6 Stufen (Salat, Tomaten, Gurken, Knoblauch-, Scharfe und Kräutersauce), jede steht danach vorn in der Zutatenbar, gibt fest +10 Zufriedenheit und macht jeden Schnitt um 10 % zufriedenstellender. Preis 400 €, ×1,8 je Stufe. Ebenfalls dann frei: „Farmland“ (1.500 €). Danach öffnet der Farms-Knopf links oben eine Wiese, die von links hereinfährt (der Spieß bleibt am Rand sichtbar). Jede Farm lässt alle 3 min einen Dönerspieß wachsen, den man antippt; Spieße auf Lager ersetzen einen leeren Spieß gratis. Auf der Wiese zeigt die Upgrade-Leiste nur „Weitere Farm“ (500 €, ×1,6, max. 12 Farms) und „Bessere Farmen“ (300 €, ×2, je Stufe +25 % Tempo). Das Messer macht den Schnitt je Stufe 4 % breiter und nutzt den Spieß um die Hälfte des Zusatzertrags stärker ab. Wechselt das Messer die Richtung (ab 6 px), endet der Schnitt und ein neuer beginnt. Ein Klick in die Bude neben der Wiese schließt sie. Alle Werte stehen in `lib/game/config.dart`.
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).
-- Die Szene ist im Code gezeichnet; Maus, Touch und Stift nutzen im grauen Grillbereich dasselbe Messersprite aus `example art/knife.png`.
+- Die Oberfläche nutzt fotografische Ausschnitte des bereitgestellten Mockups, einzeln zusammengesetzt mit funktionierenden Schildern, Zählern und Knöpfen. Das Fleisch bleibt ein dynamisches Raster mit Fototextur; Garen, Schneiden und Verschleiß funktionieren weiter. Maus, Touch und Stift nutzen im Grillbereich dasselbe Messersprite aus `example art/knife.png`.
 
 ## Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
-| `lib/game/config.dart` | Alle Spielwerte an einer Stelle plus die Upgrades |
+| `lib/game/config.dart` | Alle Spielwerte und die erweiterbare Upgrade-Liste |
 | `lib/game/game_state.dart` | Spiellogik ohne Widgets: Garen, Treffer, Schneiden, Effekte |
 | `lib/game/game_painter.dart` | Zeichnet Spieß, Fleischspäne, Messerspur, Dürüm-Animation, Fliege |
 | `lib/game/shop_background.dart` | Schmuddelige Dönerbude als einmal gezeichnetes Bild |
 | `lib/game/game_screen.dart` | Spielschleife, Gesten, Zähler, Hinweis, Neustart |
+| `lib/game/shop_ui.dart` | Wiederverwendbare Ladenschilder, Rahmen, Kaufknöpfe und dynamisches Upgrade-Brett |
+| `lib/game/shop_art.dart` | Laden und Freigeben der fotografischen Szenenteile |
+| `lib/game/player_name_prompt.dart` | Namenseingabe mit Unicode-sicherer Längenbegrenzung |
 | `lib/game/game_audio.dart` | Begrenzte Audiokanäle, Lautstärke, Browser-Freigabe und Pausen |
 | `lib/game/save_store.dart` | Lokaler Spielstand |
 
 Spätere Upgrades verändern nur Werte in `GameConfig`, siehe Beispiel in `config.dart`.
+Ein neuer Eintrag in `upgrades` erzeugt automatisch eine weitere Karte mit Preis,
+Stufe, Wirkung und Kaufaktion. Unbekannte IDs erhalten ein neutrales Vorschaubild.
+Die Bilder in `assets/images/shop/` lassen sich bei Bedarf mit
+`python3 tool/extract_shop_art.py` aus dem Original-Mockup im Verzeichnis
+`example art` neu extrahieren (Pillow erforderlich). Das Original wird nicht
+als starres Bildschirmfoto über die Spielfläche gelegt.
 
 ## Sounds
 

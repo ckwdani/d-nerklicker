@@ -4,8 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import 'game_state.dart';
+import 'shop_art.dart';
 
-/// Kleiner deterministischer Zufall, damit die Bude bei jeder Größe gleich schmuddelig ist.
+/// Stable ingredient textures across background rebuilds.
 class _Lcg {
   _Lcg(this.seed);
   int seed;
@@ -15,209 +16,146 @@ class _Lcg {
   }
 }
 
-/// Zeichnet den statischen Hintergrund einmal in ein [ui.Picture].
-///
-/// [ingredients] Zutaten aus der Zutatenbar stehen vorn auf dem Tresen
-/// (siehe Upgrade „Bessere Zutaten“).
-ui.Picture buildShopBackground(ShopLayout g, {int ingredients = 0}) {
-  final rec = ui.PictureRecorder();
-  final c = Canvas(rec);
-  final w = g.size.width, h = g.size.height;
-  final r = _Lcg(7);
-  final p = Paint();
-
-  // Fliesenwand
-  c.drawRect(Rect.fromLTWH(0, 0, w, h), p..color = const Color(0xFFDDD5C3));
-  final ts = math.max(34.0, math.min(w, h) / 12);
-  for (var y = 0.0; y < g.counter; y += ts) {
-    for (var x = 0.0; x < w; x += ts) {
-      final v = (212 + r.next() * 14 - y / h * 30).round();
-      p.color = Color.fromARGB(255, v, v - 6, v - 18);
-      c.drawRect(Rect.fromLTWH(x + 1.5, y + 1.5, ts - 3, ts - 3), p);
-    }
-  }
-  final grout = Paint()
-    ..color = const Color(0xFF9C907A)
-    ..strokeWidth = 2;
-  for (var y = 0.0; y < g.counter; y += ts) {
-    c.drawLine(Offset(0, y), Offset(w, y), grout);
-  }
-  for (var x = 0.0; x < w; x += ts) {
-    c.drawLine(Offset(x, 0), Offset(x, g.counter), grout);
-  }
-
-  // Fett und Schmutz
-  for (var i = 0; i < 38; i++) {
-    final x = r.next() * w, y = r.next() * g.counter, s = 10 + r.next() * 70;
-    final a = 0.10 + r.next() * 0.15;
-    c.drawRect(
-      Rect.fromLTWH(x - s, y - s, s * 2, s * 2),
-      Paint()
-        ..shader = ui.Gradient.radial(Offset(x, y), s, [
-          Color.fromRGBO(120, 85, 40, a),
-          const Color.fromRGBO(120, 85, 40, 0),
-        ]),
-    );
-  }
-
-  // Fettschleier rund um den Grill
-  c.drawRect(
-    Rect.fromLTWH(0, 0, w, h),
-    Paint()
-      ..shader = ui.Gradient.radial(
-        Offset(g.cx, g.top),
-        g.rt * 4,
-        const [Color.fromRGBO(70, 45, 20, .35), Color.fromRGBO(70, 45, 20, 0)],
-        const [0.25, 1],
-      ),
+/// Static photographic pieces only. Sign, money, upgrades and meat stay live.
+ui.Picture buildShopBackground(
+  ShopLayout g, {
+  ShopArt? art,
+  int ingredients = 0,
+}) {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final full = Offset.zero & g.size;
+  canvas.drawRect(full, Paint()..color = const Color(0xFF30251D));
+  final header = Rect.fromLTWH(0, 0, g.size.width, g.headerHeight);
+  final footer = Rect.fromLTWH(
+    0,
+    g.size.height - g.footerHeight,
+    g.size.width,
+    g.footerHeight,
   );
-
-  // Fettläufer
-  final drip = Paint()..color = const Color.fromRGBO(110, 75, 30, .25);
-  for (var i = 0; i < 14; i++) {
-    final x = r.next() * w, y = r.next() * g.counter * 0.7;
-    drip.strokeWidth = 1 + r.next() * 2.5;
-    c.drawLine(
-      Offset(x, y),
-      Offset(x + (r.next() - .5) * 4, y + 20 + r.next() * 80),
-      drip,
-    );
-  }
-
-  // Grillgehäuse hinter dem Spieß
-  final grill = g.skewerZone;
-  final gy = grill.top;
-  c.drawRRect(
-    RRect.fromRectAndRadius(grill, const Radius.circular(10)),
-    p..color = const Color(0xFF3A3836),
-  );
-  c.drawRRect(
-    RRect.fromRectAndRadius(grill.deflate(6), const Radius.circular(7)),
-    p..color = const Color(0xFF55524E),
-  );
-
-  // Menütafel
-  final mw = math.min(w * 0.94, 900.0);
-  final mx = (w - mw) / 2, my = h * 0.02 + 76;
-  final mh = math.min(math.max(54.0, h * 0.1), gy - 8 - my);
-  if (w > 300 && mh >= 44) {
-    final board = RRect.fromRectAndRadius(
-      Rect.fromLTWH(mx, my, mw, mh),
-      const Radius.circular(8),
-    );
-    c.drawRRect(board, p..color = const Color(0xFF1C1A1A));
-    c.drawRRect(
-      board,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = const Color(0xFF4A4040),
-    );
-    const items = [
-      ['Döner', '6,00'],
-      ['Dürüm', '6,50'],
-      ['Lahmacun', '4,50'],
-      ['Ayran', '1,50'],
-    ];
-    final fs = math.min(20.0, mw / 26);
-    for (var i = 0; i < items.length; i++) {
-      final x = mx + mw * (i + 0.5) / items.length;
-      // Eine Lampe flackert schon länger nicht mehr.
-      final nameColor = i == 2
-          ? const Color(0xFFA89F7F)
-          : const Color(0xFFFFF1C9);
-      _text(c, items[i][0], Offset(x, my + mh * 0.34), fs, nameColor);
-      _text(
-        c,
-        '${items[i][1]} €',
-        Offset(x, my + mh * 0.7),
-        fs,
-        const Color(0xFFF0A23A),
-      );
-    }
-  }
-
-  // Theke
-  c.drawRect(
-    Rect.fromLTWH(0, g.counter, w, h - g.counter),
-    p..color = const Color(0xFF8E2B22),
-  );
-  for (var x = 0.0; x < w; x += ts) {
-    p.color = Color.fromRGBO(0, 0, 0, 0.05 + r.next() * 0.08);
-    c.drawRect(Rect.fromLTWH(x, g.counter, 1.5, h), p);
-  }
-  c.drawRect(
-    Rect.fromLTWH(0, g.counter - 14, w, 30),
-    Paint()
+  if (art == null) {
+    final paint = Paint()
       ..shader = ui.Gradient.linear(
-        Offset(0, g.counter - 14),
-        Offset(0, g.counter + 16),
-        const [Color(0xFFD9DCDE), Color(0xFF9EA3A7), Color(0xFF5E6266)],
-        const [0, .5, 1],
-      ),
-  );
-  final scratch = Paint()
-    ..color = const Color.fromRGBO(255, 255, 255, .25)
-    ..strokeWidth = 1;
-  for (var i = 0; i < 40; i++) {
-    final x = r.next() * w;
-    c.drawLine(
-      Offset(x, g.counter - 12 + r.next() * 20),
-      Offset(x + 20 + r.next() * 50, g.counter - 12 + r.next() * 20),
-      scratch,
+        Offset.zero,
+        Offset(0, g.headerHeight),
+        const [Color(0xFFFFDA28), Color(0xFFE5AA05)],
+      );
+    canvas.drawRect(header, paint);
+    canvas.drawRect(footer, paint);
+    if (ingredients > 0) _ingredientBar(canvas, g, ingredients, _Lcg(7));
+    return recorder.endRecording();
+  }
+
+  void image(ui.Image image, Rect destination, {Rect? source}) {
+    canvas.drawImageRect(
+      image,
+      source ??
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      destination,
+      Paint()..filterQuality = FilterQuality.medium,
     );
   }
 
-  // Soßenflaschen
-  final bx = math.min(w * 0.14, g.cx - g.rt * 2.2);
-  if (bx > 30) {
-    _bottle(
-      c,
-      bx,
-      g.counter - 14,
-      const Color(0xFFF4F1E8),
-      const Color(0xFFCFC9B8),
-    );
-    _bottle(
-      c,
-      bx + 34,
-      g.counter - 14,
-      const Color(0xFFD33B2A),
-      const Color(0xFF9E2416),
-    );
+  void yellow(Rect bounds) {
+    canvas.save();
+    canvas.clipRect(bounds);
+    // Repeated photo grain rather than stretching a 35px patch across a sign.
+    for (var x = bounds.left; x < bounds.right; x += 105) {
+      image(art.yellow, Rect.fromLTWH(x, bounds.top, 105, bounds.height));
+    }
+    canvas.restore();
   }
 
-  // Abtropfschale
-  c.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(g.cx - g.rt * 1.2, g.counter - 30, g.rt * 2.4, 18),
-      const Radius.circular(5),
+  yellow(header);
+  yellow(footer);
+  if (g.isWide) {
+    image(art.menu, g.menuBounds);
+    final sidebar = Rect.fromLTRB(
+      g.stageBounds.right,
+      g.headerHeight,
+      g.size.width,
+      g.stageBounds.bottom,
+    );
+    canvas.save();
+    canvas.clipRect(sidebar);
+    for (var y = sidebar.top; y < sidebar.bottom; y += 48) {
+      image(art.metal, Rect.fromLTWH(sidebar.left, y, sidebar.width, 48));
+    }
+    canvas.restore();
+  }
+
+  // Source framing aligns the original grill centre and tray to layout geometry.
+  image(art.scene, g.stageBounds);
+  // A narrow stone counter continues across the entire kiosk, not just stage.
+  final stoneHeight = g.stageBounds.height * 0.079;
+  image(
+    art.counter,
+    Rect.fromLTWH(
+      0,
+      g.stageBounds.bottom - stoneHeight,
+      g.size.width,
+      stoneHeight,
     ),
-    p..color = const Color(0xFF6D7276),
-  );
-  c.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(g.cx - g.rt * 1.1, g.counter - 28, g.rt * 2.2, 7),
-      const Radius.circular(3),
-    ),
-    p..color = const Color(0xFF4B3220),
   );
 
-  if (ingredients > 0) _ingredientBar(c, g, ingredients, r);
-
-  return rec.endRecording();
+  // Steel structural beams keep the supplied kiosk's framed shopfront language.
+  final beam = (g.headerHeight * 0.16).clamp(12.0, 32.0);
+  image(art.metal, Rect.fromLTWH(0, header.bottom - beam, g.size.width, beam));
+  image(art.metal, Rect.fromLTWH(0, 0, g.size.width, 7));
+  for (final x
+      in g.isWide
+          ? [
+              0.0,
+              g.menuBounds.right - 7,
+              g.stageBounds.right - 5,
+              g.size.width - 7,
+            ]
+          : [0.0, g.size.width - 7]) {
+    image(art.metal, Rect.fromLTWH(x, header.bottom, 7, g.stageBounds.height));
+  }
+  final stripe = Path()
+    ..moveTo(0, footer.top + footer.height * 0.61)
+    ..quadraticBezierTo(
+      g.size.width * 0.55,
+      footer.top + footer.height,
+      g.size.width,
+      footer.top + footer.height * 0.63,
+    )
+    ..lineTo(g.size.width, g.size.height)
+    ..lineTo(0, g.size.height)
+    ..close();
+  canvas.drawPath(stripe, Paint()..color = const Color(0xFFB31D21));
+  // Keep surface grain visible through the red enamel band.
+  canvas.save();
+  canvas.clipPath(stripe);
+  canvas.saveLayer(footer, Paint()..blendMode = BlendMode.modulate);
+  yellow(footer);
+  canvas.restore();
+  canvas.restore();
+  if (ingredients > 0) _ingredientBar(canvas, g, ingredients, _Lcg(7));
+  return recorder.endRecording();
 }
 
 /// Kühltheke vorn im Tresen: Edelstahlwanne mit Gastro-Behältern, von oben.
 void _ingredientBar(Canvas c, ShopLayout g, int count, _Lcg r) {
-  final w = g.size.width, h = g.size.height;
-  final front = h - g.counter - 16;
-  final ih = math.min(62.0, front * 0.42);
-  if (ih < 18) return;
-  final iw = math.min(70.0, math.min(ih * 1.15, (w - 24) / count - 6));
+  final stage = g.stageBounds;
+  // Scale the complete bar, including rims, onto the visible stone above footer.
+  const ih = 34.0, iw = 46.0;
   const gap = 6.0;
   final total = count * iw + (count - 1) * gap;
-  final x0 = g.cx - total / 2, y0 = g.counter + 22;
+  final scale = math.min(
+    1.0,
+    math.min(
+      (stage.width - 24) / (total + 16),
+      stage.height * 0.079 / (ih + 16),
+    ),
+  );
+  if (scale <= 0) return;
+  c.save();
+  c.clipRect(stage);
+  c.translate(stage.center.dx, stage.bottom - 2 * scale);
+  c.scale(scale);
+  final x0 = -total / 2, y0 = -ih - 6;
   // Wanne
   c.drawRRect(
     RRect.fromRectAndRadius(
@@ -243,6 +181,7 @@ void _ingredientBar(Canvas c, ShopLayout g, int count, _Lcg r) {
     _fillIngredient(c, i, inner, r);
     c.restore();
   }
+  c.restore();
 }
 
 void _fillIngredient(Canvas c, int kind, Rect a, _Lcg r) {
@@ -345,40 +284,4 @@ void _fillIngredient(Canvas c, int kind, Rect a, _Lcg r) {
         Paint()..color = const Color(0x55FFFFFF),
       );
   }
-}
-
-void _bottle(Canvas c, double x, double y, Color body, Color band) {
-  final p = Paint()..color = body;
-  c.drawRRect(
-    RRect.fromRectAndRadius(
-      Rect.fromLTWH(x - 12, y - 58, 24, 58),
-      const Radius.circular(7),
-    ),
-    p,
-  );
-  c.drawPath(
-    Path()
-      ..moveTo(x - 6, y - 58)
-      ..lineTo(x, y - 76)
-      ..lineTo(x + 6, y - 58)
-      ..close(),
-    p,
-  );
-  c.drawRect(Rect.fromLTWH(x - 12, y - 24, 24, 6), Paint()..color = band);
-}
-
-void _text(Canvas c, String s, Offset center, double size, Color color) {
-  final tp = TextPainter(
-    text: TextSpan(
-      text: s,
-      style: TextStyle(
-        fontSize: size,
-        fontWeight: FontWeight.w600,
-        color: color,
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  tp.paint(c, center - Offset(tp.width / 2, tp.height / 2));
-  tp.dispose();
 }

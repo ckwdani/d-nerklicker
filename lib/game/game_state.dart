@@ -27,20 +27,58 @@ class ShopLayout {
   );
 
   factory ShopLayout.fromSize(Size s) {
-    final rt = math.min(s.width * 0.22, s.height * 0.17);
+    final wide = s.width >= 900;
+    final header = wide
+        ? (s.height * 0.195).clamp(110.0, 215.0)
+        : math.min(144.0, s.height * 0.24);
+    final footer = wide
+        ? (s.height * 0.13).clamp(80.0, 140.0)
+        : math.min(100.0, s.height * 0.17);
+    final stage = Rect.fromLTRB(
+      wide ? s.width * 0.185 : 0,
+      header,
+      wide ? s.width * 0.67 : s.width,
+      math.max(header + 1, s.height - footer),
+    );
+    final rt = math.min(stage.width * 0.19, stage.height * 0.24);
     return ShopLayout._(
       s,
-      s.width / 2,
-      s.height * 0.24,
-      s.height * 0.72,
+      stage.left + stage.width * 0.60,
+      stage.top + stage.height * 0.17,
+      stage.top + stage.height * 0.74,
       rt,
-      rt * 0.58,
-      0.16,
-      s.height * 0.79,
+      rt * 0.6842,
+      0.10,
+      stage.top + stage.height * 0.85 + 26,
     );
   }
 
   final Size size;
+
+  bool get isWide => size.width >= 900;
+  double get headerHeight => isWide
+      ? (size.height * 0.195).clamp(110.0, 215.0)
+      : math.min(144.0, size.height * 0.24);
+  double get footerHeight => isWide
+      ? (size.height * 0.13).clamp(80.0, 140.0)
+      : math.min(100.0, size.height * 0.17);
+  Rect get stageBounds => Rect.fromLTRB(
+    isWide ? size.width * 0.185 : 0,
+    headerHeight,
+    isWide ? size.width * 0.67 : size.width,
+    math.max(headerHeight + 1, size.height - footerHeight),
+  );
+  Rect get menuBounds => isWide
+      ? Rect.fromLTRB(0, headerHeight, size.width * 0.185, stageBounds.bottom)
+      : Rect.zero;
+  Rect get upgradesBounds => isWide
+      ? Rect.fromLTRB(
+          size.width * 0.67,
+          headerHeight + stageBounds.height * 0.05,
+          size.width - 24,
+          stageBounds.bottom - stageBounds.height * 0.10,
+        )
+      : Rect.zero;
 
   /// Mitte des Spießes (x).
   final double cx;

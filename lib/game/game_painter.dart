@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'game_state.dart';
+import 'shop_art.dart';
 
 /// Zeichnet Hintergrund, Spieß und alle Effekte eines Frames.
 class GamePainter extends CustomPainter {
@@ -13,14 +14,18 @@ class GamePainter extends CustomPainter {
     required this.state,
     required this.background,
     required this.reduceMotion,
+    this.art,
     required Listenable super.repaint,
   });
 
   final GameState state;
   final ui.Picture? background;
+  final ShopArt? art;
 
   Float32List _pos = Float32List(0);
   Int32List _col = Int32List(0);
+  Int32List _raw = Int32List(0);
+  Float32List _uv = Float32List(0);
   final bool reduceMotion;
 
   @override
@@ -59,7 +64,7 @@ class GamePainter extends CustomPainter {
         ],
         const [0, .5, 1],
       );
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; art == null && i < 6; i++) {
       final y = g.top + (g.bot - g.top) * (i + 0.5) / 6;
       c.drawRect(
         Rect.fromLTWH(cx - g.rt * 1.22, y - 5, g.rt * 2.44, 10),
@@ -69,26 +74,37 @@ class GamePainter extends CustomPainter {
 
     // Spießstange und untere Platte
     final p = Paint();
+    if (art != null) {
+      p.shader = ui.Gradient.linear(
+        Offset(cx - 4, 0),
+        Offset(cx + 4, 0),
+        const [Color(0xFF514C47), Color(0xFFF0EBE0), Color(0xFF7D7870)],
+        const [0, .4, 1],
+      );
+    }
     c.drawRect(
       Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.bot - g.top + g.rt * 0.6),
       p..color = const Color(0xFF9AA0A4),
     );
-    _ellipse(
-      c,
-      cx,
-      g.bot + g.rb * t + 4,
-      g.rb * 1.25,
-      g.rb * 1.25 * t + 3,
-      p..color = const Color(0xFF7D8286),
-    );
-    _ellipse(
-      c,
-      cx,
-      g.bot + g.rb * t,
-      g.rb * 1.22,
-      g.rb * 1.22 * t + 2,
-      p..color = const Color(0xFFB5BABD),
-    );
+    p.shader = null;
+    if (art == null) {
+      _ellipse(
+        c,
+        cx,
+        g.bot + g.rb * t + 4,
+        g.rb * 1.25,
+        g.rb * 1.25 * t + 3,
+        p..color = const Color(0xFF7D8286),
+      );
+      _ellipse(
+        c,
+        cx,
+        g.bot + g.rb * t,
+        g.rb * 1.22,
+        g.rb * 1.22 * t + 2,
+        p..color = const Color(0xFFB5BABD),
+      );
+    }
 
     // Fleisch: alle sichtbaren Segmente als ein Dreiecksnetz. Die Farben
     // sitzen an den Ecken und werden dazwischen weich überblendet, damit
@@ -113,14 +129,35 @@ class GamePainter extends CustomPainter {
     if (_col.length < cap) {
       _pos = Float32List(cap * 2);
       _col = Int32List(cap);
+      _raw = Int32List(cap);
+      _uv = Float32List(cap * 2);
     }
     final pos = _pos, col = _col;
     var vc = 0;
     void corner(int j, int k, double ang, double r, double y) {
       final vi = (j % n) * (rows + 1) + k;
-      pos[vc * 2] = cx + r * math.sin(ang);
-      pos[vc * 2 + 1] = y + r * t * math.cos(ang);
+      final photoRadius = art == null
+          ? r
+          : r * (1 + 0.008 * math.sin(k * 2.19) + vn[vi] * 0.008);
+      pos[vc * 2] = cx + photoRadius * math.sin(ang);
+      pos[vc * 2 + 1] =
+          y +
+          photoRadius * t * math.cos(ang) * (art != null && k == 0 ? -1 : 1);
       col[vc] = meatArgb(vd[vi], vn[vi], 0.5 + 0.5 * math.cos(ang));
+      final texture = art?.meatTexture;
+      if (texture != null) {
+        // UVs follow material columns, not screen x, so grain rotates with cuts.
+        _uv[vc * 2] = (j / n + 0.25) * texture.width;
+        _uv[vc * 2 + 1] = k / rows * texture.height;
+        final light = ((0.56 + 0.44 * math.cos(ang)) * 255).round();
+        col[vc] = (0xFF000000 | light << 16 | light << 8 | light).toSigned(32);
+        // Freshly shaved cells retain the existing raw-pink cooking feedback.
+        final alpha = ((1 - vd[vi]) * 0.88 * 255).round().clamp(0, 255);
+        _raw[vc] =
+            ((meatArgb(0, vn[vi], 0.75 + 0.25 * math.cos(ang)) & 0x00FFFFFF) |
+                    alpha << 24)
+                .toSigned(32);
+      }
       vc++;
     }
 
@@ -164,8 +201,53 @@ class GamePainter extends CustomPainter {
         ui.VertexMode.triangles,
         Float32List.sublistView(pos, 0, vc * 2),
         colors: Int32List.sublistView(col, 0, vc),
+        textureCoordinates: art == null
+            ? null
+            : Float32List.sublistView(_uv, 0, vc * 2),
       );
-      c.drawVertices(v, BlendMode.dst, Paint());
+      final texture = art?.meatTexture;
+      if (texture == null) {
+        c.drawVertices(v, BlendMode.dst, Paint());
+      } else {
+        final shader = ui.ImageShader(
+          texture,
+          TileMode.repeated,
+          TileMode.clamp,
+          Float64List.fromList([
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+          ]),
+        );
+        c.drawVertices(
+          v,
+          BlendMode.modulate,
+          Paint()
+            ..shader = shader
+            ..filterQuality = FilterQuality.medium,
+        );
+        shader.dispose();
+        final raw = ui.Vertices.raw(
+          ui.VertexMode.triangles,
+          Float32List.sublistView(pos, 0, vc * 2),
+          colors: Int32List.sublistView(_raw, 0, vc),
+        );
+        c.drawVertices(raw, BlendMode.dst, Paint());
+        raw.dispose();
+      }
       v.dispose();
     }
     for (var i = 0; i < crusts.length; i++) {
@@ -180,7 +262,7 @@ class GamePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..color = const Color.fromRGBO(70, 35, 15, .22);
-    for (var k = 3; k < meatRows; k += 4) {
+    for (var k = 3; art == null && k < meatRows; k += 4) {
       final y1 = g.rowY(k + 1, rows), r1 = s.spitRadiusAt(y1);
       c.drawArc(
         Rect.fromCenter(
@@ -196,7 +278,7 @@ class GamePainter extends CustomPainter {
     }
 
     // Randlicht vom Grill
-    for (final side in [-1.0, 1.0]) {
+    for (final side in art == null ? [-1.0, 1.0] : <double>[]) {
       final x0 = cx + side * g.rt * 0.7, x1 = cx + side * g.rt * 1.05;
       c.drawRect(
         Rect.fromLTWH(
@@ -215,7 +297,7 @@ class GamePainter extends CustomPainter {
 
     // Oberseite und obere Platte
     final rTop = g.rt * s.meatScale;
-    if (rTop > 0) {
+    if (rTop > 0 && art == null) {
       _ellipse(
         c,
         cx,
@@ -229,10 +311,18 @@ class GamePainter extends CustomPainter {
       c,
       cx,
       g.top - 3,
-      g.rt * 0.55,
-      g.rt * 0.55 * t,
+      g.rt * (art == null ? 0.55 : 0.22),
+      g.rt * (art == null ? 0.55 : 0.22) * t,
       p..color = const Color(0xFFB5BABD),
     );
+    if (art != null) {
+      p.shader = ui.Gradient.linear(
+        Offset(cx - 4, 0),
+        Offset(cx + 4, 0),
+        const [Color(0xFF514C47), Color(0xFFF0EBE0), Color(0xFF7D7870)],
+        const [0, .4, 1],
+      );
+    }
     c.drawRect(
       Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.rt * 0.42),
       p..color = const Color(0xFF9AA0A4),
@@ -332,7 +422,9 @@ class GamePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(GamePainter old) =>
-      old.background != background || old.reduceMotion != reduceMotion;
+      old.background != background ||
+      old.reduceMotion != reduceMotion ||
+      old.art != art;
 }
 
 void _ellipse(Canvas c, double x, double y, double rx, double ry, Paint p) {
