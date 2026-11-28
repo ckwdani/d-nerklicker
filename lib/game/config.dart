@@ -6,8 +6,8 @@ import 'dart:math' as math;
 
 class GameConfig {
   const GameConfig({
-    this.cols = 48,
-    this.rows = 28,
+    this.cols = 64,
+    this.rows = 36,
     this.rotSpeed = math.pi * 2 / 7,
     this.cookRate = 0.28,
     this.cutHalfWidth = 1,

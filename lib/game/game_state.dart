@@ -57,16 +57,55 @@ class ShopLayout {
   /// Oberkante der Theke.
   final double counter;
 
+  /// Abtropfschale unter dem Spieß, in der sich die Späne sammeln.
+  double get trayLeft => cx - rt * 1.1;
+  double get trayRight => cx + rt * 1.1;
+  double get trayY => counter - 26;
+
   double rowY(int k, int rows) => top + (bot - top) * k / rows;
   double radiusAt(double y) => rt + (rb - rt) * (y - top) / (bot - top);
 }
 
-class Particle {
-  Particle(this.x, this.y, this.vx, this.vy, this.rot, this.vr, this.color);
+/// Ein abgeschnittener Fleischspan: gekräuselte, unregelmäßige Form.
+class Shaving {
+  Shaving({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.rot,
+    required this.vr,
+    required this.crust,
+    required this.inner,
+    required this.outline,
+    required this.fiber,
+    required this.strokeId,
+  });
+
   double x, y, vx, vy, rot, vr;
-  final Color color;
-  double life = 2.2;
+
+  /// Farbe der gebratenen Außenseite und der saftigeren Innenseite.
+  final Color crust, inner;
+
+  /// Umriss und Faserlinie in lokalen Koordinaten (Mitte = 0,0).
+  final Path outline, fiber;
+
+  /// Zu welchem Schnitt der Span gehört.
+  final int strokeId;
+
   bool landed = false;
+
+  /// Zeit seit der Landung in der Schale.
+  double restTime = 0;
+
+  /// Ab diesem Zeitpunkt wird der Span zum Dürüm eingesammelt.
+  double? collectAt;
+
+  /// Startpunkt beim Einsammeln.
+  Offset? collectFrom;
+
+  /// Deckkraft und Größe (fürs Ausblenden und Einsammeln).
+  double alpha = 1, scale = 1;
 }
 
 class FloatText {
@@ -77,9 +116,16 @@ class FloatText {
   double t = 0;
 }
 
+/// Ein Dürüm: wartet, bis die Späne in der Schale liegen, wird daraus
+/// gerollt und fliegt dann zum Zähler.
 class Flyer {
-  Flyer(this.x, this.y);
+  Flyer(this.x, this.y, this.startAt);
   final double x, y;
+
+  /// Zeitpunkt, ab dem der Dürüm losfliegt.
+  final double startAt;
+
+  /// Fortschritt des Flugs (0..1).
   double t = 0;
 }
 
@@ -97,8 +143,9 @@ class CellHit {
 enum CutResult { scored, tooShort, tooRaw, missed }
 
 class _Stroke {
-  _Stroke(this.last);
+  _Stroke(this.last, this.id);
   Offset last;
+  final int id;
   final Map<int, double> cells = {};
   final Set<int> rows = {};
 }
@@ -113,6 +160,7 @@ class GameState {
     Set<String>? owned,
   }) : rng = random ?? math.Random(),
        owned = owned ?? {} {
+    shownDoener = doener;
     _buildGrid();
   }
 
@@ -125,7 +173,7 @@ class GameState {
   int total;
 
   /// Wert, den der Zähler gerade zeigt (springt erst hoch, wenn der Dürüm ankommt).
-  late int shownDoener = doener;
+  int shownDoener = 0;
 
   /// Garzustand je Segment: 0 = roh, 1 = durch. Index: j * rows + k.
   late Float32List done;
@@ -141,7 +189,16 @@ class GameState {
   /// Ziel der Dürüm-Animation (Mitte des Zählers), wird vom Screen gesetzt.
   Offset? counterTarget;
 
-  final List<Particle> particles = [];
+  final List<Shaving> shavings = [];
+
+  /// Position des Messers, solange geschnitten wird.
+  Offset? knife;
+
+  /// Höhe des Fleischhaufens in der Schale, je Abschnitt.
+  final Float32List pile = Float32List(_pileBuckets);
+  static const _pileBuckets = 14;
+
+  int _strokeCount = 0;
   final List<FloatText> floats = [];
   final List<Flyer> flyers = [];
   final List<TrailPoint> trail = [];
@@ -184,6 +241,8 @@ class GameState {
     shownDoener = 0;
     done.fillRange(0, done.length, 1);
     flyers.clear();
+    shavings.clear();
+    pile.fillRange(0, pile.length, 0);
   }
 
   // ---------- Zeit ----------
@@ -221,22 +280,53 @@ class GameState {
     }
   }
 
+  // Wie lange ein Span in der Schale liegen bleibt, bevor er verblasst.
+  static const restDuration = 2.5;
+  static const fadeDuration = 0.5;
+
+  // Ablauf eines gültigen Schnitts: Späne fallen und sammeln sich,
+  // liegen kurz in der Schale, werden eingesammelt und als Dürüm gerollt,
+  // dann fliegt er los.
+  static const settleDelay = 0.6;
+  static const collectDuration = 0.35;
+
+  static const gravity = 1100.0;
+
   void _updateEffects(double dt) {
     final l = layout;
-    for (var i = particles.length - 1; i >= 0; i--) {
-      final p = particles[i];
+    for (var i = shavings.length - 1; i >= 0; i--) {
+      final p = shavings[i];
+      final collect = p.collectAt;
+      if (collect != null && time >= collect && l != null) {
+        // Einsammeln: zur Mitte der Schale ziehen und kleiner werden.
+        p.collectFrom ??= Offset(p.x, p.y);
+        final k = ((time - collect) / collectDuration).clamp(0.0, 1.0);
+        final e = k * k;
+        p.x = p.collectFrom!.dx + (l.cx - p.collectFrom!.dx) * e;
+        p.y = p.collectFrom!.dy + (l.trayY - 8 - p.collectFrom!.dy) * e;
+        p.scale = 1 - 0.8 * e;
+        if (k >= 1) _removeShaving(i);
+        continue;
+      }
       if (!p.landed) {
-        p.vy += 500 * dt;
+        p.vy += gravity * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vr * dt;
-        if (l != null && p.y > l.counter - 27) {
-          p.y = l.counter - 27;
-          p.landed = true;
+        if (l != null) _tryLand(p, l);
+      } else {
+        // Liegt: Drehung beruhigt sich, Span bleibt kurz liegen.
+        p.restTime += dt;
+        if (p.collectAt == null && p.restTime > restDuration) {
+          p.alpha = 1 - (p.restTime - restDuration) / fadeDuration;
+          if (p.alpha <= 0) {
+            _removeShaving(i);
+            continue;
+          }
         }
       }
-      p.life -= dt;
-      if (p.life <= 0) particles.removeAt(i);
+      // Sicherheitsnetz, falls ein Span nie landet.
+      if (p.y > (l?.size.height ?? 1e9) + 50) shavings.removeAt(i);
     }
     trail.removeWhere((p) => time - p.time > 0.16);
     for (var i = floats.length - 1; i >= 0; i--) {
@@ -244,11 +334,65 @@ class GameState {
       if (floats[i].t > 1) floats.removeAt(i);
     }
     for (var i = flyers.length - 1; i >= 0; i--) {
+      if (time < flyers[i].startAt) continue;
       flyers[i].t += dt * 1.6;
       if (flyers[i].t >= 1) {
         flyers.removeAt(i);
         shownDoener = doener;
         onFlyerArrived?.call();
+      }
+    }
+  }
+
+  int _bucket(double x, ShopLayout l) =>
+      ((x - l.trayLeft) / (l.trayRight - l.trayLeft) * _pileBuckets)
+          .floor()
+          .clamp(0, _pileBuckets - 1);
+
+  void _tryLand(Shaving p, ShopLayout l) {
+    final inTray = p.x > l.trayLeft && p.x < l.trayRight;
+    final floor = inTray ? l.trayY - pile[_bucket(p.x, l)] : l.counter - 12;
+    if (p.y < floor) return;
+    if (inTray) {
+      // Auf dem Haufen zur niedrigeren Seite abrutschen, damit er breit wird.
+      var b = _bucket(p.x, l);
+      final bw = (l.trayRight - l.trayLeft) / _pileBuckets;
+      for (var step = 0; step < 3; step++) {
+        final lo = b > 0 ? pile[b - 1] : double.infinity;
+        final hi = b < _pileBuckets - 1 ? pile[b + 1] : double.infinity;
+        final low = math.min(lo, hi);
+        if (low >= pile[b] - 3) break;
+        b = lo <= hi ? b - 1 : b + 1;
+      }
+      p.x = l.trayLeft + (b + 0.2 + rng.nextDouble() * 0.6) * bw;
+      p.y = l.trayY - pile[b];
+    }
+    if (!inTray) p.y = floor;
+    p.landed = true;
+    p.vx = p.vy = p.vr = 0;
+    // Flach hinlegen, aber nicht ganz gerade.
+    p.rot = (p.rot % math.pi) > math.pi / 2 ? math.pi : 0;
+    p.rot += (rng.nextDouble() - 0.5) * 0.6;
+    if (inTray) {
+      final b = _bucket(p.x, l);
+      pile[b] = math.min(22.0, pile[b] + 2.2);
+      if (b > 0) pile[b - 1] = math.min(28.0, pile[b - 1] + 0.8);
+      if (b < _pileBuckets - 1) {
+        pile[b + 1] = math.min(28.0, pile[b + 1] + 0.8);
+      }
+    }
+  }
+
+  void _removeShaving(int i) {
+    final p = shavings.removeAt(i);
+    final l = layout;
+    if (l == null || !p.landed) return;
+    if (p.x > l.trayLeft && p.x < l.trayRight) {
+      final b = _bucket(p.x, l);
+      pile[b] = math.max(0.0, pile[b] - 2.2);
+      if (b > 0) pile[b - 1] = math.max(0.0, pile[b - 1] - 0.8);
+      if (b < _pileBuckets - 1) {
+        pile[b + 1] = math.max(0.0, pile[b + 1] - 0.8);
       }
     }
   }
@@ -274,7 +418,8 @@ class GameState {
   }
 
   void startCut(Offset p) {
-    _stroke = _Stroke(p);
+    _stroke = _Stroke(p, ++_strokeCount);
+    knife = p;
     trail
       ..clear()
       ..add(TrailPoint(p, time));
@@ -284,6 +429,7 @@ class GameState {
     final s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
+    knife = p;
     // Nur die Abwärtsbewegung schneidet.
     if (p.dy > s.last.dy) {
       final steps = ((p.dy - s.last.dy) / 3).ceil();
@@ -297,33 +443,81 @@ class GameState {
   void _cutAt(Offset p, _Stroke s) {
     final h = hit(p);
     if (h == null) return;
-    for (var o = -config.cutHalfWidth; o <= config.cutHalfWidth; o++) {
+    // Die Messerkante ist nicht gerade: je Zeile mal etwas breiter, mal schmaler.
+    final reach = config.cutHalfWidth + 1;
+    var sum = 0.0, count = 0;
+    for (var o = -reach; o <= reach; o++) {
       final j = (h.j + o) % cols;
       final id = j * rows + h.k;
       if (s.cells.containsKey(id)) continue;
+      final edge = o.abs() > config.cutHalfWidth;
+      // Außen nur angeschnitten, und das nicht in jeder Zeile.
+      if (edge && rng.nextDouble() < 0.45) continue;
       final d = done[id];
       s.cells[id] = d;
       s.rows.add(h.k);
-      done[id] = 0;
-      if (o == 0 || rng.nextBool()) {
-        particles.add(
-          Particle(
-            p.dx + o * 4,
-            p.dy,
-            (rng.nextDouble() - 0.5) * 60,
-            -20 - rng.nextDouble() * 40,
-            rng.nextDouble() * 3,
-            (rng.nextDouble() - 0.5) * 8,
-            meatColor(d, 0, 1),
-          ),
-        );
+      done[id] = edge ? d * (0.35 + rng.nextDouble() * 0.35) : 0;
+      sum += d;
+      count++;
+    }
+    if (count == 0) return;
+    // Ein Span pro angeschnittener Zeile, er löst sich genau am Messer.
+    _spawnShaving(p, sum / count, count, s.id);
+  }
+
+  void _spawnShaving(Offset p, double cooked, int width, int strokeId) {
+    // Breite, dünne Fleischlappen mit ausgefransten Rändern.
+    final len = 14.0 + width * 2.5 + rng.nextDouble() * 8;
+    final thick = 6.0 + rng.nextDouble() * 4;
+    final curl = (rng.nextDouble() - 0.5) * 0.6;
+    final top = <Offset>[], bottom = <Offset>[];
+    final fiber = Path();
+    const segs = 7;
+    for (var i = 0; i <= segs; i++) {
+      final t = i / segs;
+      final x = (t - 0.5) * len;
+      final y = curl * math.sin(t * math.pi) * len * 0.3;
+      // Enden rundlich, Ränder unregelmäßig.
+      final hw = thick / 2 * (0.35 + 0.65 * math.sqrt(math.sin(t * math.pi)));
+      top.add(Offset(x, y - hw * (0.75 + rng.nextDouble() * 0.5)));
+      bottom.add(Offset(x, y + hw * (0.75 + rng.nextDouble() * 0.5)));
+      final fy = y + (rng.nextDouble() - 0.5) * thick * 0.25;
+      if (i == 0) {
+        fiber.moveTo(x * 0.8, fy);
+      } else {
+        fiber.lineTo(x * 0.8, fy);
       }
     }
+    final outline = Path()..moveTo(top.first.dx, top.first.dy);
+    for (final o in top.skip(1)) {
+      outline.lineTo(o.dx, o.dy);
+    }
+    for (final o in bottom.reversed) {
+      outline.lineTo(o.dx, o.dy);
+    }
+    outline.close();
+    shavings.add(
+      Shaving(
+        x: p.dx,
+        y: p.dy,
+        // Fällt vom Spieß weg nach vorn unten, kaum zur Seite.
+        vx: (rng.nextDouble() - 0.5) * 30,
+        vy: 10 + rng.nextDouble() * 30,
+        rot: (rng.nextDouble() - 0.5) * 0.8,
+        vr: (rng.nextDouble() - 0.5) * 5,
+        crust: meatColor(cooked, -0.6, 0.92),
+        inner: meatColor(cooked * 0.55, 0.4, 1.05),
+        outline: outline,
+        fiber: fiber,
+        strokeId: strokeId,
+      ),
+    );
   }
 
   CutResult endCut() {
     final s = _stroke;
     _stroke = null;
+    knife = null;
     if (s == null || s.cells.isEmpty) return CutResult.missed;
     final avg = s.cells.values.reduce((a, b) => a + b) / s.cells.length;
     final frac = s.rows.length / rows;
@@ -338,12 +532,29 @@ class GameState {
     }
     doener += config.yieldPerCut;
     total += config.yieldPerCut;
-    flyers.add(Flyer(x, y));
+    // Die Späne sammeln sich erst kurz in der Schale, dann wird gerollt.
+    final l = layout;
+    var fall = 0.0;
+    for (final sh in shavings) {
+      if (sh.strokeId == s.id && !sh.landed && l != null) {
+        // Wie lange braucht der Span noch bis in die Schale?
+        final dy = math.max(0.0, l.trayY - sh.y);
+        final t =
+            (-sh.vy + math.sqrt(sh.vy * sh.vy + 2 * gravity * dy)) / gravity;
+        fall = math.max(fall, t);
+      }
+    }
+    final collectAt = time + fall + settleDelay;
+    for (final sh in shavings) {
+      if (sh.strokeId == s.id) sh.collectAt = collectAt;
+    }
+    final fx = l?.cx ?? x, fy = (l?.trayY ?? y) - 14;
+    flyers.add(Flyer(fx, fy, collectAt + collectDuration));
     floats.add(
       FloatText(
         '+${config.yieldPerCut}',
-        x + 30,
-        y - 10,
+        fx + 40,
+        fy - 20,
         const Color(0xFFFFD38A),
       ),
     );
