@@ -72,24 +72,24 @@ void main() {
     expect(g.endCut(), CutResult.missed);
   });
 
-  test('browning is exactly one tenth of the previous rate', () {
+  test('browning scales linearly with the configured cook rate', () {
     final slow = newGame();
     final previous = GameState(config: baseConfig.copyWith(cookRate: 0.2));
     slow.done.fillRange(0, slow.done.length, 0);
     previous.done.fillRange(0, previous.done.length, 0);
     slow.cook(1);
     previous.cook(1);
-    expect(baseConfig.cookRate, 0.02);
+    expect(baseConfig.cookRate, 0.08);
     for (var i = 0; i < slow.done.length; i++) {
-      expect(slow.done[i], closeTo(previous.done[i] / 10, 1e-8));
+      expect(slow.done[i], closeTo(previous.done[i] * 0.08 / 0.2, 1e-8));
     }
   });
 
-  test('raw meat stays raw after two turns and eventually browns', () {
+  test('raw meat stays raw after one turn and eventually browns', () {
     final g = newGame();
     swipe(g, 0.05, 0.95);
     final turn = tau / g.config.rotSpeed;
-    for (var t = 0.0; t < turn * 2; t += 1 / 60) {
+    for (var t = 0.0; t < turn; t += 1 / 60) {
       g.update(1 / 60);
     }
     expect(g.done.reduce(math.min), lessThan(g.config.minDone));
