@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
+import 'game_audio.dart';
 import 'game_painter.dart';
 import 'game_state.dart';
 import 'knife_cursor.dart';
@@ -24,7 +25,8 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  final _audio = GameAudio();
   late final GameState _game;
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
@@ -48,6 +50,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _game = GameState(
       config: buildConfig(save.owned),
@@ -55,20 +58,20 @@ class _GameScreenState extends State<GameScreen>
       total: save.total,
       owned: {...save.owned},
     );
-    _shown.value = _game.shownDoener;
+    _shown.value = _game.shownEuros;
     _hintVisible = _game.total == 0;
     _game.onScored = () {
       _save();
       if (_hintVisible) setState(() => _hintVisible = false);
       HapticFeedback.lightImpact();
+      _audio.sale();
     };
     _game.onFlyerArrived = () {
-      _shown.value = _game.shownDoener;
+      _shown.value = _game.shownEuros;
       _pop.value = true;
-      Future.delayed(
-        const Duration(milliseconds: 90),
-        () => _pop.value = false,
-      );
+      Future.delayed(const Duration(milliseconds: 90), () {
+        if (mounted) _pop.value = false;
+      });
     };
     _ticker = createTicker(_tick)..start();
   }
@@ -84,6 +87,7 @@ class _GameScreenState extends State<GameScreen>
     _last = elapsed;
     _game.counterTarget = _counterCenter();
     _game.update(dt, reduceMotion: _reduceMotion);
+    _audio.update(dt);
     _frame.value++;
   }
 
@@ -95,6 +99,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onReset() {
+    unawaited(_audio.unlock());
     if (!_resetArmed) {
       setState(() => _resetArmed = true);
       _resetTimer = Timer(const Duration(milliseconds: 2500), () {
@@ -113,7 +118,14 @@ class _GameScreenState extends State<GameScreen>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _audio.setActive(state == AppLifecycleState.resumed);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_audio.dispose());
     _ticker.dispose();
     _resetTimer?.cancel();
     _bg?.dispose();
@@ -150,9 +162,14 @@ class _GameScreenState extends State<GameScreen>
                   child: Listener(
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: (e) {
+                      unawaited(_audio.unlock());
                       if (_pointer != null) return;
                       _pointer = e.pointer;
-                      _game.startCut(e.localPosition);
+                      _game.startCut(
+                        e.localPosition,
+                        // Mouse input already has the knife sprite cursor.
+                        showKnife: e.kind != PointerDeviceKind.mouse,
+                      );
                     },
                     onPointerMove: (e) {
                       if (e.kind == PointerDeviceKind.mouse) {
@@ -228,6 +245,32 @@ class _GameScreenState extends State<GameScreen>
               ),
               SafeArea(
                 child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _audio.muted,
+                      builder: (context, muted, _) => IconButton(
+                        tooltip: muted ? 'Ton einschalten' : 'Ton ausschalten',
+                        onPressed: () {
+                          _audio.toggleMute();
+                          if (!_audio.muted.value) unawaited(_audio.unlock());
+                        },
+                        icon: Icon(
+                          muted ? Icons.volume_off : Icons.volume_up,
+                          color: const Color(0xFFF3E6D6),
+                        ),
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xCC1B1512),
+                          minimumSize: const Size(44, 44),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Align(
                   alignment: Alignment.topRight,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -285,7 +328,7 @@ class _GameScreenState extends State<GameScreen>
               ),
               const SizedBox(width: 10),
               Text(
-                'Dürüm',
+                '€',
                 style: const TextStyle(fontSize: 16, color: Color(0xFFF3E6D6)),
               ),
             ],
@@ -305,7 +348,8 @@ class _GameScreenState extends State<GameScreen>
       ),
       child: const Text(
         'Zieh mit dem Finger von oben nach unten über den Spieß. '
-        'Frisch geschnittenes Fleisch ist roh und muss erst wieder am Grill braten.',
+        'Nur braunes Fleisch zählt. Jeder verkaufte Döner bringt 3 €. '
+        'Frisch geschnittene Stellen müssen erst wieder braten.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 15, height: 1.4, color: Colors.white),
       ),

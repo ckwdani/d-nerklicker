@@ -9,7 +9,7 @@ class GameConfig {
     this.cols = 96,
     this.rows = 48,
     this.rotSpeed = math.pi * 2 / 12,
-    this.cookRate = 0.2,
+    this.cookRate = 0.02,
     this.cutHalfWidth = 2,
     this.minCutFrac = 0.35,
     this.minDone = 0.55,
@@ -34,7 +34,7 @@ class GameConfig {
   /// So viel der Spießhöhe muss ein Schnitt mindestens abdecken (0..1).
   final double minCutFrac;
 
-  /// So durch muss das geschnittene Fleisch im Mittel sein (0..1).
+  /// Mindestbräunung eines einzelnen Fleischstücks, damit es zählt (0..1).
   final double minDone;
 
   /// Dürüm pro gültigem Schnitt.

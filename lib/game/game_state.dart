@@ -88,6 +88,7 @@ class Shaving {
     required this.outline,
     required this.fiber,
     required this.strokeId,
+    required this.cooked,
   });
 
   double x, y, vx, vy, rot, vr;
@@ -100,6 +101,9 @@ class Shaving {
 
   /// Zu welchem Schnitt der Span gehört.
   final int strokeId;
+
+  /// Only browned shavings are collected into a finished kebab.
+  final bool cooked;
 
   bool landed = false;
 
@@ -185,6 +189,10 @@ class GameState {
 
   /// Wert, den der Zähler gerade zeigt (springt erst hoch, wenn der Dürüm ankommt).
   int shownDoener = 0;
+
+  static const eurosPerDoener = 3;
+  int get euros => doener * eurosPerDoener;
+  int get shownEuros => shownDoener * eurosPerDoener;
 
   /// Garzustand je Segment: 0 = roh, 1 = durch. Index: j * rows + k.
   late Float32List done;
@@ -435,9 +443,9 @@ class GameState {
     return CellHit(j, k);
   }
 
-  void startCut(Offset p) {
+  void startCut(Offset p, {bool showKnife = true}) {
     _stroke = _Stroke(p, ++_strokeCount);
-    knife = p;
+    knife = showKnife ? p : null;
     trail
       ..clear()
       ..add(TrailPoint(p, time));
@@ -447,7 +455,7 @@ class GameState {
     final s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
-    knife = p;
+    if (knife != null) knife = p;
     // Nur die Abwärtsbewegung schneidet.
     if (p.dy > s.last.dy) {
       final steps = ((p.dy - s.last.dy) / 3).ceil();
@@ -463,7 +471,8 @@ class GameState {
     if (h == null) return;
     // Die Messerkante ist nicht gerade: je Zeile mal etwas breiter, mal schmaler.
     final reach = config.cutHalfWidth + 1;
-    var sum = 0.0, count = 0;
+    var brownSum = 0.0, rawSum = 0.0;
+    var brownCount = 0, rawCount = 0;
     for (var o = -reach; o <= reach; o++) {
       final j = (h.j + o) % cols;
       final id = j * rows + h.k;
@@ -475,13 +484,23 @@ class GameState {
       s.cells[id] = d;
       s.rows.add(h.k);
       done[id] = edge ? d * (0.35 + rng.nextDouble() * 0.35) : 0;
-      sum += d;
-      count++;
+      if (d >= config.minDone) {
+        brownSum += d;
+        brownCount++;
+      } else {
+        rawSum += d;
+        rawCount++;
+      }
     }
-    if (count == 0) return;
+    if (brownCount + rawCount == 0) return;
     // Etwa jede zweite Zeile gibt einen Span, er löst sich genau am Messer.
     if (rng.nextDouble() < 0.6) {
-      _spawnShaving(p, sum / count, math.min(count, 4), s.id);
+      if (brownCount > 0) {
+        _spawnShaving(p, brownSum / brownCount, math.min(brownCount, 4), s.id);
+      }
+      if (rawCount > 0) {
+        _spawnShaving(p, rawSum / rawCount, math.min(rawCount, 4), s.id);
+      }
     }
   }
 
@@ -530,6 +549,7 @@ class GameState {
         outline: outline,
         fiber: fiber,
         strokeId: strokeId,
+        cooked: cooked >= config.minDone,
       ),
     );
   }
@@ -539,14 +559,16 @@ class GameState {
     _stroke = null;
     knife = null;
     if (s == null || s.cells.isEmpty) return CutResult.missed;
-    final avg = s.cells.values.reduce((a, b) => a + b) / s.cells.length;
+    // Raw cells contribute no meat, even when browned cells lift the average.
+    final brownCells = s.cells.values.where((d) => d >= config.minDone).length;
+    final brownPortion = brownCells / (rows * (config.cutHalfWidth * 2 + 1));
     final frac = s.rows.length / rows;
     final x = s.last.dx, y = s.last.dy;
     if (frac < config.minCutFrac) {
       floats.add(FloatText('Länger ziehen!', x, y, const Color(0xFFFFF1C9)));
       return CutResult.tooShort;
     }
-    if (avg < config.minDone) {
+    if (brownPortion < config.minCutFrac) {
       floats.add(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
       return CutResult.tooRaw;
     }
@@ -556,7 +578,7 @@ class GameState {
     final l = layout;
     var fall = 0.0;
     for (final sh in shavings) {
-      if (sh.strokeId == s.id && !sh.landed && l != null) {
+      if (sh.strokeId == s.id && sh.cooked && !sh.landed && l != null) {
         // Wie lange braucht der Span noch bis in die Schale?
         final dy = math.max(0.0, l.trayY - sh.y);
         final t =
@@ -566,13 +588,13 @@ class GameState {
     }
     final collectAt = time + fall + settleDelay;
     for (final sh in shavings) {
-      if (sh.strokeId == s.id) sh.collectAt = collectAt;
+      if (sh.strokeId == s.id && sh.cooked) sh.collectAt = collectAt;
     }
     final fx = l?.cx ?? x, fy = (l?.trayY ?? y) - 14;
     flyers.add(Flyer(fx, fy, collectAt + collectDuration));
     floats.add(
       FloatText(
-        '+${config.yieldPerCut}',
+        '+${config.yieldPerCut * eurosPerDoener} €',
         fx + 40,
         fy - 20,
         const Color(0xFFFFD38A),
