@@ -101,4 +101,45 @@ void main() {
     expect(d.total, 9);
     expect(d.owned, {'a'});
   });
+
+  test('Späne sammeln sich in der Schale und werden zum Dürüm', () {
+    final g = newGame();
+    var arrived = 0;
+    g.onFlyerArrived = () => arrived++;
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    expect(g.shavings, isNotEmpty);
+    // Zähler springt noch nicht sofort hoch.
+    expect(g.shownDoener, 0);
+    // Nach der Wartezeit liegen die Späne in der Schale.
+    final collectAt = g.shavings.first.collectAt!;
+    while (g.time < collectAt - 0.05) {
+      g.update(1 / 60);
+    }
+    expect(g.shavings.every((s) => s.landed), isTrue);
+    expect(g.pile.reduce(math.max), greaterThan(0));
+    // Dann werden sie eingesammelt und der Dürüm fliegt zum Zähler.
+    for (var t = 0.0; t < 1.2; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(g.shavings, isEmpty);
+    expect(arrived, 1);
+    expect(g.shownDoener, 1);
+  });
+
+  test(
+    'Späne von zu kurzen Schnitten bleiben kurz liegen und verschwinden',
+    () {
+      final g = newGame();
+      swipe(g, 0.3, 0.4);
+      expect(g.shavings, isNotEmpty);
+      for (var t = 0.0; t < 2.0; t += 1 / 60) {
+        g.update(1 / 60);
+      }
+      expect(g.shavings, isNotEmpty);
+      for (var t = 0.0; t < GameState.restDuration + 1; t += 1 / 60) {
+        g.update(1 / 60);
+      }
+      expect(g.shavings, isEmpty);
+    },
+  );
 }

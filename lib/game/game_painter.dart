@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+
 import 'package:flutter/rendering.dart';
 
 import 'game_state.dart';
@@ -86,27 +87,33 @@ class GamePainter extends CustomPainter {
       p..color = const Color(0xFFB5BABD),
     );
 
-    // Fleisch: alle sichtbaren Segmente als ein Dreiecksnetz
+    // Fleisch: alle sichtbaren Segmente als ein Dreiecksnetz. Die Farben
+    // sitzen an den Ecken und werden dazwischen weich überblendet, damit
+    // Schnittkanten fließend statt kästchenförmig aussehen.
+    final vd = Float32List(n * (rows + 1)), vn = Float32List(n * (rows + 1));
+    for (var j = 0; j < n; j++) {
+      final jl = (j - 1) % n;
+      for (var k = 0; k <= rows; k++) {
+        var d = 0.0, nz = 0.0, c = 0;
+        for (final kk in [k - 1, k]) {
+          if (kk < 0 || kk >= rows) continue;
+          d += s.done[j * rows + kk] + s.done[jl * rows + kk];
+          nz += s.noise[j * rows + kk] + s.noise[jl * rows + kk];
+          c += 2;
+        }
+        vd[j * (rows + 1) + k] = d / c;
+        vn[j * (rows + 1) + k] = nz / c;
+      }
+    }
     final pos = <double>[];
     final col = <int>[];
-    void quad(Offset a, Offset b, Offset cc, Offset d, int argb) {
-      pos.addAll([
-        a.dx,
-        a.dy,
-        b.dx,
-        b.dy,
-        cc.dx,
-        cc.dy,
-        a.dx,
-        a.dy,
-        cc.dx,
-        cc.dy,
-        d.dx,
-        d.dy,
-      ]);
-      for (var i = 0; i < 6; i++) {
-        col.add(argb);
-      }
+    void corner(int j, int k, double ang, double r, double y) {
+      final vi = (j % n) * (rows + 1) + k;
+      pos
+        ..add(cx + r * math.sin(ang))
+        ..add(y + r * t * math.cos(ang));
+      final light = 0.5 + 0.5 * math.cos(ang);
+      col.add(meatColor(vd[vi], vn[vi], light).toARGB32());
     }
 
     final crusts = <Rect>[];
@@ -122,23 +129,23 @@ class GamePainter extends CustomPainter {
         a = math.max(a, -math.pi / 2);
         b = math.min(b, math.pi / 2);
         if (b <= a) continue;
+        // Zwei Dreiecke: (a,k) (b,k) (b,k+1) und (a,k) (b,k+1) (a,k+1)
+        corner(j, k, a, r0, y0);
+        corner(j + 1, k, b, r0, y0);
+        corner(j + 1, k + 1, b, r1, y1);
+        corner(j, k, a, r0, y0);
+        corner(j + 1, k + 1, b, r1, y1);
+        corner(j, k + 1, a, r1, y1);
+        // Kruste: kleine dunkle Röststellen
         final id = j * rows + k, d = s.done[id];
-        final light = 0.5 + 0.5 * math.cos(m);
-        final color = meatColor(d, s.noise[id], light);
-        quad(
-          Offset(cx + r0 * math.sin(a), y0 + r0 * t * math.cos(a)),
-          Offset(cx + r0 * math.sin(b), y0 + r0 * t * math.cos(b)),
-          Offset(cx + r1 * math.sin(b), y1 + r1 * t * math.cos(b)),
-          Offset(cx + r1 * math.sin(a), y1 + r1 * t * math.cos(a)),
-          color.toARGB32(),
-        );
-        // Kruste
         if (d > 0.75 && s.noise[id] > 0.55 && (id * 7919) % 5 == 0) {
           final rm = (r0 + r1) / 2, am = (a + b) / 2;
           final xm = cx + rm * math.sin(am),
               ym = (y0 + y1) / 2 + rm * t * math.cos(am);
-          crusts.add(Rect.fromLTWH(xm - 1.5, ym - 1, 3, 2));
-          crustAlpha.add(0.35 * light);
+          crusts.add(
+            Rect.fromCenter(center: Offset(xm, ym), width: 4, height: 2.2),
+          );
+          crustAlpha.add(0.35 * (0.5 + 0.5 * math.cos(am)) * (d - 0.75) * 4);
         }
       }
     }
@@ -152,9 +159,9 @@ class GamePainter extends CustomPainter {
       v.dispose();
     }
     for (var i = 0; i < crusts.length; i++) {
-      c.drawRect(
+      c.drawOval(
         crusts[i],
-        p..color = Color.fromRGBO(60, 28, 10, crustAlpha[i]),
+        p..color = Color.fromRGBO(60, 28, 10, crustAlpha[i].clamp(0.0, 1.0)),
       );
     }
 
@@ -215,17 +222,42 @@ class GamePainter extends CustomPainter {
   void _drawEffects(Canvas c, ShopLayout g) {
     final s = state;
     // Fleischspäne
-    for (final pt in s.particles) {
-      final a = math.min(1.0, pt.life);
+    final crustPaint = Paint();
+    final fiberPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 2.6;
+    final shadow = Paint()..color = const Color.fromRGBO(40, 20, 8, .35);
+    for (final sh in s.shavings) {
+      if (sh.alpha <= 0) continue;
       c.save();
-      c.translate(pt.x, pt.y);
-      c.rotate(pt.rot);
-      c.drawRect(
-        const Rect.fromLTWH(-5, -1.5, 10, 3),
-        Paint()..color = pt.color.withValues(alpha: a),
+      c.translate(sh.x, sh.y);
+      c.rotate(sh.rot);
+      c.scale(sh.scale);
+      if (sh.landed) {
+        c.save();
+        c.translate(0.8, 1.2);
+        c.drawPath(
+          sh.outline,
+          shadow..color = shadow.color.withValues(alpha: .35 * sh.alpha),
+        );
+        c.restore();
+      }
+      c.drawPath(
+        sh.outline,
+        crustPaint..color = sh.crust.withValues(alpha: sh.alpha),
+      );
+      c.drawPath(
+        sh.fiber,
+        fiberPaint..color = sh.inner.withValues(alpha: sh.alpha),
       );
       c.restore();
     }
+
+    // Messer, solange geschnitten wird
+    final k = s.knife;
+    if (k != null) _drawKnife(c, k);
 
     // Messerspur
     if (s.trail.length > 1) {
@@ -260,6 +292,12 @@ class GamePainter extends CustomPainter {
     // Dürüm fliegt zum Zähler
     final target = s.counterTarget ?? Offset(g.size.width / 2, 40);
     for (final f in s.flyers) {
+      if (s.time < f.startAt) {
+        // Wird gerade in der Schale aus den Spänen gerollt.
+        final k = 1 - (f.startAt - s.time) / GameState.collectDuration;
+        if (k > 0) _drawDurum(c, f.x, f.y, 1.3 * k, 0);
+        continue;
+      }
       final t = f.t, e = t * t * (3 - 2 * t);
       final x = f.x + (target.dx - f.x) * e;
       final y = f.y + (target.dy - f.y) * e - math.sin(t * math.pi) * 80;
@@ -298,6 +336,48 @@ void _floatText(Canvas c, String s, Offset center, Color color) {
   )..layout();
   tp.paint(c, center - Offset(tp.width / 2, tp.height * 0.75));
   tp.dispose();
+}
+
+/// Dönermesser: lange Klinge, die Schneide liegt am Finger.
+void _drawKnife(Canvas c, Offset at) {
+  c.save();
+  c.translate(at.dx, at.dy);
+  c.rotate(-0.12);
+  final blade = Path()
+    ..moveTo(-58, -2)
+    ..quadraticBezierTo(-60, 4, -52, 5)
+    ..lineTo(14, 5)
+    ..lineTo(14, -7)
+    ..lineTo(-50, -7)
+    ..close();
+  c.drawPath(
+    blade,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        const Offset(0, -7),
+        const Offset(0, 5),
+        const [Color(0xFFF2F4F5), Color(0xFFB9BEC2), Color(0xFF8A9095)],
+        const [0, .6, 1],
+      ),
+  );
+  c.drawLine(
+    const Offset(-52, 4.2),
+    const Offset(14, 4.2),
+    Paint()
+      ..color = const Color(0xFFFFFFFF)
+      ..strokeWidth = 1,
+  );
+  c.drawRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(14, -8, 34, 13),
+      const Radius.circular(4),
+    ),
+    Paint()..color = const Color(0xFF2B211C),
+  );
+  final rivet = Paint()..color = const Color(0xFFB9BEC2);
+  c.drawCircle(const Offset(24, -1.5), 1.6, rivet);
+  c.drawCircle(const Offset(38, -1.5), 1.6, rivet);
+  c.restore();
 }
 
 /// Kleiner Dürüm in Alufolie.
