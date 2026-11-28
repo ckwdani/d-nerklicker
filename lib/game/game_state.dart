@@ -189,6 +189,7 @@ class GameState {
     this.stock = 0,
     List<double>? farms,
     this.spits = 0,
+    this.spitRot = 0,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
        farms = [...?farms] {
@@ -222,20 +223,53 @@ class GameState {
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
 
+  /// Gammelgrad des aktuellen Spießes: 0 = frisch, 1 = völlig gammlig.
+  /// Entsteht, wenn die Kasse für einen neuen Spieß nicht reicht.
+  double spitRot;
+
+  /// Ist der Spieß so gammlig, dass Kunden es merken (Hinweis, Statuszeile)?
+  bool get spitGammel => !spitEmpty && spitRot >= config.gammelNoticeFrom;
+
   static const _minSpitSeconds = 0.5;
-  double _shownMeat = 0, _shownWearPerSecond = 0;
+  double _shownMeat = 0, _shownWearPerSecond = 0, _shownRot = 0;
   bool _replacementPending = false;
+
+  /// Gammelstufe für Anzeige und Texte: 0 frisch, 1 angegammelt,
+  /// 2 gammlig, 3 lebt schon.
+  static int gammelStage(double rot) => rot < 0.15
+      ? 0
+      : rot < 0.5
+      ? 1
+      : rot < 0.8
+      ? 2
+      : 3;
+
+  /// Gammelgrad, den der Spieß gerade zeigt. Wechselt erst, wenn der neue
+  /// Spieß nach der Abnutz-Animation erscheint.
+  double get shownRot => _shownRot;
 
   double get shownMeatScale => _shownMeat <= 0 ? 0 : 0.3 + 0.7 * _shownMeat;
 
   void _startSpitVisual(double fill) {
     _shownMeat = fill;
     _shownWearPerSecond = fill / _minSpitSeconds;
+    _shownRot = spitRot;
     _replacementPending = false;
   }
 
-  void _refillSpit() {
+  /// Gammelgrad, wenn für einen Spieß zum Preis [cost] nur [paid] bezahlt
+  /// wird: 1 - paid / cost, 0 bei vollem Preis.
+  static double rotForPayment(double paid, double cost) {
+    if (cost <= 0 || paid >= cost) return 0;
+    return (1 - math.max(0.0, paid) / cost).clamp(0.0, 1.0);
+  }
+
+  /// Zufriedenheitsabzug für eine Portion vom aktuellen Spieß.
+  double get gammelPenaltyNow => config.gammelPenalty * spitRot;
+
+  void _refillSpit({double rot = 0}) {
     meatLeft = 1;
+    spitRot = rot;
     done.fillRange(0, done.length, 1);
     if (_shownMeat <= 0) {
       _startSpitVisual(1);
@@ -283,6 +317,10 @@ class GameState {
 
   /// Leichtes Farbrauschen je Segment.
   late Float32List noise;
+
+  /// Fleckigkeit für Gammelfleisch je Segment (0..1): runde Inseln, an
+  /// denen sich Verfärbung und Schimmel sammeln. Dreht mit dem Spieß.
+  late Float32List rotBlob;
 
   double rot = 0;
   double time = 0;
@@ -340,6 +378,33 @@ class GameState {
     for (var id = 0; id < n; id++) {
       noise[id] =
           rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
+    }
+    // Eigener Zufall, damit der Spielwürfel unberührt bleibt.
+    final blobRng = math.Random(7);
+    final blobs = [
+      for (var i = 0; i < 14; i++)
+        (
+          j: blobRng.nextDouble() * cols,
+          k: blobRng.nextDouble() * rows,
+          sj: 4 + blobRng.nextDouble() * 8,
+          sk: 3 + blobRng.nextDouble() * 6,
+        ),
+    ];
+    rotBlob = Float32List(n);
+    for (var j = 0; j < cols; j++) {
+      for (var k = 0; k < rows; k++) {
+        var v = 0.0;
+        for (final b in blobs) {
+          var dj = (j - b.j).abs();
+          dj = math.min(dj, cols - dj); // Der Spieß ist rund.
+          final dk = k - b.k;
+          v = math.max(
+            v,
+            math.exp(-dj * dj / (b.sj * b.sj) - dk * dk / (b.sk * b.sk)),
+          );
+        }
+        rotBlob[j * rows + k] = v;
+      }
     }
   }
 
@@ -481,13 +546,20 @@ class GameState {
       portion = big ? config.cutterBigPortion : config.cutterNormalPortion;
       satisfaction = math.max(
         0.0,
-        satisfaction + satisfactionChange(portion, doneness.cookedMean),
+        satisfaction +
+            satisfactionChange(portion, doneness.cookedMean) -
+            gammelPenaltyNow,
       );
       final n = config.cutterYield;
       doener += n;
       total += n;
-      text = FeedbackText.cutterResult(n, big: big);
-      color = big ? const Color(0xFFB8F08F) : const Color(0xFFFFD38A);
+      if (spitGammel) {
+        text = FeedbackText.cutterGammel(n, gammelStage(spitRot));
+        color = gammelFloatColor;
+      } else {
+        text = FeedbackText.cutterResult(n, big: big);
+        color = big ? const Color(0xFFB8F08F) : const Color(0xFFFFD38A);
+      }
       if (l == null) {
         stock += n;
       } else if (_cutterFlyer case final pending?) {
@@ -590,6 +662,7 @@ class GameState {
     money = 0;
     satisfaction = 0;
     meatLeft = 1;
+    spitRot = 0;
     _startSpitVisual(1);
     stock = 0;
     saleProgress = 0;
@@ -1006,9 +1079,18 @@ class GameState {
     final portion = math.min(frac, brownPortion);
     satisfaction = math.max(
       0.0,
-      satisfaction + satisfactionChange(portion, avg),
+      satisfaction + satisfactionChange(portion, avg) - gammelPenaltyNow,
     );
-    if (portion > 0.85) {
+    if (spitGammel) {
+      _showFloat(
+        FloatText(
+          FeedbackText.gammelCut(gammelStage(spitRot), _strokeCount),
+          x,
+          y,
+          gammelFloatColor,
+        ),
+      );
+    } else if (portion > 0.85) {
       _showFloat(FloatText(FeedbackText.bigCut, x, y, const Color(0xFFB8F08F)));
     }
     doener += config.yieldPerCut;
@@ -1093,11 +1175,16 @@ class GameState {
     return true;
   }
 
+  /// Gammelgrad, den ein jetzt gekaufter Spieß hätte (0 = genug Geld).
+  double get nextSpitRot => rotForPayment(money, config.newSpitCost);
+
   /// Neuen Spieß kaufen. Reicht das Geld nicht, geht die ganze Kasse drauf,
-  /// damit man nie festhängt.
+  /// damit man nie festhängt, und es gibt dafür nur einen Gammelspieß:
+  /// je weniger bezahlt, desto gammliger (siehe [rotForPayment]).
   void buyNewSpit() {
+    final rot = nextSpitRot;
     money = math.max(0.0, money - config.newSpitCost);
-    _refillSpit();
+    _refillSpit(rot: rot);
     onChanged?.call();
   }
 
@@ -1118,13 +1205,33 @@ class GameState {
   }
 }
 
+/// Farbe der Hinweise zu Gammelfleisch.
+const gammelFloatColor = Color(0xFFC8D86A);
+
 /// Wie [meatColor], aber direkt als ARGB-Zahl (schneller fürs Dreiecksnetz).
-int meatArgb(double d, double n, double light) {
-  final f = light * (1 + 0.07 * n);
-  final r = ((214 + (160 - 214) * d) * f).clamp(0, 255).toInt();
-  final g = ((128 + (92 - 128) * d) * f).clamp(0, 255).toInt();
-  final b = ((124 + (44 - 124) * d) * f).clamp(0, 255).toInt();
-  return (0xFF << 24 | r << 16 | g << 8 | b).toSigned(32);
+/// [rot] (0..1) mischt fleckig nach [blob] zu Grau-Oliv und dunkelt ab.
+int meatArgb(
+  double d,
+  double n,
+  double light, [
+  double rot = 0,
+  double blob = 0,
+]) {
+  var f = light * (1 + 0.07 * n);
+  var r = 214 + (160 - 214) * d;
+  var g = 128 + (92 - 128) * d;
+  var b = 124 + (44 - 124) * d;
+  if (rot > 0) {
+    final m = (rot * (0.7 + 1.1 * blob) + 0.15 * rot * n).clamp(0.0, 1.0) * 0.9;
+    r += (118 - r) * m;
+    g += (122 - g) * m;
+    b += (84 - b) * m;
+    f *= 1 - 0.22 * rot;
+  }
+  final ri = (r * f).clamp(0, 255).toInt();
+  final gi = (g * f).clamp(0, 255).toInt();
+  final bi = (b * f).clamp(0, 255).toInt();
+  return (0xFF << 24 | ri << 16 | gi << 8 | bi).toSigned(32);
 }
 
 /// Rohes Rosa bis Goldbraun, mit Licht und Rauschen.

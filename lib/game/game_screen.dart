@@ -72,6 +72,7 @@ class _GameScreenState extends State<GameScreen>
       stock: save.stock,
       farms: save.farms,
       spits: save.spits,
+      spitRot: save.spitRot,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -105,6 +106,7 @@ class _GameScreenState extends State<GameScreen>
         farms: List.of(_game.farms),
         farmVisited: _farmVisited,
         spits: _game.spits,
+        spitRot: _game.spitRot,
       ),
     );
   }
@@ -524,9 +526,15 @@ class _GameScreenState extends State<GameScreen>
               label: GameScreenStrings.spitStatus(
                 (_game.meatLeft * 100).ceil(),
                 _game.spits,
+                gammelStage: _game.spitEmpty
+                    ? 0
+                    : GameState.gammelStage(_game.spitRot),
               ),
               bar: _game.meatLeft,
-              barColor: const Color(0xFFC98A4B),
+              barColor:
+                  _gammelColors[_game.spitEmpty
+                      ? 0
+                      : GameState.gammelStage(_game.spitRot)],
             ),
           ),
           _soundButton(),
@@ -592,6 +600,66 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  /// Balkenfarbe je Gammelstufe: frisch bis lebt schon.
+  static const _gammelColors = [
+    Color(0xFFC98A4B),
+    Color(0xFFB9B45A),
+    Color(0xFF8FA548),
+    Color(0xFF6F8E3A),
+  ];
+
+  /// Gammelgrad-Balken im Leer-Overlay.
+  Widget _gammelBar(double rot) {
+    final stage = GameState.gammelStage(rot);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          GameScreenStrings.gammelGrade((rot * 100).round(), stage),
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFFBFD08A),
+          ),
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: SizedBox(
+            height: 9,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF3A2F28)),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: rot.clamp(0.02, 1.0),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color(0xFFE5AF73),
+                          Color(0xFFB9B45A),
+                          Color(0xFF5E7A2E),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          GameScreenStrings.gammelWarning,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: Color(0xFFD8B89A)),
+        ),
+      ],
+    );
+  }
+
   /// Leerer Spieß: neuen kaufen.
   Widget _newSpitOverlay() {
     return ValueListenableBuilder<int>(
@@ -631,6 +699,7 @@ class _GameScreenState extends State<GameScreen>
                     GameScreenStrings.restockCost(
                       formatEuro(cost),
                       enough: enough,
+                      cash: _game.money > 0 ? formatEuro(_game.money) : null,
                     ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -639,6 +708,10 @@ class _GameScreenState extends State<GameScreen>
                       color: Color(0xFFF3E6D6),
                     ),
                   ),
+                  if (!enough) ...[
+                    const SizedBox(height: 10),
+                    _gammelBar(_game.nextSpitRot),
+                  ],
                   const SizedBox(height: 12),
                   if (stored > 0) ...[
                     FilledButton(
@@ -659,7 +732,9 @@ class _GameScreenState extends State<GameScreen>
                   FilledButton(
                     key: const ValueKey('buy-spit'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFF0A23A),
+                      backgroundColor: enough
+                          ? const Color(0xFFF0A23A)
+                          : const Color(0xFFA7B65A),
                       foregroundColor: const Color(0xFF1B1512),
                       minimumSize: const Size(44, 44),
                     ),
@@ -668,9 +743,12 @@ class _GameScreenState extends State<GameScreen>
                       HapticFeedback.mediumImpact();
                     },
                     child: Text(
-                      GameScreenStrings.buySpit(
-                        formatEuro(enough ? cost : _game.money),
-                      ),
+                      enough
+                          ? GameScreenStrings.buySpit(formatEuro(cost))
+                          : GameScreenStrings.buyGammelSpit(
+                              formatEuro(_game.money),
+                              free: _game.money <= 0,
+                            ),
                     ),
                   ),
                 ],

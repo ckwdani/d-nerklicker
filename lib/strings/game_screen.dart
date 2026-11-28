@@ -31,14 +31,41 @@ abstract final class GameScreenStrings {
     return result.toString();
   }
 
-  static String spitStatus(int percent, int stored) =>
-      'Spieß $percent %${stored > 0 ? ' · $stored auf Lager' : ''}';
+  /// Namen der Gammelstufen (siehe GameState.gammelStage).
+  static const gammelStages = [
+    'frisch',
+    'angegammelt',
+    'gammlig',
+    'lebt schon',
+  ];
 
-  static String restockCost(String price, {required bool enough}) => enough
-      ? 'Ein neuer Spieß kostet $price.'
-      : 'Ein neuer Spieß kostet $price. Das Geld reicht nicht, der Lieferant nimmt deine ganze Kasse.';
+  static String spitStatus(int percent, int stored, {int gammelStage = 0}) =>
+      'Spieß $percent %'
+      '${gammelStage > 0 ? ' · ${gammelStages[gammelStage]}' : ''}'
+      '${stored > 0 ? ' · $stored auf Lager' : ''}';
+
+  static String restockCost(
+    String price, {
+    required bool enough,
+    String? cash,
+  }) {
+    if (enough) return 'Ein neuer Spieß kostet $price.';
+    if (cash == null) {
+      return 'Frisch kostet $price. Der Lieferant schenkt dir einen. '
+          'Das sagt eigentlich alles.';
+    }
+    return 'Frisch kostet $price. Für deine $cash hat der Lieferant nur was '
+        'von hinten aus der Kühlung. Riecht man schon.';
+  }
+
+  static String gammelGrade(int percent, int stage) =>
+      'Gammelgrad $percent % · ${gammelStages[stage]}';
+  static const gammelWarning =
+      'Kunden merken das: weniger Zufriedenheit pro Dürüm';
 
   static String useStoredSpit(int stored) =>
       'Spieß von der Farm ($stored auf Lager)';
   static String buySpit(String price) => 'Neuer Spieß ($price)';
+  static String buyGammelSpit(String price, {bool free = false}) =>
+      free ? 'Gammelspieß gratis ($price)' : 'Gammelspieß nehmen ($price)';
 }
