@@ -178,14 +178,16 @@ class _GameScreenState extends State<GameScreen>
                       unawaited(_audio.unlock());
                       if (_pointer != null) return;
                       _pointer = e.pointer;
-                      _game.startCut(
-                        e.localPosition,
-                        // Mouse input already has the knife sprite cursor.
-                        showKnife: e.kind != PointerDeviceKind.mouse,
-                      );
+                      _knifePosition.value =
+                          skewerZone.contains(e.localPosition)
+                          ? e.localPosition
+                          : null;
+                      _game.startCut(e.localPosition);
                     },
                     onPointerMove: (e) {
-                      if (e.kind == PointerDeviceKind.mouse) {
+                      if (_pointer != null && e.pointer != _pointer) return;
+                      if (e.kind == PointerDeviceKind.mouse ||
+                          e.pointer == _pointer) {
                         _knifePosition.value =
                             skewerZone.contains(e.localPosition)
                             ? e.localPosition
@@ -196,11 +198,17 @@ class _GameScreenState extends State<GameScreen>
                     onPointerUp: (e) {
                       if (e.pointer != _pointer) return;
                       _pointer = null;
+                      _knifePosition.value =
+                          e.kind == PointerDeviceKind.mouse &&
+                              skewerZone.contains(e.localPosition)
+                          ? e.localPosition
+                          : null;
                       _game.endCut();
                     },
                     onPointerCancel: (e) {
                       if (e.pointer != _pointer) return;
                       _pointer = null;
+                      _knifePosition.value = null;
                       _game.endCut();
                     },
                     child: Semantics(
@@ -224,11 +232,21 @@ class _GameScreenState extends State<GameScreen>
                   cursor: SystemMouseCursors.none,
                   opaque: false,
                   hitTestBehavior: HitTestBehavior.translucent,
-                  onEnter: (e) => _knifePosition.value =
-                      e.localPosition + skewerZone.topLeft,
-                  onHover: (e) => _knifePosition.value =
-                      e.localPosition + skewerZone.topLeft,
-                  onExit: (_) => _knifePosition.value = null,
+                  onEnter: (e) {
+                    if (_pointer == null) {
+                      _knifePosition.value =
+                          e.localPosition + skewerZone.topLeft;
+                    }
+                  },
+                  onHover: (e) {
+                    if (_pointer == null) {
+                      _knifePosition.value =
+                          e.localPosition + skewerZone.topLeft;
+                    }
+                  },
+                  onExit: (_) {
+                    if (_pointer == null) _knifePosition.value = null;
+                  },
                   child: const SizedBox.expand(),
                 ),
               ),

@@ -158,7 +158,6 @@ void main() {
     g.moveCut(Offset(l.cx, l.bot));
     g.reset();
     expect(g.endCut(), CutResult.missed);
-    expect(g.knife, isNull);
     expect(g.trail, isEmpty);
     for (var t = 0.0; t < 8; t += 1 / 60) {
       g.update(1 / 60);

@@ -275,10 +275,6 @@ class GamePainter extends CustomPainter {
       c.restore();
     }
 
-    // Messer, solange geschnitten wird
-    final k = s.knife;
-    if (k != null) _drawKnife(c, k);
-
     // Messerspur
     if (s.trail.length > 1) {
       final path = Path()..moveTo(s.trail.first.p.dx, s.trail.first.p.dy);
@@ -356,48 +352,6 @@ void _floatText(Canvas c, String s, Offset center, Color color) {
   )..layout();
   tp.paint(c, center - Offset(tp.width / 2, tp.height * 0.75));
   tp.dispose();
-}
-
-/// Dönermesser: lange Klinge, die Schneide liegt am Finger.
-void _drawKnife(Canvas c, Offset at) {
-  c.save();
-  c.translate(at.dx, at.dy);
-  c.rotate(-0.12);
-  final blade = Path()
-    ..moveTo(-58, -2)
-    ..quadraticBezierTo(-60, 4, -52, 5)
-    ..lineTo(14, 5)
-    ..lineTo(14, -7)
-    ..lineTo(-50, -7)
-    ..close();
-  c.drawPath(
-    blade,
-    Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(0, -7),
-        const Offset(0, 5),
-        const [Color(0xFFF2F4F5), Color(0xFFB9BEC2), Color(0xFF8A9095)],
-        const [0, .6, 1],
-      ),
-  );
-  c.drawLine(
-    const Offset(-52, 4.2),
-    const Offset(14, 4.2),
-    Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = 1,
-  );
-  c.drawRRect(
-    RRect.fromRectAndRadius(
-      const Rect.fromLTWH(14, -8, 34, 13),
-      const Radius.circular(4),
-    ),
-    Paint()..color = const Color(0xFF2B211C),
-  );
-  final rivet = Paint()..color = const Color(0xFFB9BEC2);
-  c.drawCircle(const Offset(24, -1.5), 1.6, rivet);
-  c.drawCircle(const Offset(38, -1.5), 1.6, rivet);
-  c.restore();
 }
 
 /// Kleiner Dürüm in Alufolie.

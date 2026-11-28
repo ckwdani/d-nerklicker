@@ -241,9 +241,6 @@ class GameState {
 
   final List<Shaving> shavings = [];
 
-  /// Position des Messers, solange geschnitten wird.
-  Offset? knife;
-
   /// Höhe des Fleischhaufens in der Schale, je Abschnitt.
   final Float32List pile = Float32List(_pileBuckets);
   static const _pileBuckets = 14;
@@ -300,7 +297,6 @@ class GameState {
     stock = 0;
     saleProgress = 0;
     _stroke = null;
-    knife = null;
     trail.clear();
     shownDoener = 0;
     done.fillRange(0, done.length, 1);
@@ -523,9 +519,8 @@ class GameState {
     return CellHit(j, k);
   }
 
-  void startCut(Offset p, {bool showKnife = true}) {
+  void startCut(Offset p) {
     _stroke = _Stroke(p, ++_strokeCount);
-    knife = showKnife ? p : null;
     trail
       ..clear()
       ..add(TrailPoint(p, time));
@@ -535,7 +530,6 @@ class GameState {
     final s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
-    if (knife != null) knife = p;
     // Nur die Abwärtsbewegung schneidet.
     if (p.dy > s.last.dy) {
       final steps = ((p.dy - s.last.dy) / 3).ceil();
@@ -637,7 +631,6 @@ class GameState {
   CutResult endCut() {
     final s = _stroke;
     _stroke = null;
-    knife = null;
     if (s == null || s.cells.isEmpty) return CutResult.missed;
     // Raw cells contribute no meat, even when browned cells lift the average.
     final brownCells = s.cells.values
