@@ -466,7 +466,8 @@ void main() {
       expect(g.buyUpgrade('zutaten'), isTrue);
     }
     expect(g.config.ingredients, ingredientNames.length);
-    expect(g.config.satisfactionGain, closeTo(1.6, 1e-12));
+    expect(ingredientNames.length, 12);
+    expect(g.config.satisfactionGain, closeTo(2.2, 1e-12));
     expect(g.buyUpgrade('zutaten'), isFalse);
     expect(ingredientNames.take(3), ['Salat', 'Tomaten', 'Gurken']);
     expect(upgradeById('zutaten')!.nextHint!(2), 'Nächste Zutat: Tomaten');

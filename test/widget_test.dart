@@ -4,6 +4,7 @@ import 'package:doenerklicker/game/knife_cursor.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:doenerklicker/main.dart';
 import 'package:doenerklicker/strings/farm_button.dart';
+import 'package:doenerklicker/strings/upgrade_panel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -420,7 +421,10 @@ void main() {
     expect(rect.left, 0);
     // Der Spieß bleibt am Rand der Wiese sichtbar.
     expect(rect.right, lessThan(550));
-    expect(find.text('Farm-Upgrades'), findsOneWidget);
+    expect(
+      find.text(UpgradePanelStrings.farmTitle.toUpperCase()),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('farm-0')));
     await tester.pump(const Duration(milliseconds: 20));
@@ -488,6 +492,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('besser der Spieß durchgegart'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('level-name-premium')),
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('upgrade-list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
     expect(find.text('Hähnchen'), findsOneWidget);
   });
 }

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../strings/shop.dart';
+import 'config.dart';
 import 'game_state.dart';
 
 part 'shop_walls.dart';
@@ -34,7 +35,7 @@ ui.Picture buildShopBackground(
   _grillCase(c, g);
   _menuStrip(c, g, level);
   _counterFront(c, g, level);
-  _prepStation(c, g, ingredients.clamp(0, 6));
+  _prepStation(c, g, ingredients.clamp(0, ingredientNames.length));
   return recorder.endRecording();
 }
 
@@ -292,26 +293,39 @@ void _prepStation(Canvas c, ShopLayout g, int ingredients) {
     2,
   );
   if (ingredients == 0) return;
+  // Bis zu sechs Schalen je Reihe; ab der siebten Zutat eine zweite Reihe.
+  final perRow = math.min(ingredients, _pansPerRow);
+  final rows = (ingredients / _pansPerRow).ceil();
   final side = math.min(
     55.0,
-    math.min((g.size.width - 22) / ingredients, (g.size.height - y) * .42),
+    math.min(
+      (g.size.width - 22) / perRow,
+      (g.size.height - y) * .42 / (1 + (rows - 1) * .72),
+    ),
   );
   if (side <= 5) return;
+  final rowHeight = side * .8;
   final station = Rect.fromLTWH(
-    g.cx - side * ingredients / 2,
+    g.cx - side * perRow / 2,
     y + 37,
-    side * ingredients,
-    side * .8,
+    side * perRow,
+    rowHeight * rows,
   );
   _panel(c, station.inflate(3), const Color(0xFF819493));
   for (var i = 0; i < ingredients; i++) {
+    final row = i ~/ _pansPerRow;
+    final inRow = math.min(ingredients - row * _pansPerRow, _pansPerRow);
+    // Eine unvollständige hintere Reihe steht mittig.
+    final left = g.cx - side * inRow / 2;
     c.save();
-    c.translate(station.left + side * i, station.top);
+    c.translate(left + side * (i % _pansPerRow), station.top + rowHeight * row);
     c.scale(side / 50);
     _foodPan(c, i);
     c.restore();
   }
 }
+
+const _pansPerRow = 6;
 
 void _squeezeBottle(Canvas c, double x, double tilt, Color sauce) {
   c.save();
@@ -344,13 +358,20 @@ void _squeezeBottle(Canvas c, double x, double tilt, Color sauce) {
 
 void _foodPan(Canvas c, int kind) {
   const bases = [
-    Color(0xFF6A9346),
-    Color(0xFFA54739),
-    Color(0xFF53724C),
-    Color(0xFFEDDBB4),
-    Color(0xFFC64F38),
-    Color(0xFFD5D79D),
+    Color(0xFF6A9346), // Salat
+    Color(0xFFA54739), // Tomaten
+    Color(0xFF53724C), // Gurken
+    Color(0xFFEDDBB4), // Knoblauchsauce
+    Color(0xFFC64F38), // Scharfe Sauce
+    Color(0xFFD5D79D), // Kräutersauce
+    Color(0xFFEBDDEB), // Zwiebeln
+    Color(0xFF6A2D57), // Rotkohl
+    Color(0xFF8FA83C), // Peperoni
+    Color(0xFFF4F0E2), // Schafskäse
+    Color(0xFF7A1F2E), // Granatapfelsirup
+    Color(0xFF8A5A3A), // Grillgemüse
   ];
+  kind %= bases.length;
   _panel(c, const Rect.fromLTWH(1, 1, 48, 38), bases[kind], weight: 2);
   c.save();
   c.clipRRect(
@@ -402,6 +423,8 @@ void _foodPan(Canvas c, int kind) {
       }
       c.restore();
     }
+  } else if (kind >= 6) {
+    _toppingPieces(c, kind, r);
   } else {
     c.drawPath(
       Path()
@@ -422,4 +445,77 @@ void _foodPan(Canvas c, int kind) {
     }
   }
   c.restore();
+}
+
+/// Stücke der Zutaten ab der siebten: Ringe, Streifen, Würfel, Kerne.
+void _toppingPieces(Canvas c, int kind, math.Random r) {
+  for (var j = 0; j < 18; j++) {
+    final o = Offset(r.nextDouble() * 50, r.nextDouble() * 40);
+    c.save();
+    c.translate(o.dx, o.dy);
+    c.rotate(r.nextDouble() * math.pi);
+    switch (kind) {
+      case 6: // Zwiebelringe
+        c.drawOval(
+          const Rect.fromLTWH(-6, -4, 12, 8),
+          Paint()
+            ..color = j.isEven
+                ? const Color(0xFFB07BA8)
+                : const Color(0xFFF7EEF4)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8,
+        );
+      case 7: // Rotkohlstreifen
+        _pen(
+          c,
+          const Offset(-7, 0),
+          const Offset(7, 1.5),
+          j.isEven ? const Color(0xFFA2488A) : const Color(0xFFE6B6D8),
+          1.8,
+        );
+      case 8: // Peperoni
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(-7, -2.5, 14, 5),
+            const Radius.circular(2.5),
+          ),
+          Paint()..color = const Color(0xFFC3D45A),
+        );
+        _pen(c, const Offset(5, 0), const Offset(8, -1), _counterInk, 1.3);
+      case 9: // Schafskäsewürfel
+        c.drawRect(
+          const Rect.fromLTWH(-3.5, -3.5, 7, 7),
+          Paint()..color = const Color(0xFFFFFDF4),
+        );
+        c.drawRect(
+          const Rect.fromLTWH(-3.5, -3.5, 7, 7),
+          Paint()
+            ..color = const Color(0xFFCFC6AE)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .9,
+        );
+      case 10: // Granatapfelkerne im Sirup
+        c.drawOval(
+          const Rect.fromLTWH(-2.6, -3.2, 5.2, 6.4),
+          Paint()..color = const Color(0xFFE2344A),
+        );
+        _pen(c, const Offset(-1, -1.5), const Offset(0, -2), _paper, 1);
+      default: // Grillgemüse: Paprika und Zucchini mit Grillstreifen
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(-6, -4, 12, 8),
+            const Radius.circular(2),
+          ),
+          Paint()
+            ..color = j % 3 == 0
+                ? const Color(0xFFD9452F)
+                : j % 3 == 1
+                ? const Color(0xFFE9B23C)
+                : const Color(0xFF6E9A44),
+        );
+        _pen(c, const Offset(-3, -4), const Offset(-1, 4), _counterInk, 1.2);
+        _pen(c, const Offset(2, -4), const Offset(4, 4), _counterInk, 1.2);
+    }
+    c.restore();
+  }
 }

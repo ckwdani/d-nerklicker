@@ -6,6 +6,12 @@ abstract final class TierTwoUpgradeText {
     'Knoblauchsauce',
     'Scharfe Sauce',
     'Kräutersauce',
+    'Zwiebeln',
+    'Rotkohl',
+    'Peperoni',
+    'Schafskäse',
+    'Granatapfelsirup',
+    'Grillgemüse',
   ];
   static const String ingredientsName = 'Bessere Zutaten';
   static const String ingredientsDescription =

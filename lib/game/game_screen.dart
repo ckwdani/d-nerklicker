@@ -17,6 +17,7 @@ import 'game_state.dart';
 import 'knife_cursor.dart';
 import 'save_store.dart';
 import 'shop_background.dart';
+import 'upgrade_board.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, this.store});
@@ -51,6 +52,9 @@ class _GameScreenState extends State<GameScreen>
   bool _farmOpen = false;
   late bool _farmVisited;
   bool _subsOpen = false;
+
+  /// Upgrade, dessen Beschreibung auf dem Aushang aufgeklappt ist.
+  String? _expandedUpgrade;
   bool _resetArmed = false;
   Timer? _resetTimer;
   bool _reduceMotion = false;
@@ -959,7 +963,7 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  /// Lasche zum Auf- und Zuklappen, mit Punkt wenn etwas bezahlbar ist.
+  /// Alu-Lasche zum Auf- und Zuklappen, mit Punkt wenn etwas bezahlbar ist.
   Widget _upgradeTab() {
     return Align(
       alignment: Alignment.center,
@@ -976,187 +980,110 @@ class _GameScreenState extends State<GameScreen>
                           ...cutterUpgrades,
                         ])
                   .any(_game.canBuyUpgrade);
-          return Material(
+          return AluTab(
             key: const ValueKey('upgrade-tab'),
-            color: const Color(0xF21B1512),
-            shape: const RoundedRectangleBorder(
-              side: BorderSide(color: Color(0xFFF0A23A), width: 2),
-              borderRadius: BorderRadius.horizontal(left: Radius.circular(12)),
-            ),
-            child: InkWell(
-              borderRadius: const BorderRadius.horizontal(
-                left: Radius.circular(12),
-              ),
-              onTap: () => setState(() => _upgradesOpen = !_upgradesOpen),
-              child: SizedBox(
-                width: 40,
-                height: 130,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    RotatedBox(
-                      quarterTurns: 3,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _upgradesOpen
-                                  ? Icons.keyboard_arrow_down
-                                  : Icons.keyboard_arrow_up,
-                              size: 18,
-                              color: const Color(0xFFFFD38A),
-                            ),
-                            const SizedBox(width: 4),
-                            const Text(
-                              UpgradePanelStrings.title,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFFFD38A),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (affordable && !_upgradesOpen)
-                      const Positioned(
-                        top: 8,
-                        right: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Color(0xFF7BD35A),
-                            shape: BoxShape.circle,
-                          ),
-                          child: SizedBox(width: 9, height: 9),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            open: _upgradesOpen,
+            highlight: affordable && !_upgradesOpen,
+            onTap: () => setState(() => _upgradesOpen = !_upgradesOpen),
           );
         },
       ),
     );
   }
 
+  /// Der Aushang: Alurahmen, Leuchtkopf und Rubriken wie auf einem
+  /// Fastfood-Menüboard. Gesperrte Rubriken tragen ein „Demnächst“-Schild.
   Widget _upgradeList() {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xF21B1512),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF0A23A), width: 2),
-        boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 20)],
-      ),
+    return AluFrame(
       child: ValueListenableBuilder<int>(
         valueListenable: _stats,
         builder: (context, _, _) {
           final unlocked = nextTierUnlocked(_game.levels);
+          var number = 0;
+          List<Widget> rows(List<Upgrade> list) => [
+            for (var i = 0; i < list.length; i++) ...[
+              if (i > 0) const BoardDivider(),
+              _upgradeCard(list[i], '${++number}'),
+            ],
+          ];
           if (_showFarmUpgrades) {
-            return ListView(
-              padding: const EdgeInsets.all(10),
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
-                  child: Text(
-                    UpgradePanelStrings.farmTitle,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFFB8F08F),
-                    ),
+            return MenuBoard(
+              title: UpgradePanelStrings.farmTitle,
+              body: ListView(
+                padding: const EdgeInsets.only(bottom: 12),
+                children: [
+                  BoardCategory(
+                    title: UpgradePanelStrings.categoryFarm,
+                    note: UpgradePanelStrings.articles(farmUpgrades.length),
+                    tone: BoardCategoryTone.green,
                   ),
-                ),
-                for (final u in farmUpgrades) _upgradeCard(u),
-              ],
+                  ...rows(farmUpgrades),
+                ],
+              ),
             );
           }
-          return ListView(
+          return MenuBoard(
             key: const ValueKey('upgrade-list'),
-            padding: const EdgeInsets.all(10),
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
-                child: Text(
-                  UpgradePanelStrings.title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFFFFD38A),
-                  ),
+            title: UpgradePanelStrings.title,
+            body: ListView(
+              padding: const EdgeInsets.only(bottom: 12),
+              children: [
+                BoardCategory(
+                  title: UpgradePanelStrings.categoryShop,
+                  note: UpgradePanelStrings.articles(upgrades.length),
                 ),
-              ),
-              for (final u in upgrades) _upgradeCard(u),
-              if (unlocked) ...[
-                const Padding(
-                  key: ValueKey('next-tier'),
-                  padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
-                  child: Text(
-                    UpgradePanelStrings.newlyUnlocked,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFB8F08F),
+                ...rows(upgrades),
+                if (unlocked) ...[
+                  BoardCategory(
+                    key: const ValueKey('next-tier'),
+                    title: UpgradePanelStrings.categoryNew,
+                    note: UpgradePanelStrings.fromLevel(nextTierUnlockLevel),
+                  ),
+                  ...rows(tierTwoUpgrades),
+                  if (hasFarmland(_game.levels)) ...[
+                    const BoardCategory(
+                      key: ValueKey('profi-tier'),
+                      title: UpgradePanelStrings.categoryPro,
+                      note: UpgradePanelStrings.proCondition,
+                      tone: BoardCategoryTone.green,
+                    ),
+                    ...rows(profiUpgrades),
+                  ] else ...[
+                    const BoardCategory(
+                      title: UpgradePanelStrings.categoryPro,
+                      tone: BoardCategoryTone.locked,
+                    ),
+                    const LockedCategory(
+                      condition: UpgradePanelStrings.proCondition,
+                    ),
+                  ],
+                ] else ...[
+                  const BoardCategory(
+                    title: UpgradePanelStrings.categoryNew,
+                    tone: BoardCategoryTone.locked,
+                  ),
+                  LockedCategory(
+                    condition: UpgradePanelStrings.allAtLevel(
+                      nextTierUnlockLevel,
                     ),
                   ),
-                ),
-                for (final u in tierTwoUpgrades) _upgradeCard(u),
-                if (hasFarmland(_game.levels)) ...[
-                  const Padding(
-                    key: ValueKey('profi-tier'),
-                    padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
-                    child: Text(
-                      UpgradePanelStrings.proTitle,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFB8F08F),
-                      ),
-                    ),
-                  ),
-                  for (final u in profiUpgrades) _upgradeCard(u),
-                ] else
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
-                    child: Text(
-                      UpgradePanelStrings.proUnlockHint,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.3,
-                        color: Color(0xFFA8998A),
-                      ),
-                    ),
-                  ),
-              ] else
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 2),
-                  child: Text(
-                    UpgradePanelStrings.tierUnlockHint(nextTierUnlockLevel),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.3,
-                      color: Color(0xFFA8998A),
-                    ),
-                  ),
-                ),
-            ],
+                ],
+              ],
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _upgradeCard(Upgrade u) {
+  /// Eine Zeile des Aushangs für [u]; [number] steht im Kreis links.
+  Widget _upgradeCard(Upgrade u, String number, {bool sub = false}) {
     final level = _game.levelOf(u.id);
     final cost = u.nextCost(level);
     final canBuy = _game.canBuyUpgrade(u);
     final maxed = u.isMaxed(level);
     final golden = !maxed && u.goldenLevel == level + 1;
     final hint = maxed ? null : u.hintFor(level + 1);
-    final levelName = u.levelName(level);
     final subs = [
       for (final s in cutterUpgrades)
         if (s.parent == u.id) s,
@@ -1164,179 +1091,120 @@ class _GameScreenState extends State<GameScreen>
     final showSubs = subs.isNotEmpty && level > 0;
     final now = u.effect(_game.config);
     final next = u.effect(buildConfig({..._game.levels, u.id: level + 1}));
-    const gold = Color(0xFFFFD34D);
-    return Container(
+    final Widget button = maxed
+        ? BoughtTag(
+            key: ValueKey('buy-${u.id}'),
+            label: u.maxLevel == 1
+                ? UpgradePanelStrings.purchased
+                : UpgradePanelStrings.maxed,
+          )
+        : PriceTag(
+            key: ValueKey('buy-${u.id}'),
+            price: formatEuro(cost),
+            caption: golden
+                ? UpgradePanelStrings.goldCaption
+                : u.maxLevel == 1
+                ? UpgradePanelStrings.buyCaption
+                : UpgradePanelStrings.levelCaption(level + 1),
+            enabled: canBuy,
+            golden: golden,
+            small: sub,
+            onPressed: () {
+              if (_game.buyUpgrade(u.id)) {
+                HapticFeedback.mediumImpact();
+                // Neue Zutaten erscheinen im Hintergrund.
+                setState(() {});
+              }
+            },
+          );
+    final row = MenuRow(
       key: ValueKey('upgrade-${u.id}'),
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-      decoration: BoxDecoration(
-        color: golden ? const Color(0xFF3A2C12) : const Color(0xFF2A211C),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: golden ? gold : const Color(0xFF4A3E36),
-          width: golden ? 2 : 1,
-        ),
-        boxShadow: golden
-            ? const [BoxShadow(color: Color(0x99FFC83A), blurRadius: 14)]
-            : null,
+      number: number,
+      name: u.name,
+      icon: _upgradeIcon(u.id),
+      level: level,
+      maxLevel: u.maxLevel,
+      levelName: u.levelName(level),
+      levelNameKey: ValueKey('level-name-${u.id}'),
+      description: u.description,
+      effect: maxed ? now : UpgradePanelStrings.effectChange(now, next),
+      hint: hint,
+      hintKey: golden ? ValueKey('golden-${u.id}') : null,
+      golden: golden,
+      sub: sub,
+      expanded: _expandedUpgrade == u.id,
+      onToggle: () => setState(
+        () => _expandedUpgrade = _expandedUpgrade == u.id ? null : u.id,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                _upgradeIcon(u.id),
-                size: 20,
-                color: const Color(0xFFF0A23A),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  u.name,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFFF3E6D6),
-                  ),
-                ),
-              ),
-              Text(
-                UpgradePanelStrings.level(level),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFFF0A23A),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          if (levelName != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              levelName,
-              key: ValueKey('level-name-${u.id}'),
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                fontStyle: FontStyle.italic,
-                color: Color(0xFFFFD38A),
-              ),
-            ),
-          ],
-          Text(
-            u.description,
-            style: const TextStyle(fontSize: 12, color: Color(0xFFCDBFAF)),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            maxed ? now : UpgradePanelStrings.effectChange(now, next),
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFFB8F08F),
-            ),
-          ),
-          if (hint != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              hint,
-              key: golden ? ValueKey('golden-${u.id}') : null,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: golden ? gold : const Color(0xFFFFD38A),
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              key: ValueKey('buy-${u.id}'),
-              style: FilledButton.styleFrom(
-                backgroundColor: golden ? gold : const Color(0xFFF0A23A),
-                foregroundColor: const Color(0xFF1B1512),
-                disabledBackgroundColor: const Color(0xFF3A302A),
-                disabledForegroundColor: const Color(0xFF8A7B6E),
-                minimumSize: const Size(44, 40),
-              ),
-              onPressed: canBuy
-                  ? () {
-                      if (_game.buyUpgrade(u.id)) {
-                        HapticFeedback.mediumImpact();
-                        // Neue Zutaten erscheinen im Hintergrund.
-                        setState(() {});
-                      }
-                    }
-                  : null,
-              child: Text(
-                maxed
-                    ? (u.maxLevel == 1
-                          ? UpgradePanelStrings.purchased
-                          : UpgradePanelStrings.allPurchased)
-                    : u.maxLevel == 1
-                    ? UpgradePanelStrings.buy(formatEuro(cost))
-                    : UpgradePanelStrings.buyLevel(level + 1, formatEuro(cost)),
-              ),
-            ),
-          ),
-          if (showSubs) ...[
-            const SizedBox(height: 6),
-            InkWell(
+      button: button,
+    );
+    if (!showSubs) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(37, 0, 8, 4),
+          child: Material(
+            color: const Color(0xFF241D19),
+            borderRadius: BorderRadius.circular(4),
+            child: InkWell(
               key: ValueKey('subs-${u.id}'),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(4),
               onTap: () => setState(() => _subsOpen = !_subsOpen),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
                 child: Row(
                   children: [
+                    Icon(
+                      _subsOpen ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                      color: BoardColors.accent,
+                    ),
+                    const SizedBox(width: 2),
                     const Expanded(
                       child: Text(
                         UpgradePanelStrings.cutterTitle,
                         style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFF3E6D6),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: BoardColors.name,
                         ),
                       ),
                     ),
                     if (!_subsOpen && subs.any(_game.canBuyUpgrade))
                       Container(
-                        width: 9,
-                        height: 9,
-                        margin: const EdgeInsets.only(right: 6),
+                        width: 7,
+                        height: 7,
                         decoration: const BoxDecoration(
-                          color: Color(0xFF7BD35A),
+                          color: BoardColors.boughtText,
                           shape: BoxShape.circle,
                         ),
                       ),
-                    Icon(
-                      _subsOpen ? Icons.expand_less : Icons.expand_more,
-                      color: const Color(0xFFF0A23A),
-                    ),
                   ],
                 ),
               ),
             ),
-            if (_subsOpen) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  UpgradePanelStrings.cutterHint,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    height: 1.3,
-                    color: Color(0xFFCDBFAF),
-                  ),
-                ),
+          ),
+        ),
+        if (_subsOpen) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(41, 0, 8, 4),
+            child: Text(
+              UpgradePanelStrings.cutterHint,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.3,
+                color: BoardColors.description,
               ),
-              for (final sub in subs) _upgradeCard(sub),
-            ],
+            ),
+          ),
+          for (var i = 0; i < subs.length; i++) ...[
+            if (i > 0) const BoardDivider(indent: 37),
+            _upgradeCard(subs[i], String.fromCharCode(97 + i), sub: true),
           ],
         ],
-      ),
+      ],
     );
   }
 
