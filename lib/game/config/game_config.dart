@@ -57,8 +57,12 @@ class GameConfig {
     this.cutterNormalPortion = 0.7,
     this.cutterBigPortion = 1.0,
     this.cutterShortPortion = 0.25,
+    this.cutterWearFactor = 1,
     this.autoRestock = false,
     this.renovation = 0,
+    this.chainOwned = false,
+    this.branchIncomeFactor = 1,
+    this.branchRampFactor = 1,
     this.animalTier = 0,
     this.geneLabTier = 5,
   });
@@ -280,6 +284,10 @@ class GameConfig {
 
   final double cutterShortPortion;
 
+  /// Abnutzung des hinteren Spießes je Schnitt, relativ zu einem
+  /// Handschnitt gleicher Größe ([wearPerFullCut]).
+  final double cutterWearFactor;
+
   // ---------- Einkäufer ----------
 
   /// Kauft automatisch einen neuen Spieß, wenn der alte leer ist. Nimmt
@@ -291,6 +299,16 @@ class GameConfig {
   /// Renovierungsstufe der Bude, 0 = Schmuddelbude. Bestimmt den Hintergrund.
   final int renovation;
 
+  // ---------- Restaurant-Kette ----------
+
+  /// Ist die Franchise-Lizenz gekauft? Dann gibt es die Restaurantkarte.
+  final bool chainOwned;
+
+  /// Faktor auf den positiven Ertrag aller Filialen (Filialleiter).
+  final double branchIncomeFactor;
+
+  /// Faktor auf die Anlaufzeit umkämpfter Standorte (Marketing, < 1 = schneller).
+  final double branchRampFactor;
   // ---------- Tierart der Farm ----------
 
   /// Tierart auf der Farm, 0 = Huhn. Nur sie verbessert die Fleischqualität.
@@ -355,8 +373,12 @@ class GameConfig {
     double? cutterNormalPortion,
     double? cutterBigPortion,
     double? cutterShortPortion,
+    double? cutterWearFactor,
     bool? autoRestock,
     int? renovation,
+    bool? chainOwned,
+    double? branchIncomeFactor,
+    double? branchRampFactor,
     int? animalTier,
     int? geneLabTier,
   }) {
@@ -416,8 +438,12 @@ class GameConfig {
       cutterNormalPortion: cutterNormalPortion ?? this.cutterNormalPortion,
       cutterBigPortion: cutterBigPortion ?? this.cutterBigPortion,
       cutterShortPortion: cutterShortPortion ?? this.cutterShortPortion,
+      cutterWearFactor: cutterWearFactor ?? this.cutterWearFactor,
       autoRestock: autoRestock ?? this.autoRestock,
       renovation: renovation ?? this.renovation,
+      chainOwned: chainOwned ?? this.chainOwned,
+      branchIncomeFactor: branchIncomeFactor ?? this.branchIncomeFactor,
+      branchRampFactor: branchRampFactor ?? this.branchRampFactor,
       animalTier: animalTier ?? this.animalTier,
       geneLabTier: geneLabTier ?? this.geneLabTier,
     );

@@ -4,6 +4,7 @@ import 'package:doenerklicker/game/knife_cursor.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:doenerklicker/main.dart';
 import 'package:doenerklicker/strings/farm_button.dart';
+import 'package:doenerklicker/strings/upgrade_panel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -420,7 +421,10 @@ void main() {
     expect(rect.left, 0);
     // Der Spieß bleibt am Rand der Wiese sichtbar.
     expect(rect.right, lessThan(550));
-    expect(find.text('Farm-Upgrades'), findsOneWidget);
+    expect(
+      find.text(UpgradePanelStrings.farmTitle.toUpperCase()),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
     // Der Spieß liegt am Ausgang des Tors und wird angetippt.
     await tester.tap(find.byKey(const ValueKey('gate-spit-0')));
