@@ -899,24 +899,48 @@ void main() {
       },
     );
 
-    test('Premium: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
-      final u = upgradeById('premium')!;
-      expect(u.levelName(0), 'Normal');
-      expect(u.levelName(1), 'Hähnchen');
-      expect(u.levelName(2), 'Steak');
-      expect(u.levelName(3), 'Kobe-Rind');
-      expect(u.hintFor(1), 'Nächste Stufe: Hähnchen');
-      final c = buildConfig(const {'premium': 2});
-      expect(c.satisfactionBonus, premiumSatisfaction * 2);
-      expect(c.priceFactor, closeTo(1 + premiumPricePerLevel * 2, 1e-12));
+    test('Tierart: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
+      final u = upgradeById(animalUpgradeId)!;
+      expect(farmUpgrades, contains(u));
+      expect(upgradeById('premium'), isNull);
+      expect(u.maxLevel, 5);
+      expect(u.levelName(0), 'Huhn');
+      expect(u.levelName(1), 'Rind');
+      expect(u.levelName(2), 'Kobe-Rind');
+      expect(u.hintFor(1), 'Nächstes Tier: Rind');
+      expect(u.hintFor(5), contains('Gen-Labor'));
+      final c = buildConfig(const {'tierart': 2});
+      expect(c.animalTier, 2);
+      expect(c.satisfactionBonus, animalSatisfaction * 2);
+      expect(c.priceFactor, closeTo(1 + animalPricePerLevel * 2, 1e-12));
       expect(
         c.farmInterval,
-        closeTo(180 * (1 + premiumFarmTimePerLevel * 2), 1e-9),
+        closeTo(180 * (1 + animalFarmTimePerLevel * 2), 1e-9),
       );
       final g = profi()..satisfaction = 0;
       final before = g.salePrice();
-      g.buyUpgrade('premium');
+      g.buyUpgrade(animalUpgradeId);
       expect(g.salePrice(), greaterThan(before * 1.2));
+    });
+
+    test('Tierart Stufe 5 schaltet das Gen-Labor frei', () {
+      expect(baseConfig.geneLabUnlocked, isFalse);
+      expect(geneLabUnlocked(const {'tierart': 4}), isFalse);
+      expect(buildConfig(const {'tierart': 4}).geneLabUnlocked, isFalse);
+      expect(geneLabUnlocked(const {'tierart': 5}), isTrue);
+      expect(buildConfig(const {'tierart': 5}).geneLabUnlocked, isTrue);
+      final g = profi();
+      for (var i = 0; i < 5; i++) {
+        g.buyUpgrade(animalUpgradeId);
+      }
+      expect(g.config.geneLabUnlocked, isTrue);
+      expect(upgradeById(animalUpgradeId)!.isMaxed(g.levels['tierart']!), true);
+    });
+
+    test('Tierart braucht Farmland', () {
+      final u = upgradeById(animalUpgradeId)!;
+      expect(upgradeAvailable(u, const {}), isFalse);
+      expect(upgradeAvailable(u, const {'farmland': 1}), isTrue);
     });
 
     test('Dichteres Fleisch: Spieß hält länger, Stufen haben Namen', () {

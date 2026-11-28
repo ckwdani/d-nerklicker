@@ -87,6 +87,12 @@ class SaveData {
         if (v is num) v.toDouble(),
     ];
     final oldReady = oldFarms.where((v) => v >= 180).length;
+    // „Premium Dönerfleisch“ wurde durch die Tierart der Farm ersetzt:
+    // gekaufte Stufen bleiben erhalten.
+    final premium = levels.remove('premium');
+    if (premium != null && premium > (levels['tierart'] ?? 0)) {
+      levels['tierart'] = premium.clamp(0, 5);
+    }
     return SaveData(
       doener: (j['doener'] as num?)?.toInt() ?? 0,
       total: (j['total'] as num?)?.toInt() ?? 0,

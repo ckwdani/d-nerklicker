@@ -463,7 +463,7 @@ void main() {
           'messer': 5,
           'farmland': 1,
           'schneider': 1,
-          'premium': 1,
+          'dichte': 1,
         },
         money: 5000,
       ),
@@ -488,6 +488,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('besser der Spieß durchgegart'), findsOneWidget);
-    expect(find.text('Hähnchen'), findsOneWidget);
+    expect(find.text('Separatoren', skipOffstage: false), findsOneWidget);
   });
 }

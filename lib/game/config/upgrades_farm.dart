@@ -1,5 +1,6 @@
 import '../../strings/upgrades_farm.dart';
 import 'game_config.dart';
+import 'upgrades_animals.dart';
 import 'upgrade.dart';
 
 /// Upgrade-ID für den Ausbau der Behausungen. Andere Teile lesen die Stufe
@@ -39,4 +40,5 @@ final List<Upgrade> farmUpgrades = [
     ),
     effect: (c) => FarmUpgradeText.interval(c.farmInterval),
   ),
+  animalUpgrade,
 ];

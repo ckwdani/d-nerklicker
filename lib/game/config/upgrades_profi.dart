@@ -26,24 +26,6 @@ const double cutterSpeedFactor = 1.2;
 /// Besseres Messer für den Gerät: so viele Dürüm mehr pro Schnitt je Stufe.
 const int cutterYieldStep = 1;
 
-// ---------- Premium Dönerfleisch ----------
-
-/// Platzhalter-Namen der Fleischsorten, Index = Stufe.
-const List<String> premiumNames = ProfiUpgradeText.premiumNames;
-
-/// Fester Zufriedenheitsbonus je Premium-Stufe.
-const double premiumSatisfaction = 15;
-
-/// Zusätzlicher Faktor je Stufe auf die Zufriedenheit pro Schnitt
-/// (wirkt vor allem bei viel Fleisch, wo am meisten dazukommt).
-const double premiumGainPerLevel = 0.15;
-
-/// So viel teurer wird jeder Dürüm je Stufe (0,2 = +20 %).
-const double premiumPricePerLevel = 0.2;
-
-/// So viel länger brauchen die Farms je Stufe (0,25 = +25 %).
-const double premiumFarmTimePerLevel = 0.25;
-
 // ---------- Dichteres Dönerfleisch ----------
 
 /// Platzhalter-Namen, Index = Stufe.
@@ -85,22 +67,6 @@ final List<Upgrade> profiUpgrades = [
     effect: (c) => c.cutterOwned
         ? ProfiUpgradeText.cutter(c.cutterYield, c.cutterCutsPerSecond)
         : ProfiUpgradeText.notOwned,
-  ),
-  Upgrade(
-    id: 'premium',
-    name: ProfiUpgradeText.premiumName,
-    description: ProfiUpgradeText.premiumDescription,
-    baseCost: 2000,
-    costGrowth: 2.2,
-    maxLevel: premiumNames.length - 1,
-    levelNames: premiumNames,
-    apply: (c, l) => c.copyWith(
-      satisfactionBonus: c.satisfactionBonus + premiumSatisfaction * l,
-      satisfactionGain: c.satisfactionGain * (1 + premiumGainPerLevel * l),
-      priceFactor: c.priceFactor * (1 + premiumPricePerLevel * l),
-      farmInterval: c.farmInterval * (1 + premiumFarmTimePerLevel * l),
-    ),
-    effect: (c) => ProfiUpgradeText.price(c.priceFactor),
   ),
   Upgrade(
     id: 'dichte',
