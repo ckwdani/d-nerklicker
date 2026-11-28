@@ -305,31 +305,16 @@ class _GameScreenState extends State<GameScreen>
         valueListenable: _stats,
         builder: (context, _, _) {
           final sat = _game.effectiveSatisfaction;
-          final cap =
-              _game.config.maxSatisfaction + _game.config.satisfactionBonus;
-          final rel = cap > 0 ? (sat / cap).clamp(0.0, 1.0) : 0.0;
-          final satColor = Color.lerp(
-            const Color(0xFFE5533D),
-            const Color(0xFF7BD35A),
-            rel,
-          )!;
-          final satIcon = rel >= 0.66
-              ? Icons.sentiment_very_satisfied
-              : rel >= 0.33
-              ? Icons.sentiment_neutral
-              : Icons.sentiment_very_dissatisfied;
           return IntrinsicHeight(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _topStat(
                   key: const ValueKey('satisfaction'),
-                  icon: satIcon,
-                  iconColor: satColor,
+                  icon: Icons.sentiment_satisfied,
+                  iconColor: const Color(0xFF7BD35A),
                   value: _oneDecimal(sat),
-                  label: 'Zufriedenheit / ${_oneDecimal(cap)}',
-                  bar: rel,
-                  barColor: satColor,
+                  label: 'Zufriedenheit',
                 ),
                 _divider(),
                 _topStat(

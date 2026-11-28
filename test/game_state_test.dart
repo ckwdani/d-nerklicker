@@ -332,7 +332,7 @@ void main() {
     expect(g.salePrice(), 12);
   });
 
-  test('Zufriedenheit steigt langsam und stoppt an der Grenze 200', () {
+  test('Zufriedenheit steigt langsam und auch über 200 hinaus', () {
     final g = newGame();
     for (var i = 0; i < 14; i++) {
       g.done.fillRange(0, g.done.length, 1);
@@ -347,15 +347,18 @@ void main() {
     expect(g.satisfaction, lessThan(30));
     g.satisfaction = 199.5;
     g.done.fillRange(0, g.done.length, 1);
-    swipe(g, 0.02, 0.98);
-    expect(g.satisfaction, 200);
+    expect(swipe(g, 0.02, 0.98), CutResult.scored);
+    expect(g.satisfaction, greaterThan(200));
   });
 
-  test('zu kurzer Schnitt senkt die Zufriedenheit', () {
+  test('zu kurzer Schnitt senkt die Zufriedenheit nicht unter 0', () {
     final g = newGame();
     g.satisfaction = 10;
     expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
     expect(g.satisfaction, lessThan(10));
+    g.satisfaction = 0;
+    expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
+    expect(g.satisfaction, 0);
   });
 
   test('Verkauf ist schneller, je zufriedener die Kunden sind', () {
@@ -388,10 +391,10 @@ void main() {
     expect(g.money, g.salePrice());
   });
 
-  test('Upgrades heben Grenze und Bonus, der Preis steigt mit', () {
+  test('Zufriedenheitsbonus durch Upgrades erhöht den Preis', () {
     final g = newGame();
     g.satisfaction = 20;
-    g.applyConfig(g.config.copyWith(maxSatisfaction: 30, satisfactionBonus: 3));
+    g.applyConfig(g.config.copyWith(satisfactionBonus: 3));
     expect(g.effectiveSatisfaction, 23);
     expect(g.salePrice(), 3.52);
   });

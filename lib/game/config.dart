@@ -16,7 +16,6 @@ class GameConfig {
     this.yieldPerCut = 1,
     this.basePrice = 3,
     this.pricePerSatisfaction = 0.0225,
-    this.maxSatisfaction = 200,
     this.saleInterval = 2,
     this.saleSpeedPerSatisfaction = 0.035,
     this.shortCutPenalty = 1,
@@ -66,10 +65,6 @@ class GameConfig {
   /// weiter mit ihr (Standard: 3 € + 200 × 0,0225 € = 7,50 € bei 200).
   final double pricePerSatisfaction;
 
-  /// Obergrenze, bis zu der Schnitte die Zufriedenheit treiben können.
-  /// Am Anfang 200; Upgrades heben die Grenze an.
-  final double maxSatisfaction;
-
   /// Sekunden bis zum nächsten Verkauf bei 0 Zufriedenheit. Fertige Dürüm
   /// warten auf der Theke, bis ein Kunde kommt.
   final double saleInterval;
@@ -83,7 +78,7 @@ class GameConfig {
   final double shortCutPenalty;
 
   /// Feste Zufriedenheit, die Upgrades dazugeben (z. B. bessere Soße +30).
-  /// Kommt oben auf die verdiente Zufriedenheit, auch über die Grenze.
+  /// Wird zur verdienten Zufriedenheit addiert.
   final double satisfactionBonus;
 
   /// Faktor für positive Zufriedenheitsänderungen (Upgrades: z. B. 1,5).
@@ -118,7 +113,6 @@ class GameConfig {
     int? yieldPerCut,
     double? basePrice,
     double? pricePerSatisfaction,
-    double? maxSatisfaction,
     double? saleInterval,
     double? saleSpeedPerSatisfaction,
     double? shortCutPenalty,
@@ -141,7 +135,6 @@ class GameConfig {
       yieldPerCut: yieldPerCut ?? this.yieldPerCut,
       basePrice: basePrice ?? this.basePrice,
       pricePerSatisfaction: pricePerSatisfaction ?? this.pricePerSatisfaction,
-      maxSatisfaction: maxSatisfaction ?? this.maxSatisfaction,
       saleInterval: saleInterval ?? this.saleInterval,
       saleSpeedPerSatisfaction:
           saleSpeedPerSatisfaction ?? this.saleSpeedPerSatisfaction,
@@ -191,7 +184,7 @@ class Upgrade {
 ///   id: 'theke',
 ///   name: 'Saubere Theke',
 ///   cost: 150,
-///   apply: (c) => c.copyWith(maxSatisfaction: c.maxSatisfaction + 100),
+///   apply: (c) => c.copyWith(satisfactionGain: c.satisfactionGain * 1.5),
 /// ),
 /// ```
 ///

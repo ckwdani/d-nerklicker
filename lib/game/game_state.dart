@@ -194,8 +194,7 @@ class GameState {
   /// Kasse in Euro. Steigt, wenn ein Dürüm am Zähler verkauft wird.
   double money;
 
-  /// Verdiente Kundenzufriedenheit (Schnitte und Garzustand), eine offene
-  /// Zahl ab 0, die Schnitte bis [GameConfig.maxSatisfaction] treiben.
+  /// Durch Schnitte verdiente Kundenzufriedenheit ab 0, ohne Obergrenze.
   /// Für Preis und Anzeige zählt [effectiveSatisfaction].
   double satisfaction;
 
@@ -674,9 +673,9 @@ class GameState {
     }
     final avg = brownCells.reduce((a, b) => a + b) / brownCells.length;
     final portion = math.min(frac, brownPortion);
-    satisfaction = (satisfaction + satisfactionChange(portion, avg)).clamp(
+    satisfaction = math.max(
       0.0,
-      math.max(config.maxSatisfaction, satisfaction),
+      satisfaction + satisfactionChange(portion, avg),
     );
     if (portion > 0.85) {
       floats.add(FloatText('Viel Fleisch!', x, y, const Color(0xFFB8F08F)));

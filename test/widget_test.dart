@@ -15,7 +15,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const DoenerklickerApp());
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Zufriedenheit / 200'), findsOneWidget);
+    expect(find.text('Zufriedenheit'), findsOneWidget);
     expect(find.text('Kasse'), findsOneWidget);
     expect(find.text('0,00'), findsOneWidget);
     expect(find.text('Dürüm da'), findsOneWidget);
