@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm.dart';
+import 'farm/herd_view.dart';
 import 'game_state.dart';
 
 /// Die Wiese mit den Farms. Jede Farm lässt einen Dönerspieß wachsen,
@@ -29,6 +30,23 @@ class FarmMeadow extends StatelessWidget {
     return Stack(
       children: [
         const Positioned.fill(child: CustomPaint(painter: _MeadowPainter())),
+        // Die Tiere laufen auf der Wiese unterhalb des Horizonts herum.
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final top = math.max(box.maxHeight * 0.3, insets.top * 0.6);
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  insets.left + 4,
+                  top,
+                  insets.right + 4,
+                  math.max(8, insets.bottom * 0.5),
+                ),
+                child: HerdView(herd: game.herd, frame: frame),
+              );
+            },
+          ),
+        ),
         Positioned.fill(
           child: Padding(
             padding: insets,

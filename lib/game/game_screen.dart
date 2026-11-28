@@ -72,6 +72,7 @@ class _GameScreenState extends State<GameScreen>
       stock: save.stock,
       farms: save.farms,
       spits: save.spits,
+      animals: save.animals,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -105,6 +106,7 @@ class _GameScreenState extends State<GameScreen>
         farms: List.of(_game.farms),
         farmVisited: _farmVisited,
         spits: _game.spits,
+        animals: _game.herd.count,
       ),
     );
   }

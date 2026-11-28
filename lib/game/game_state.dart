@@ -4,6 +4,8 @@ import 'dart:ui';
 
 import '../strings/feedback.dart';
 import 'config.dart';
+import 'config/herd_config.dart';
+import 'farm/herd.dart';
 
 export '../strings/money.dart' show formatEuro;
 
@@ -189,13 +191,21 @@ class GameState {
     this.stock = 0,
     List<double>? farms,
     this.spits = 0,
+    int? animals,
+    HerdConfig herdConfig = herdConfig,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
        farms = [...?farms] {
+    herd = Herd(config: herdConfig, random: rng);
     shownDoener = doener;
     _startSpitVisual(meatLeft);
     _buildGrid();
     _syncFarms();
+    if (animals != null && config.farmCount > 0) {
+      herd.setCount(animals);
+      _herdSeeded = true;
+    }
+    _syncHerd();
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -353,6 +363,7 @@ class GameState {
     config = c;
     if (rebuild) _buildGrid();
     _syncFarms();
+    _syncHerd();
   }
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -554,6 +565,30 @@ class GameState {
     }
   }
 
+  // ---------- Tiere ----------
+
+  /// Die Tiere auf der Farm (siehe `farm/herd.dart`).
+  late final Herd herd;
+
+  /// Platz in den Behausungen. Solange die Farm keine eigene Kapazität
+  /// kennt, gilt [HerdConfig.startCapacity], ohne Farm gibt es keine Tiere.
+  int get animalCapacity =>
+      config.farmCount > 0 ? herd.config.startCapacity : 0;
+
+  /// Neue Farm bekommt ihre ersten Tiere, ohne Farm verschwindet die Herde.
+  void _syncHerd() {
+    herd.capacity = animalCapacity;
+    if (config.farmCount <= 0) {
+      herd.clear();
+      _herdSeeded = false;
+    } else if (!_herdSeeded) {
+      herd.setCount(math.min(herd.config.startAnimals, animalCapacity));
+      _herdSeeded = true;
+    }
+  }
+
+  bool _herdSeeded = false;
+
   /// Fertige Spieße auf Farm [i].
   int farmReady(int i) => (farms[i] / config.farmInterval + 1e-9).floor();
 
@@ -602,6 +637,7 @@ class GameState {
     pile.fillRange(0, pile.length, 0);
     levels.clear();
     farms.clear();
+    herd.clear();
     spits = 0;
     cutterTimer = 0;
     cutterMotionPhase = 0;
@@ -619,6 +655,12 @@ class GameState {
     _updateEffects(dt);
     _updateSales(dt);
     _updateFarms(dt);
+    if (config.farmCount > 0) {
+      herd.capacity = animalCapacity;
+      final born = herd.births;
+      herd.update(dt);
+      if (herd.births != born) onChanged?.call();
+    }
     _updateCutter(dt);
     _updateSpitVisual(dt);
     _updateBuyer();
