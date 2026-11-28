@@ -11,6 +11,7 @@ class FakeVoice implements GameAudioVoice {
   Completer<void>? preparing;
   Completer<void>? resuming;
   bool failResume = false;
+  bool failPrepare = false;
   bool playing = false;
   bool disposed = false;
   int starts = 0;
@@ -28,6 +29,7 @@ class FakeVoice implements GameAudioVoice {
   }) async {
     gain = volume;
     await preparing?.future;
+    if (failPrepare) throw StateError('Asset temporarily unavailable');
   }
 
   @override
@@ -99,13 +101,16 @@ void main() {
       audio.update(100);
       await settle();
       expect([grill.starts, register.starts, fly.starts], [0, 0, 0]);
+      expect(audio.started.value, isFalse);
       await Future.wait([audio.unlock(), audio.unlock(), audio.unlock()]);
       await audio.unlock();
       expect([grill.starts, register.starts, fly.starts], [1, 1, 1]);
       expect(grill.playing, isTrue);
       expect(register.playing || fly.playing, isFalse);
-      expect(register.gain, .58);
-      expect(fly.gain, .22);
+      expect(audio.started.value, isTrue);
+      expect(grill.gain, .65);
+      expect(register.gain, .8);
+      expect(fly.gain, .35);
     },
   );
 
@@ -200,14 +205,33 @@ void main() {
     },
   );
 
+  test('a failed preload can recover on a later user gesture', () async {
+    await audio.dispose();
+    grill = FakeVoice()..failPrepare = true;
+    register = FakeVoice();
+    fly = FakeVoice();
+    audio = GameAudio.withVoices(grill, register, fly);
+    await settle();
+    await audio.unlock();
+    expect(audio.started.value, isFalse);
+    expect(grill.playing, isFalse);
+    grill.failPrepare = false;
+    await audio.unlock();
+    expect(audio.started.value, isTrue);
+    expect(grill.playing, isTrue);
+    expect(register.playing || fly.playing, isFalse);
+  });
+
   test(
     'autoplay failure silences partial success and allows gesture retry',
     () async {
       fly.failResume = true;
       await audio.unlock();
+      expect(audio.started.value, isFalse);
       expect(grill.playing || register.playing || fly.playing, isFalse);
       fly.failResume = false;
       await audio.unlock();
+      expect(audio.started.value, isTrue);
       expect(grill.playing, isTrue);
       expect(register.playing || fly.playing, isFalse);
     },
@@ -278,6 +302,15 @@ void main() {
         }
         expect(peak, greaterThan(1000));
         expect(peak, lessThan(31000));
+        if (asset.$1 == 'grill') {
+          var sumSquares = 0.0;
+          for (var i = 0; i < count; i++) {
+            final sample = data.getInt16(44 + i * 2, Endian.little) / 32768;
+            sumSquares += sample * sample;
+          }
+          // Keep ambience audible at its playback gain, not just non-silent.
+          expect(sqrt(sumSquares / count) * .65, greaterThan(.04));
+        }
         expect(
           (data.getInt16(44, Endian.little) -
                   data.getInt16(bytes.length - 2, Endian.little))

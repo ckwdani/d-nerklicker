@@ -32,6 +32,8 @@ class _PlayerVoice implements GameAudioVoice {
     required bool loop,
     required double volume,
   }) async {
+    // Drop a failed media element as well as its cached playback position.
+    await _player.release();
     await _player.setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
     await _player.setVolume(volume);
     await _player.setSource(AssetSource(asset));
@@ -75,18 +77,7 @@ class GameAudio {
     );
     // Load, but never play, before the first gesture. Keep one-shot players
     // silent until that gesture primes their individual browser AudioContexts.
-    _ready =
-        Future.wait([
-          _grill.prepare('audio/grill.wav', loop: true, volume: .28),
-          _register.prepare('audio/sale.wav', loop: false, volume: 0),
-          _fly.prepare('audio/fly.wav', loop: false, volume: 0),
-        ]).then<void>(
-          (_) {},
-          onError: (Object error, StackTrace stack) {
-            _loadError = error;
-            _log(error);
-          },
-        );
+    _ready = _prepare();
   }
 
   final GameAudioVoice _grill;
@@ -94,6 +85,7 @@ class GameAudio {
   final GameAudioVoice _fly;
   final Random _random;
   final ValueNotifier<bool> muted = ValueNotifier(false);
+  final ValueNotifier<bool> started = ValueNotifier(false);
   final List<StreamSubscription<void>> _subscriptions = [];
   late final Future<void> _ready;
   Future<void> _tail = Future.value();
@@ -117,6 +109,20 @@ class GameAudio {
   void _log(Object error) => debugPrint('GameAudio: $error');
   void _streamError(Object error) => _log(error);
 
+  Future<void> _prepare() async {
+    _loadError = null;
+    try {
+      await Future.wait([
+        _grill.prepare('audio/grill.wav', loop: true, volume: .65),
+        _register.prepare('audio/sale.wav', loop: false, volume: 0),
+        _fly.prepare('audio/fly.wav', loop: false, volume: 0),
+      ]);
+    } catch (error) {
+      _loadError = error;
+      _log(error);
+    }
+  }
+
   Future<void> _enqueue(Future<void> Function() action) {
     final operation = _tail.then((_) => action());
     _tail = operation.then<void>(
@@ -135,6 +141,8 @@ class GameAudio {
     return _unlocking ??= _enqueue(() async {
       try {
         await _ready;
+        // A missing/temporarily unavailable asset must not poison the session.
+        if (_audible && _loadError != null) await _prepare();
         if (!_audible || _loadError != null) return;
         // audioplayers_web resumes each suspended AudioContext on resume().
         // Prime all three from this gesture, not on a later scheduled fly/sale.
@@ -144,12 +152,18 @@ class GameAudio {
           await _grill.pause();
           return;
         }
-        await Future.wait([_register.volume(.58), _fly.volume(.22)]);
+        await Future.wait([_register.volume(.8), _fly.volume(.35)]);
+        if (!_audible) {
+          await _silence();
+          return;
+        }
         _unlocked = true;
         _loopPlaying = true;
+        started.value = true;
       } catch (error) {
         _unlocked = false;
         _loopPlaying = false;
+        if (!_disposed) started.value = false;
         await _silence();
         _log(error);
       }
@@ -265,6 +279,7 @@ class GameAudio {
         }
       }
       muted.dispose();
+      started.dispose();
     });
   }
 }

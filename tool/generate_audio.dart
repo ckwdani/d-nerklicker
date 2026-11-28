@@ -54,10 +54,10 @@ void main() {
     final seam = min(1.0, min(i, grill.length - 1 - i) / 450);
     // High-passed, slowly breathing sizzle over restrained 50/100 Hz hum.
     grill[i] =
-        .055 * tone(50, t) +
-        .028 * tone(100, t) +
-        .012 * tone(150, t) +
-        (n - low) * .065 * (1 + .16 * tone(.25, t)) * seam;
+        .04 * tone(50, t) +
+        .035 * tone(100, t) +
+        .022 * tone(150, t) +
+        (n - low) * .14 * (1 + .16 * tone(.25, t)) * seam;
   }
   // Small irregular bursts, then larger drips that bloom into sputtering fat.
   for (var event = 0; event < 550; event++) {

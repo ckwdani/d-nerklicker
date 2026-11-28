@@ -248,23 +248,36 @@ class _GameScreenState extends State<GameScreen>
                   alignment: Alignment.topLeft,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _audio.muted,
-                      builder: (context, muted, _) => IconButton(
-                        tooltip: muted ? 'Ton einschalten' : 'Ton ausschalten',
-                        onPressed: () {
-                          _audio.toggleMute();
-                          if (!_audio.muted.value) unawaited(_audio.unlock());
-                        },
-                        icon: Icon(
-                          muted ? Icons.volume_off : Icons.volume_up,
-                          color: const Color(0xFFF3E6D6),
-                        ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xCC1B1512),
-                          minimumSize: const Size(44, 44),
-                        ),
-                      ),
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _audio.muted,
+                        _audio.started,
+                      ]),
+                      builder: (context, _) {
+                        final enabled =
+                            _audio.started.value && !_audio.muted.value;
+                        return IconButton(
+                          tooltip: enabled
+                              ? 'Ton ausschalten'
+                              : 'Ton einschalten',
+                          onPressed: () {
+                            if (enabled) {
+                              _audio.toggleMute();
+                            } else {
+                              if (_audio.muted.value) _audio.toggleMute();
+                              unawaited(_audio.unlock());
+                            }
+                          },
+                          icon: Icon(
+                            enabled ? Icons.volume_up : Icons.volume_off,
+                            color: const Color(0xFFF3E6D6),
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xCC1B1512),
+                            minimumSize: const Size(44, 44),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),

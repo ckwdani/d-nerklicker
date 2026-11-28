@@ -55,14 +55,16 @@ void main() {
     expect(find.text('€'), findsOneWidget);
   });
 
-  testWidgets('Sound control toggles mute accessibly', (tester) async {
+  testWidgets('Sound control offers to enable playback before it has started', (
+    tester,
+  ) async {
     await tester.pumpWidget(const DoenerklickerApp());
-    await tester.tap(find.byTooltip('Ton ausschalten'));
-    await tester.pump();
     expect(find.byTooltip('Ton einschalten'), findsOneWidget);
+    // No audio backend exists in widget tests. A failed enable must not show
+    // a misleading playing icon or turn the user's next attempt into a mute.
     await tester.tap(find.byTooltip('Ton einschalten'));
     await tester.pump();
-    expect(find.byTooltip('Ton ausschalten'), findsOneWidget);
+    expect(find.byTooltip('Ton einschalten'), findsOneWidget);
   });
 
   for (final size in [const Size(800, 600), const Size(390, 844)]) {
