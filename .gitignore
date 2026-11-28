@@ -35,6 +35,15 @@ migrate_working_dir/
 
 # Synthesized by tool/flutter.dart before builds, runs, and tests.
 /assets/audio/*.wav
+# Production recordings are bundled source assets, not legacy generator output.
+!/assets/audio/knife_cutting.wav
+!/assets/audio/grill_ambient.wav
+!/assets/audio/customer_positive.wav
+!/assets/audio/customer_negative.wav
+!/assets/audio/sale.wav
+!/assets/audio/fly.wav
+# Local source recordings; processed production copies are bundled above.
+/example art/*.wav
 
 # Symbolication related
 app.*.symbols

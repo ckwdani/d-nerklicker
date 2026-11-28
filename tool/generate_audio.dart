@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'shaving_audio.dart';
+
 const rate = 22050;
 final random = Random(73191);
 double noise() => random.nextDouble() * 2 - 1;
@@ -125,4 +127,5 @@ void main() {
     sale[i] = value;
   }
   writeWave('sale', sale);
+  writeWave('shave', synthesizeShaving(rate), loop: true);
 }

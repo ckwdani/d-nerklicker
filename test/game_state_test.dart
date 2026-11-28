@@ -31,6 +31,124 @@ CutResult swipe(
 }
 
 void main() {
+  group('portion outcomes', () {
+    test('fresh is emitted once on finalization, not crisp contact', () {
+      final g = newGame();
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      final l = g.layout!;
+      final h = l.bot - l.top;
+      g.startCut(Offset(l.cx, l.top + h * 0.1));
+      g.moveCut(Offset(l.cx, l.top + h * 0.7));
+      expect(g.shavingContact, ShavingContact.crisp);
+      expect(outcomes, isEmpty);
+      expect(g.endCut(), CutResult.scored);
+      expect(outcomes, [PortionOutcome.fresh]);
+      expect(g.doener, 1);
+      expect(g.floats.any((f) => f.text == 'Viel Fleisch!'), isFalse);
+      expect(g.endCut(), CutResult.missed);
+      g.update(8);
+      expect(outcomes, [PortionOutcome.fresh]);
+    });
+
+    test(
+      'extra follows the large-portion rule, once even with extra yield',
+      () {
+        final g = newGame()..applyConfig(baseConfig.copyWith(yieldPerCut: 3));
+        final outcomes = <PortionOutcome>[];
+        g.onPortionOutcome = outcomes.add;
+        expect(swipe(g, 0.05, 0.95), CutResult.scored);
+        expect(g.doener, 3);
+        expect(g.floats.any((f) => f.text == 'Viel Fleisch!'), isTrue);
+        expect(outcomes, [PortionOutcome.extra]);
+      },
+    );
+
+    test('raw is emitted only when the raw penalty is finalized', () {
+      final g = newGame()..satisfaction = 10;
+      g.done.fillRange(0, g.done.length, 0);
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      final l = g.layout!;
+      g.startCut(Offset(l.cx, l.top));
+      g.moveCut(Offset(l.cx, l.bot));
+      expect(g.shavingContact, ShavingContact.raw);
+      expect(outcomes, isEmpty);
+      expect(g.endCut(), CutResult.tooRaw);
+      expect(g.satisfaction, lessThan(10));
+      expect(g.doener, 0);
+      expect(outcomes, [PortionOutcome.raw]);
+      expect(g.endCut(), CutResult.missed);
+      expect(outcomes, [PortionOutcome.raw]);
+    });
+
+    test('raw penalty still emits when satisfaction is clamped at zero', () {
+      final g = newGame();
+      g.done.fillRange(0, g.done.length, 0);
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      expect(swipe(g, 0.05, 0.95), CutResult.tooRaw);
+      expect(g.satisfaction, 0);
+      expect(outcomes, [PortionOutcome.raw]);
+    });
+
+    test('mixed meat uses scored portion rather than raw contact', () {
+      final g = newGame();
+      for (var i = 0; i < g.done.length; i++) {
+        g.done[i] = (i ~/ g.rows).isEven ? 1 : 0;
+      }
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      expect(swipe(g, 0.05, 0.95), CutResult.scored);
+      expect(g.shavings.any((s) => !s.cooked), isTrue);
+      expect(outcomes, [PortionOutcome.fresh]);
+    });
+
+    test('misses and too-short cuts, including raw ones, emit nothing', () {
+      final g = newGame();
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      expect(g.endCut(), CutResult.missed);
+      expect(swipe(g, 0.05, 0.95, x: 190), CutResult.missed);
+      expect(swipe(g, 0.95, 0.05, step: -0.02), CutResult.missed);
+      expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
+      g.done.fillRange(0, g.done.length, 0);
+      expect(swipe(g, 0.3, 0.4), CutResult.tooShort);
+      g.meatLeft = 0;
+      expect(swipe(g, 0.05, 0.95), CutResult.missed);
+      expect(outcomes, isEmpty);
+    });
+
+    test('reset cancels pending outcome and retains callback for new cuts', () {
+      final g = newGame();
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      final l = g.layout!;
+      g.startCut(Offset(l.cx, l.top));
+      g.moveCut(Offset(l.cx, l.bot));
+      g.reset();
+      expect(g.endCut(), CutResult.missed);
+      g.update(8);
+      expect(outcomes, isEmpty);
+      expect(swipe(g, 0.05, 0.95), CutResult.scored);
+      expect(outcomes, [PortionOutcome.extra]);
+    });
+
+    test('direction reversal emits the finalized stroke outcome once', () {
+      final g = newGame();
+      final outcomes = <PortionOutcome>[];
+      g.onPortionOutcome = outcomes.add;
+      final l = g.layout!;
+      g.startCut(Offset(l.cx, l.top));
+      g.moveCut(Offset(l.cx, l.bot));
+      expect(outcomes, isEmpty);
+      g.moveCut(Offset(l.cx, l.top));
+      expect(outcomes, [PortionOutcome.extra]);
+      expect(g.endCut(), CutResult.missed);
+      expect(outcomes, [PortionOutcome.extra]);
+    });
+  });
+
   test('langer Schnitt über gares Fleisch gibt einen Dürüm', () {
     final g = newGame();
     var scored = 0;

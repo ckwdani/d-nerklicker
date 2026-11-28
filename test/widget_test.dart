@@ -169,7 +169,7 @@ void main() {
       final zone = ShopLayout.fromSize(size).skewerZone;
       expect(tester.getRect(find.byKey(const ValueKey('skewer-zone'))), zone);
       final sprite = tester.widget<Image>(_knifeImage);
-      expect((sprite.image as AssetImage).assetName, 'example art/knife.png');
+      expect((sprite.image as AssetImage).assetName, KnifeCursor.asset);
       expect(cursor.position.value, isNull);
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -246,7 +246,7 @@ void main() {
         final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
         final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
         final sprite = tester.widget<Image>(_knifeImage);
-        expect((sprite.image as AssetImage).assetName, 'example art/knife.png');
+        expect((sprite.image as AssetImage).assetName, KnifeCursor.asset);
         expect(cursor.position.value, isNull);
 
         final gesture = await tester.startGesture(zone.center, kind: kind);

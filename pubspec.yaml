@@ -12,6 +12,9 @@ dependencies:
   material_ui: ^1.1.0
   shared_preferences: ^2.5.6
   audioplayers: ^6.8.1
+  # Already used by audioplayers; expose its browser pitch-correction switch.
+  audioplayers_platform_interface: ^7.1.1
+  audioplayers_web: ^5.3.0
   characters: ^1.4.1
 
 dev_dependencies:
@@ -22,6 +25,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - example art/knife.png
     - assets/audio/
     - assets/images/shop/
+    - 'example art/knife.png'

@@ -19,9 +19,12 @@ import 'shop_background.dart';
 import 'shop_ui.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, this.store});
+  const GameScreen({super.key, this.store, this.audio});
 
   final SaveStore? store;
+
+  /// Owned and disposed by this screen, including when injected in input tests.
+  final GameAudio? audio;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -29,7 +32,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  final _audio = GameAudio();
+  late final GameAudio _audio;
   late final GameState _game;
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
@@ -45,6 +48,7 @@ class _GameScreenState extends State<GameScreen>
   Size? _bgSize;
   int _bgIngredients = 0;
   int? _pointer;
+  bool _crispContact = false;
   bool _hintVisible = true;
   bool _upgradesOpen = false;
   bool _farmOpen = false;
@@ -58,6 +62,8 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
+    _audio = widget.audio ?? GameAudio();
+    _knifePosition.addListener(_syncKnife);
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _playerName = save.playerName;
@@ -85,6 +91,7 @@ class _GameScreenState extends State<GameScreen>
       HapticFeedback.lightImpact();
     };
     _game.onSold = _audio.sale;
+    _game.onPortionOutcome = _audio.portion;
     _game.onFlyerArrived = () {
       _pop.value = true;
       Future.delayed(const Duration(milliseconds: 90), () {
@@ -136,12 +143,14 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _tick(Duration elapsed) {
-    final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    final audioDt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, .25);
+    final dt = audioDt.clamp(0.0, .05);
     _last = elapsed;
     if (_needsName) return;
     _game.counterTarget = _counterCenter();
     _game.update(dt, reduceMotion: _reduceMotion);
-    _audio.update(dt);
+    // Audio envelopes/cooldowns follow real time, not the physics step cap.
+    _audio.update(audioDt);
     _frame.value++;
   }
 
@@ -153,6 +162,8 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _onReset() {
+    _crispContact = false;
+    _audio.shave(false);
     unawaited(_audio.unlock());
     if (!_resetArmed) {
       setState(() => _resetArmed = true);
@@ -164,6 +175,7 @@ class _GameScreenState extends State<GameScreen>
     _resetTimer?.cancel();
     _pointer = null;
     _knifePosition.value = null;
+    _audio.reset();
     _game.reset();
     _stats.value++;
     _save();
@@ -176,8 +188,16 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _knifePosition.value = null;
+      _crispContact = false;
+      _pointer = null;
+      _game.endCut();
+    }
     _audio.setActive(state == AppLifecycleState.resumed && !_needsName);
   }
+
+  void _syncKnife() => _audio.knifeVisible(_knifePosition.value != null);
 
   @override
   void dispose() {
@@ -190,6 +210,7 @@ class _GameScreenState extends State<GameScreen>
     _frame.dispose();
     _pop.dispose();
     _stats.dispose();
+    _knifePosition.removeListener(_syncKnife);
     _knifePosition.dispose();
     super.dispose();
   }
@@ -318,9 +339,11 @@ class _GameScreenState extends State<GameScreen>
                           : IconButton(
                               key: const ValueKey('upgrade-tab'),
                               tooltip: 'Upgrades',
-                              onPressed: () => setState(
-                                () => _upgradesOpen = !_upgradesOpen,
-                              ),
+                              onPressed: () {
+                                _knifePosition.value = null;
+                                _audio.shave(false);
+                                setState(() => _upgradesOpen = !_upgradesOpen);
+                              },
                               style: IconButton.styleFrom(
                                 backgroundColor: shopBlue,
                                 foregroundColor: const Color(0xFFFFD73B),
@@ -381,6 +404,8 @@ class _GameScreenState extends State<GameScreen>
           unawaited(_audio.unlock());
           if (_pointer != null) return;
           _pointer = event.pointer;
+          _crispContact = false;
+          _audio.shave(false);
           _knifePosition.value = zone.contains(event.localPosition)
               ? event.localPosition
               : null;
@@ -394,10 +419,20 @@ class _GameScreenState extends State<GameScreen>
                 ? event.localPosition
                 : null;
           }
-          if (event.pointer == _pointer) _game.moveCut(event.localPosition);
+          if (event.pointer == _pointer) {
+            _game.moveCut(event.localPosition);
+            final contact = _game.shavingContact;
+            if (contact != ShavingContact.unchanged) {
+              _crispContact = contact == ShavingContact.crisp;
+            }
+            // Only valid cooked contact sustains the manual cutting texture.
+            _audio.shave(_crispContact);
+          }
         },
         onPointerUp: (event) {
           if (event.pointer != _pointer) return;
+          _crispContact = false;
+          _audio.shave(false);
           _pointer = null;
           _knifePosition.value =
               event.kind == PointerDeviceKind.mouse &&
@@ -408,6 +443,8 @@ class _GameScreenState extends State<GameScreen>
         },
         onPointerCancel: (event) {
           if (event.pointer != _pointer) return;
+          _crispContact = false;
+          _audio.shave(false);
           _pointer = null;
           _knifePosition.value = null;
           _game.endCut();
@@ -527,6 +564,9 @@ class _GameScreenState extends State<GameScreen>
                   );
                 return;
               }
+              _crispContact = false;
+              _audio.shave(false);
+              _knifePosition.value = null;
               setState(() => _farmOpen = !_farmOpen);
             },
             child: Padding(

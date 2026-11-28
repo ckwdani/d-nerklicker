@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
-/// Photographic layers extracted by tool/extract_shop_art.py from supplied art.
+/// Photographic scene layers and the original manual-knife upgrade art.
 /// The scene has no baked live meat or UI labels; those are rendered separately.
 class ShopArt {
   ShopArt._(List<ui.Image> images)

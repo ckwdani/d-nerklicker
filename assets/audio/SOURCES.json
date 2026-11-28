@@ -1,0 +1,91 @@
+{
+  "license": "Mixed; see per-asset license and provenance.",
+  "retrieved_on": "2026-11-28",
+  "notes": "Real recordings, not synthesized. User-provided knife and positive recordings have unknown/unverified licenses, not CC0. Other entries retain their individually verified source and license information. Reproduce manual assets offline with tool/prepare_manual_assets.py.",
+  "assets": [
+    {
+      "file": "knife_cutting.wav",
+      "title": "08_sawing_loop_natural.wav",
+      "source_path": "example art/08_sawing_loop_natural.wav",
+      "provenance": "User-provided local recording; author and license not verified.",
+      "license": "unknown",
+      "source_sha256": "3089e95c962a963c4ab83cc5eddc47c76cb308d8181919e35c92aeb32cedc783",
+      "source_duration_seconds": 2.985011337868481,
+      "source_crop_seconds": [
+        0.08,
+        2.94
+      ],
+      "processing": "Mono 44100 Hz; source slice 0.08-2.94 s; gentle second-order 75 Hz high-pass and 4.3 kHz low-pass; tanh transient rounding at 5x filtered RMS; 180 ms linear wrap crossfade; DC removal; RMS target -23 dBFS; peak ceiling -3 dBFS; near-zero circular boundary rotation; no silence insertion or pitch/time change.",
+      "duration_seconds": 2.68,
+      "sample_rate": 44100,
+      "channels": 1,
+      "encoding": "PCM_16",
+      "peak_dbfs": -8.256894816663022,
+      "rms_dbfs": -22.99999744025779,
+      "loop_boundary_step": 0.0,
+      "sha256": "7bf245f5188fdffce65f5709564240b3a00934b850dc25b555727ea55540d47d"
+    },
+    {
+      "file": "grill_ambient.wav",
+      "title": "Sizzling Steaks on a Gas Grill",
+      "author": "Urkki69",
+      "source_page": "https://freesound.org/people/Urkki69/sounds/587177/",
+      "download_url": "https://cdn.freesound.org/previews/587/587177_12244617-hq.mp3",
+      "license": "CC0-1.0",
+      "license_evidence": "Individual sound page links Creative Commons 0 to publicdomain/zero/1.0/",
+      "source_sha256": "d7529d606a80ff56d13a55ff84fff577efbba97c67f65ab237b4ece4ff3104fe",
+      "source_duration_seconds": 18.391269841269843,
+      "processing": "Mono 44100 Hz; source slice 2.0-14.0 s; 0.5 s linear wrap crossfade; DC removal; RMS target -23 dBFS; peak ceiling -1 dBFS. 6.5 kHz low-pass for a warmer ambience. Circularly rotated 347812 samples to a near-zero continuous loop boundary; no silent gap.",
+      "duration_seconds": 11.5,
+      "sample_rate": 44100,
+      "channels": 1,
+      "encoding": "PCM_16",
+      "peak_dbfs": -1.3339450314118204,
+      "rms_dbfs": -22.99999875310882,
+      "loop_boundary_step": 3.0517578125e-05,
+      "sha256": "47c6e122d9ddc39c3ad5c90a49f4e66db1aa03ea76588f818e35e57f5aa0c608"
+    },
+    {
+      "file": "customer_positive.wav",
+      "title": "mrstokes302-mmm-male-voice-sfx-mrstokes302-424185.mp3",
+      "source_path": "example art/mrstokes302-mmm-male-voice-sfx-mrstokes302-424185.mp3",
+      "provenance": "User-provided local recording; author and license not verified.",
+      "license": "unknown",
+      "source_sha256": "b2866bd650e198a43550b50008e7697bcf570c688353a8ebae1573b965d13fcd",
+      "source_duration_seconds": 1.704,
+      "source_crop_seconds": [
+        0.44,
+        1.34
+      ],
+      "processing": "Mono 44100 Hz; one natural mmm, source slice 0.44-1.34 s including its decay; 12 ms edge fades; DC removal; RMS target -18 dBFS; peak ceiling -3 dBFS; no pitch/time modification.",
+      "duration_seconds": 0.9,
+      "sample_rate": 44100,
+      "channels": 1,
+      "encoding": "PCM_16",
+      "peak_dbfs": -7.171355410406827,
+      "rms_dbfs": -18.000000948984972,
+      "loop_boundary_step": null,
+      "sha256": "995102d939c39dcdee426b62f6dbad5f5e2909109800ba52d107dc81ed2d6c46"
+    },
+    {
+      "file": "customer_negative.wav",
+      "title": "ugh (male)",
+      "author": "brookmorgan",
+      "source_page": "https://freesound.org/people/brookmorgan/sounds/189565/",
+      "download_url": "https://cdn.freesound.org/previews/189/189565_3527874-hq.mp3",
+      "license": "CC0-1.0",
+      "license_evidence": "Individual sound page links Creative Commons 0 to publicdomain/zero/1.0/",
+      "source_sha256": "2d3e1ee217680690221e720c6004070e72a5be78e5ac11d85ce19bc6c7d4b6b4",
+      "source_duration_seconds": 1.0089795918367348,
+      "processing": "Mono 44100 Hz; silence trimmed with 40/80 ms margins; 8 ms edge fades; DC removal; RMS target -15 dBFS; peak ceiling -1 dBFS; no pitch/time modification.",
+      "duration_seconds": 1.0089795918367348,
+      "sample_rate": 44100,
+      "channels": 1,
+      "encoding": "PCM_16",
+      "peak_dbfs": -0.9998544876801003,
+      "rms_dbfs": -19.35712076304489,
+      "loop_boundary_step": null,
+      "sha256": "7b66660dae3c4d7633aceed83537a3752ff972ecc3cb39544b48d6feecdc6f48"
+    }
+  ]
+}

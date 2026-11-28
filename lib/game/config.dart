@@ -305,7 +305,7 @@ final List<Upgrade> upgrades = [
   ),
   Upgrade(
     id: 'messer',
-    name: 'Besseres Messer',
+    name: 'Besserer Cutter',
     description: 'Ein Schnitt ergibt mehr Dürüm.',
     baseCost: 25,
     costGrowth: 2.3,

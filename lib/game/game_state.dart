@@ -188,12 +188,17 @@ class TrailPoint {
   final double time;
 }
 
+/// Result of the latest knife movement, not the eventual portion score.
+enum ShavingContact { none, unchanged, crisp, raw }
+
 class CellHit {
   const CellHit(this.j, this.k);
   final int j, k;
 }
 
 enum CutResult { scored, tooShort, tooRaw, missed }
+
+enum PortionOutcome { raw, fresh, extra }
 
 class _Stroke {
   _Stroke(this.last, this.id);
@@ -308,6 +313,9 @@ class GameState {
   /// Wird nach jedem gültigen Schnitt aufgerufen (zum Speichern).
   void Function()? onScored;
 
+  /// Finalized raw penalty or scored portion, never knife contact alone.
+  void Function(PortionOutcome)? onPortionOutcome;
+
   /// Wird aufgerufen, wenn sich Speicherwürdiges ändert (Geld, Spieß, ...).
   void Function()? onChanged;
 
@@ -316,6 +324,8 @@ class GameState {
 
   /// Wird aufgerufen, wenn ein Dürüm am Zähler ankommt.
   void Function()? onFlyerArrived;
+
+  ShavingContact shavingContact = ShavingContact.none;
 
   _Stroke? _stroke;
 
@@ -391,6 +401,7 @@ class GameState {
   }
 
   void reset() {
+    shavingContact = ShavingContact.none;
     doener = 0;
     total = 0;
     money = 0;
@@ -627,6 +638,7 @@ class GameState {
   }
 
   void startCut(Offset p) {
+    shavingContact = ShavingContact.none;
     _stroke = _Stroke(p, ++_strokeCount);
     trail
       ..clear()
@@ -634,6 +646,7 @@ class GameState {
   }
 
   void moveCut(Offset p) {
+    shavingContact = ShavingContact.none;
     var s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
@@ -656,16 +669,21 @@ class GameState {
     // Nur die Abwärtsbewegung schneidet, mit dem goldenen Messer beide.
     if (dir > 0 || config.cutBothWays) {
       final steps = (dy.abs() / 3).ceil();
+      var contact = ShavingContact.unchanged;
       for (var i = 1; i <= steps; i++) {
-        _cutAt(Offset.lerp(s.last, p, i / steps)!, s);
+        final sample = _cutAt(Offset.lerp(s.last, p, i / steps)!, s);
+        // Several pointer samples can hit the same mesh row. Do not mistake
+        // those duplicates for a fresh raw cut and chop up a continuous rasp.
+        if (sample != ShavingContact.unchanged) contact = sample;
       }
+      shavingContact = contact;
     }
     s.last = p;
   }
 
-  void _cutAt(Offset p, _Stroke s) {
+  ShavingContact _cutAt(Offset p, _Stroke s) {
     final h = hit(p);
-    if (h == null) return;
+    if (h == null) return ShavingContact.none;
     // Die Messerkante ist nicht gerade: je Zeile mal etwas breiter, mal schmaler.
     // Gebrochene Breite: die äußere volle Spalte kommt nur mit der Chance
     // des Nachkommaanteils dazu.
@@ -697,7 +715,7 @@ class GameState {
         rawCount++;
       }
     }
-    if (brownCount + rawCount == 0) return;
+    if (brownCount + rawCount == 0) return ShavingContact.unchanged;
     // Etwa jede zweite Zeile gibt einen Span, er löst sich genau am Messer.
     if (rng.nextDouble() < 0.6) {
       if (brownCount > 0) {
@@ -707,6 +725,7 @@ class GameState {
         _spawnShaving(p, rawSum / rawCount, math.min(rawCount, 4), s.id);
       }
     }
+    return brownCount > 0 ? ShavingContact.crisp : ShavingContact.raw;
   }
 
   void _spawnShaving(Offset p, double cooked, int width, int strokeId) {
@@ -760,6 +779,7 @@ class GameState {
   }
 
   CutResult endCut() {
+    shavingContact = ShavingContact.none;
     final s = _stroke;
     _stroke = null;
     if (s == null || s.cells.isEmpty) return CutResult.missed;
@@ -793,6 +813,7 @@ class GameState {
         satisfaction + config.lengthBonus * (frac - 0.6) / 0.4 - penalty,
       );
       floats.add(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
+      onPortionOutcome?.call(PortionOutcome.raw);
       onChanged?.call();
       return CutResult.tooRaw;
     }
@@ -832,6 +853,9 @@ class GameState {
         fy - 20,
         const Color(0xFFFFD38A),
       ),
+    );
+    onPortionOutcome?.call(
+      portion > 0.85 ? PortionOutcome.extra : PortionOutcome.fresh,
     );
     onScored?.call();
     onChanged?.call();

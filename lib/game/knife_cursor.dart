@@ -1,8 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+/// Original manual knife overlay shared by mouse, touch and stylus input.
 class KnifeCursor extends StatelessWidget {
   const KnifeCursor({super.key, required this.position});
+
+  static const asset = 'example art/knife.png';
+  static const spriteSize = Size(180, 120);
+  // Blade-edge contact on the original 1536x1024 illustration.
+  static const hotspot = Offset(6.56, 18.05);
 
   final ValueListenable<Offset?> position;
 
@@ -15,17 +21,17 @@ class KnifeCursor extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             Positioned(
-              // Align the diagonal sprite's blade tip with the pointer.
-              left: (tip?.dx ?? 0) - 5,
-              top: (tip?.dy ?? 0) - 12,
+              // The blade's exposed cutting edge, not the grip, is the pointer.
+              left: (tip?.dx ?? 0) - hotspot.dx,
+              top: (tip?.dy ?? 0) - hotspot.dy,
               child: Offstage(offstage: tip == null, child: child),
             ),
           ],
         ),
         child: Image.asset(
-          'example art/knife.png',
-          width: 180,
-          height: 120,
+          asset,
+          width: spriteSize.width,
+          height: spriteSize.height,
           filterQuality: FilterQuality.medium,
           excludeFromSemantics: true,
         ),
