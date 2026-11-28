@@ -6,11 +6,11 @@ import 'dart:math' as math;
 
 class GameConfig {
   const GameConfig({
-    this.cols = 64,
-    this.rows = 36,
-    this.rotSpeed = math.pi * 2 / 7,
-    this.cookRate = 0.28,
-    this.cutHalfWidth = 1,
+    this.cols = 96,
+    this.rows = 48,
+    this.rotSpeed = math.pi * 2 / 12,
+    this.cookRate = 0.2,
+    this.cutHalfWidth = 2,
     this.minCutFrac = 0.35,
     this.minDone = 0.55,
     this.yieldPerCut = 1,
@@ -22,7 +22,7 @@ class GameConfig {
   /// Segmente in der Höhe.
   final int rows;
 
-  /// Drehgeschwindigkeit in rad/s (Standard: eine Umdrehung in 7 s).
+  /// Drehgeschwindigkeit in rad/s (Standard: eine Umdrehung in 12 s).
   final double rotSpeed;
 
   /// Bratgeschwindigkeit an der Grillseite (Garfortschritt pro Sekunde).
