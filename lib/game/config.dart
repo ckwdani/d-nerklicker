@@ -26,6 +26,8 @@ class GameConfig {
     this.rawPenalty = 2,
     this.lengthBonus = 1.2,
     this.wellDoneBonus = 0.3,
+    this.cutBothWays = false,
+    this.ingredients = 0,
   });
 
   /// Segmente rund um den Spieß.
@@ -102,6 +104,12 @@ class GameConfig {
   /// Extra-Zufriedenheit für richtig durchgebratenes Fleisch.
   final double wellDoneBonus;
 
+  /// Schneidet das Messer auch beim Hochziehen (Messer-Stufe 6)?
+  final bool cutBothWays;
+
+  /// So viele Zutaten aus [ingredientNames] stehen auf dem Tresen.
+  final int ingredients;
+
   GameConfig copyWith({
     int? cols,
     int? rows,
@@ -123,6 +131,8 @@ class GameConfig {
     double? rawPenalty,
     double? lengthBonus,
     double? wellDoneBonus,
+    bool? cutBothWays,
+    int? ingredients,
   }) {
     return GameConfig(
       cols: cols ?? this.cols,
@@ -146,6 +156,8 @@ class GameConfig {
       rawPenalty: rawPenalty ?? this.rawPenalty,
       lengthBonus: lengthBonus ?? this.lengthBonus,
       wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,
+      cutBothWays: cutBothWays ?? this.cutBothWays,
+      ingredients: ingredients ?? this.ingredients,
     );
   }
 }
@@ -161,6 +173,9 @@ class Upgrade {
     required this.costGrowth,
     required this.apply,
     required this.effect,
+    this.maxLevel,
+    this.goldenLevel,
+    this.nextHint,
   });
 
   final String id;
@@ -180,6 +195,18 @@ class Upgrade {
   /// Kurzer Text für die Wirkung, z. B. „12,0 s pro Runde“.
   final String Function(GameConfig c) effect;
 
+  /// Höchste Stufe, `null` = nach oben offen.
+  final int? maxLevel;
+
+  /// Besondere Stufe, die in der Leiste golden leuchtet, solange sie die
+  /// nächste ist (z. B. Messer Stufe 6: schneidet in beide Richtungen).
+  final int? goldenLevel;
+
+  /// Optionaler Hinweis zur nächsten Stufe, z. B. „Nächste Zutat: Tomaten“.
+  final String? Function(int nextLevel)? nextHint;
+
+  bool isMaxed(int level) => maxLevel != null && level >= maxLevel!;
+
   /// Preis der nächsten Stufe, wenn gerade [level] gekauft ist.
   double nextCost(int level) =>
       (baseCost * math.pow(costGrowth, level) * 100).roundToDouble() / 100;
@@ -189,7 +216,7 @@ String _de(double v, int digits) =>
     v.toStringAsFixed(digits).replaceAll('.', ',');
 
 /// Ab dieser Stufe auf allen Start-Upgrades wird die nächste Upgrade-Stufe
-/// freigeschaltet (vorerst nur ein Platzhalter).
+/// freigeschaltet (siehe [tierTwoUpgrades]).
 const int nextTierUnlockLevel = 5;
 
 /// Die Start-Upgrades. Weitere kommen dazu, sobald alle Start-Upgrades auf
@@ -224,14 +251,71 @@ final List<Upgrade> upgrades = [
     description: 'Ein Schnitt ergibt mehr Dürüm.',
     baseCost: 25,
     costGrowth: 2.3,
-    // +1 Dürüm pro Schnitt je Stufe.
-    apply: (c, l) => c.copyWith(yieldPerCut: c.yieldPerCut + l),
-    effect: (c) => '${c.yieldPerCut} Dürüm pro Schnitt',
+    // +1 Dürüm pro Schnitt je Stufe. Ausnahme Stufe 6 ([messerBothWaysLevel]):
+    // die schaltet das Schneiden in beide Richtungen frei statt +1.
+    apply: (c, l) => c.copyWith(
+      yieldPerCut: c.yieldPerCut + l - (l >= messerBothWaysLevel ? 1 : 0),
+      cutBothWays: l >= messerBothWaysLevel,
+    ),
+    effect: (c) =>
+        '${c.yieldPerCut} Dürüm pro Schnitt'
+        '${c.cutBothWays ? ', hoch und runter' : ''}',
+    goldenLevel: messerBothWaysLevel,
+    nextHint: (l) => l == messerBothWaysLevel
+        ? 'Goldene Stufe: Das Messer schneidet in beide Richtungen.'
+        : null,
   ),
 ];
 
+/// Ab dieser Messer-Stufe schneidet das Messer auch beim Hochziehen.
+const int messerBothWaysLevel = 6;
+
+/// Zutaten in der Reihenfolge, in der sie auf dem Tresen auftauchen.
+const List<String> ingredientNames = [
+  'Salat',
+  'Tomaten',
+  'Gurken',
+  'Knoblauchsauce',
+  'Scharfe Sauce',
+  'Kräutersauce',
+];
+
+/// Fester Zufriedenheitsbonus je Zutaten-Stufe.
+const double ingredientSatisfaction = 10;
+
+/// Upgrades, die freigeschaltet werden, wenn alle Start-Upgrades auf
+/// [nextTierUnlockLevel] sind.
+final List<Upgrade> tierTwoUpgrades = [
+  Upgrade(
+    id: 'zutaten',
+    name: 'Bessere Zutaten',
+    description:
+        'Frische Zutaten auf dem Tresen machen die Kunden zufriedener.',
+    baseCost: 400,
+    costGrowth: 1.8,
+    maxLevel: ingredientNames.length,
+    apply: (c, l) => c.copyWith(
+      ingredients: l,
+      satisfactionBonus: c.satisfactionBonus + ingredientSatisfaction * l,
+    ),
+    effect: (c) =>
+        '+${c.ingredients * ingredientSatisfaction.round()} '
+        'Zufriedenheit',
+    nextHint: (l) => l <= ingredientNames.length
+        ? 'Nächste Zutat: ${ingredientNames[l - 1]}'
+        : null,
+  ),
+];
+
+/// Alle Upgrades, Start-Upgrades zuerst.
+List<Upgrade> get allUpgrades => [...upgrades, ...tierTwoUpgrades];
+
+/// Kann dieses Upgrade gerade gekauft werden (freigeschaltet)?
+bool upgradeAvailable(Upgrade u, Map<String, int> levels) =>
+    !tierTwoUpgrades.contains(u) || nextTierUnlocked(levels);
+
 Upgrade? upgradeById(String id) {
-  for (final u in upgrades) {
+  for (final u in allUpgrades) {
     if (u.id == id) return u;
   }
   return null;
@@ -246,8 +330,9 @@ const GameConfig baseConfig = GameConfig();
 /// Baut die aktuelle Konfiguration aus Basiswerten und Upgrade-Stufen.
 GameConfig buildConfig(Map<String, int> levels) {
   var c = baseConfig;
-  for (final u in upgrades) {
-    final l = math.max(0, levels[u.id] ?? 0);
+  for (final u in allUpgrades) {
+    var l = math.max(0, levels[u.id] ?? 0);
+    if (u.maxLevel != null) l = math.min(l, u.maxLevel!);
     if (l > 0) c = u.apply(c, l);
   }
   return c;

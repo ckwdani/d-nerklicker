@@ -533,9 +533,9 @@ class GameState {
     final s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
-    // Nur die Abwärtsbewegung schneidet.
-    if (p.dy > s.last.dy) {
-      final steps = ((p.dy - s.last.dy) / 3).ceil();
+    // Nur die Abwärtsbewegung schneidet, mit dem goldenen Messer beide.
+    if (p.dy > s.last.dy || (config.cutBothWays && p.dy < s.last.dy)) {
+      final steps = ((p.dy - s.last.dy).abs() / 3).ceil();
       for (var i = 1; i <= steps; i++) {
         _cutAt(Offset.lerp(s.last, p, i / steps)!, s);
       }
@@ -741,7 +741,10 @@ class GameState {
   int levelOf(String id) => levels[id] ?? 0;
 
   /// Kann die nächste Stufe gekauft werden?
-  bool canBuyUpgrade(Upgrade u) => money >= u.nextCost(levelOf(u.id));
+  bool canBuyUpgrade(Upgrade u) =>
+      upgradeAvailable(u, levels) &&
+      !u.isMaxed(levelOf(u.id)) &&
+      money >= u.nextCost(levelOf(u.id));
 
   /// Nächste Stufe kaufen. Gibt false zurück, wenn das nicht geht.
   bool buyUpgrade(String id) {

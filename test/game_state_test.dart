@@ -13,12 +13,18 @@ GameState newGame() {
 }
 
 /// Zieht eine senkrechte Linie über den Spieß, wie ein Finger.
-CutResult swipe(GameState g, double fromFrac, double toFrac, {double x = 0}) {
+CutResult swipe(
+  GameState g,
+  double fromFrac,
+  double toFrac, {
+  double x = 0,
+  double step = 0.02,
+}) {
   final l = g.layout!;
   final h = l.bot - l.top;
   final cx = l.cx + x;
   g.startCut(Offset(cx, l.top + h * fromFrac));
-  for (var f = fromFrac; f <= toFrac; f += 0.02) {
+  for (var f = fromFrac; step > 0 ? f <= toFrac : f >= toFrac; f += step) {
     g.moveCut(Offset(cx, l.top + h * f));
   }
   return g.endCut();
@@ -233,7 +239,47 @@ void main() {
     expect(c.rotSpeed, closeTo(baseConfig.rotSpeed * 2, 1e-12));
     expect(c.cookRate, closeTo(baseConfig.cookRate * 1.6, 1e-12));
     expect(c.yieldPerCut, 4);
-    expect(buildConfig({'messer': 9}).yieldPerCut, 10);
+    // Stufe 6 gibt statt +1 das Schneiden in beide Richtungen.
+    expect(buildConfig({'messer': 5}).yieldPerCut, 6);
+    expect(buildConfig({'messer': 5}).cutBothWays, isFalse);
+    expect(buildConfig({'messer': 6}).yieldPerCut, 6);
+    expect(buildConfig({'messer': 6}).cutBothWays, isTrue);
+    expect(buildConfig({'messer': 9}).yieldPerCut, 9);
+  });
+
+  test('Messer Stufe 6 ist die goldene Stufe', () {
+    final m = upgradeById('messer')!;
+    expect(m.goldenLevel, 6);
+    expect(m.nextHint!(6), contains('beide Richtungen'));
+    expect(m.nextHint!(7), isNull);
+  });
+
+  test('Schnitt nach oben zählt erst mit dem goldenen Messer', () {
+    final up = newGame();
+    expect(swipe(up, 0.95, 0.05, step: -0.02), CutResult.missed);
+    final golden = newGame()..applyConfig(buildConfig(const {'messer': 6}));
+    expect(swipe(golden, 0.95, 0.05, step: -0.02), CutResult.scored);
+    expect(golden.doener, 6);
+  });
+
+  test('Bessere Zutaten erst nach Stufe 5 überall, je Stufe +10', () {
+    final g = newGame();
+    g.money = 1e9;
+    expect(g.buyUpgrade('zutaten'), isFalse);
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    final before = g.effectiveSatisfaction;
+    expect(g.buyUpgrade('zutaten'), isTrue);
+    expect(g.config.ingredients, 1);
+    expect(g.effectiveSatisfaction, before + ingredientSatisfaction);
+    for (var i = 1; i < ingredientNames.length; i++) {
+      expect(g.buyUpgrade('zutaten'), isTrue);
+    }
+    expect(g.config.ingredients, ingredientNames.length);
+    expect(g.buyUpgrade('zutaten'), isFalse);
+    expect(ingredientNames.take(3), ['Salat', 'Tomaten', 'Gurken']);
+    expect(upgradeById('zutaten')!.nextHint!(2), 'Nächste Zutat: Tomaten');
   });
 
   test('Upgrade kaufen kostet Geld und hebt die Stufe', () {

@@ -16,7 +16,10 @@ class _Lcg {
 }
 
 /// Zeichnet den statischen Hintergrund einmal in ein [ui.Picture].
-ui.Picture buildShopBackground(ShopLayout g) {
+///
+/// [ingredients] Zutaten aus der Zutatenbar stehen vorn auf dem Tresen
+/// (siehe Upgrade „Bessere Zutaten“).
+ui.Picture buildShopBackground(ShopLayout g, {int ingredients = 0}) {
   final rec = ui.PictureRecorder();
   final c = Canvas(rec);
   final w = g.size.width, h = g.size.height;
@@ -200,7 +203,148 @@ ui.Picture buildShopBackground(ShopLayout g) {
     p..color = const Color(0xFF4B3220),
   );
 
+  if (ingredients > 0) _ingredientBar(c, g, ingredients, r);
+
   return rec.endRecording();
+}
+
+/// Kühltheke vorn im Tresen: Edelstahlwanne mit Gastro-Behältern, von oben.
+void _ingredientBar(Canvas c, ShopLayout g, int count, _Lcg r) {
+  final w = g.size.width, h = g.size.height;
+  final front = h - g.counter - 16;
+  final ih = math.min(62.0, front * 0.42);
+  if (ih < 18) return;
+  final iw = math.min(70.0, math.min(ih * 1.15, (w - 24) / count - 6));
+  const gap = 6.0;
+  final total = count * iw + (count - 1) * gap;
+  final x0 = g.cx - total / 2, y0 = g.counter + 22;
+  // Wanne
+  c.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTWH(x0 - 8, y0 - 6, total + 16, ih + 12),
+      const Radius.circular(6),
+    ),
+    Paint()
+      ..shader = ui.Gradient.linear(
+        Offset(0, y0 - 6),
+        Offset(0, y0 + ih + 6),
+        const [Color(0xFFC9CDD0), Color(0xFF7D8388)],
+      ),
+  );
+  for (var i = 0; i < count; i++) {
+    final rect = Rect.fromLTWH(x0 + i * (iw + gap), y0, iw, ih);
+    c.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(4)),
+      Paint()..color = const Color(0xFF5E6266),
+    );
+    final inner = rect.deflate(3);
+    c.save();
+    c.clipRRect(RRect.fromRectAndRadius(inner, const Radius.circular(3)));
+    _fillIngredient(c, i, inner, r);
+    c.restore();
+  }
+}
+
+void _fillIngredient(Canvas c, int kind, Rect a, _Lcg r) {
+  final p = Paint();
+  final s = math.min(a.width, a.height);
+  switch (kind) {
+    case 0: // Salat: grüne Streifen
+      c.drawRect(a, p..color = const Color(0xFF4E8A2E));
+      p
+        ..strokeWidth = math.max(1.5, s / 16)
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 26; i++) {
+        final x = a.left + r.next() * a.width, y = a.top + r.next() * a.height;
+        final ang = r.next() * math.pi;
+        final l = s * (0.15 + r.next() * 0.25);
+        p.color = r.next() < .5
+            ? const Color(0xFF9BD46A)
+            : const Color(0xFFD8EFB0);
+        c.drawLine(
+          Offset(x, y),
+          Offset(x + math.cos(ang) * l, y + math.sin(ang) * l),
+          p,
+        );
+      }
+    case 1: // Tomaten: Scheiben
+      c.drawRect(a, p..color = const Color(0xFFA8261C));
+      for (var i = 0; i < 9; i++) {
+        final o = Offset(
+          a.left + r.next() * a.width,
+          a.top + r.next() * a.height,
+        );
+        final rad = s * (0.16 + r.next() * 0.06);
+        c.drawCircle(o, rad, p..color = const Color(0xFFE0402F));
+        c.drawCircle(o, rad * 0.62, p..color = const Color(0xFFF0806A));
+        p.color = const Color(0xFFF6D27A);
+        for (var k = 0; k < 3; k++) {
+          final ang = k * tau / 3 + r.next();
+          c.drawCircle(
+            o + Offset(math.cos(ang), math.sin(ang)) * rad * 0.35,
+            rad * 0.1,
+            p,
+          );
+        }
+      }
+    case 2: // Gurken: Scheiben mit dunkler Schale
+      c.drawRect(a, p..color = const Color(0xFF3F6B2A));
+      for (var i = 0; i < 11; i++) {
+        final o = Offset(
+          a.left + r.next() * a.width,
+          a.top + r.next() * a.height,
+        );
+        final rad = s * (0.13 + r.next() * 0.04);
+        c.drawCircle(o, rad, p..color = const Color(0xFF2F5A1E));
+        c.drawCircle(o, rad * 0.82, p..color = const Color(0xFFCFE6A4));
+        c.drawCircle(o, rad * 0.35, p..color = const Color(0xFFB4D488));
+      }
+    default: // Saucen: cremige Oberfläche mit Wirbel
+      const sauces = [
+        [Color(0xFFF4F0E2), Color(0xFFDCD5BE), Color(0x00000000)],
+        [Color(0xFFD8452A), Color(0xFFB02E18), Color(0xFF7A1A0C)],
+        [Color(0xFFEDEFD9), Color(0xFFCFD7B0), Color(0xFF4F8A34)],
+      ];
+      final col = sauces[(kind - 3) % sauces.length];
+      c.drawRect(a, p..color = col[0]);
+      final swirl = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.5, s / 14)
+        ..color = col[1];
+      for (var k = 1; k <= 3; k++) {
+        c.drawArc(
+          Rect.fromCenter(
+            center: a.center,
+            width: a.width * k / 3.6,
+            height: a.height * k / 3.6,
+          ),
+          r.next() * tau,
+          math.pi * 1.4,
+          false,
+          swirl,
+        );
+      }
+      if (col[2].a > 0) {
+        // Kräuter oder Chiliflocken
+        p.color = col[2];
+        for (var i = 0; i < 18; i++) {
+          c.drawCircle(
+            Offset(a.left + r.next() * a.width, a.top + r.next() * a.height),
+            math.max(0.8, s / 28),
+            p,
+          );
+        }
+      }
+      // Glanzpunkt
+      c.drawOval(
+        Rect.fromCenter(
+          center: a.topLeft + Offset(a.width * .3, a.height * .3),
+          width: a.width * .25,
+          height: a.height * .12,
+        ),
+        Paint()..color = const Color(0x55FFFFFF),
+      );
+  }
 }
 
 void _bottle(Canvas c, double x, double y, Color body, Color band) {

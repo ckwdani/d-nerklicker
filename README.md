@@ -14,7 +14,7 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 - Fertige Dürüm warten auf der Theke, Kunden kaufen sie nacheinander: bei 0 Zufriedenheit alle 2 s, bei 200 vier pro Sekunde. Der Erlös hängt nur an der aktuellen Kundenzufriedenheit und steigt mit ihr immer weiter: 3 € bei 0 (Start), 7,50 € bei 200.
 - Kundenzufriedenheit beginnt bei 0 und hat keine Obergrenze. Lange Schnitte und gut durchgebratenes Fleisch heben sie, rohes Fleisch und zu kurze Schnitte senken sie. Später sollen Upgrades sie steigern (`satisfactionBonus`, `satisfactionGain` in `GameConfig`).
 - Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
-- Upgrades rechts (auf dem Handy als Schublade): Schnellere Drehung (+20 % je Stufe), Besseres Heating (+30 % Hitze je Stufe), Besseres Messer (+1 Dürüm pro Schnitt je Stufe). Die Stufen sind offen, jede kostet mehr (×2,2 bzw. ×2,3). Sind alle drei auf Stufe 5, wird die nächste Upgrade-Stufe freigeschaltet (noch Platzhalter).
+- Upgrades rechts (auf dem Handy als Schublade): Schnellere Drehung (+20 % je Stufe), Besseres Heating (+30 % Hitze je Stufe), Besseres Messer (+1 Dürüm pro Schnitt je Stufe, Stufe 6 ist golden und lässt das Messer stattdessen in beide Richtungen schneiden). Die Stufen sind offen, jede kostet mehr (×2,2 bzw. ×2,3). Sind alle drei auf Stufe 5, wird „Bessere Zutaten“ freigeschaltet: 6 Stufen (Salat, Tomaten, Gurken, Knoblauch-, Scharfe und Kräutersauce), jede steht danach vorn in der Zutatenbar und gibt fest +10 Zufriedenheit. Preis 400 €, ×1,8 je Stufe.
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).
 - Die Szene ist im Code gezeichnet; Maus, Touch und Stift nutzen im grauen Grillbereich dasselbe Messersprite aus `example art/knife.png`.
 
@@ -22,7 +22,7 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 
 | Datei | Inhalt |
 | --- | --- |
-| `lib/game/config.dart` | Alle Spielwerte an einer Stelle plus die (noch leere) Upgrade-Liste |
+| `lib/game/config.dart` | Alle Spielwerte an einer Stelle plus die Upgrades |
 | `lib/game/game_state.dart` | Spiellogik ohne Widgets: Garen, Treffer, Schneiden, Effekte |
 | `lib/game/game_painter.dart` | Zeichnet Spieß, Fleischspäne, Messerspur, Dürüm-Animation, Fliege |
 | `lib/game/shop_background.dart` | Schmuddelige Dönerbude als einmal gezeichnetes Bild |

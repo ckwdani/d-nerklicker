@@ -39,6 +39,7 @@ class _GameScreenState extends State<GameScreen>
   Duration _last = Duration.zero;
   ui.Picture? _bg;
   Size? _bgSize;
+  int _bgIngredients = 0;
   int? _pointer;
   bool _hintVisible = true;
   bool _upgradesOpen = false;
@@ -151,11 +152,13 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _ensureLayout(Size size) {
-    if (_bgSize == size) return;
+    final ingredients = _game.config.ingredients;
+    if (_bgSize == size && _bgIngredients == ingredients) return;
+    if (_bgSize != size) _game.layout = ShopLayout.fromSize(size);
     _bgSize = size;
-    _game.layout = ShopLayout.fromSize(size);
+    _bgIngredients = ingredients;
     _bg?.dispose();
-    _bg = buildShopBackground(_game.layout!);
+    _bg = buildShopBackground(_game.layout!, ingredients: ingredients);
   }
 
   @override
@@ -679,7 +682,7 @@ class _GameScreenState extends State<GameScreen>
       child: ValueListenableBuilder<int>(
         valueListenable: _stats,
         builder: (context, _, _) {
-          final affordable = upgrades.any(_game.canBuyUpgrade);
+          final affordable = allUpgrades.any(_game.canBuyUpgrade);
           return Material(
             key: const ValueKey('upgrade-tab'),
             color: const Color(0xF21B1512),
@@ -774,20 +777,21 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               for (final u in upgrades) _upgradeCard(u),
-              if (unlocked)
-                Container(
-                  key: const ValueKey('next-tier'),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF7BD35A)),
+              if (unlocked) ...[
+                const Padding(
+                  key: ValueKey('next-tier'),
+                  padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
+                  child: Text(
+                    'Neu freigeschaltet',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB8F08F),
+                    ),
                   ),
-                  child: const Text(
-                    'Neue Upgrades freigeschaltet: to be implemented',
-                    style: TextStyle(fontSize: 13, color: Color(0xFFB8F08F)),
-                  ),
-                )
-              else
+                ),
+                for (final u in tierTwoUpgrades) _upgradeCard(u),
+              ] else
                 const Padding(
                   padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
                   child: Text(
@@ -811,16 +815,26 @@ class _GameScreenState extends State<GameScreen>
     final level = _game.levelOf(u.id);
     final cost = u.nextCost(level);
     final canBuy = _game.canBuyUpgrade(u);
+    final maxed = u.isMaxed(level);
+    final golden = !maxed && u.goldenLevel == level + 1;
+    final hint = maxed ? null : u.nextHint?.call(level + 1);
     final now = u.effect(_game.config);
     final next = u.effect(buildConfig({..._game.levels, u.id: level + 1}));
+    const gold = Color(0xFFFFD34D);
     return Container(
       key: ValueKey('upgrade-${u.id}'),
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF2A211C),
+        color: golden ? const Color(0xFF3A2C12) : const Color(0xFF2A211C),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF4A3E36)),
+        border: Border.all(
+          color: golden ? gold : const Color(0xFF4A3E36),
+          width: golden ? 2 : 1,
+        ),
+        boxShadow: golden
+            ? const [BoxShadow(color: Color(0x99FFC83A), blurRadius: 14)]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -860,20 +874,32 @@ class _GameScreenState extends State<GameScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            '$now → $next',
+            maxed ? now : '$now → $next',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Color(0xFFB8F08F),
             ),
           ),
+          if (hint != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              hint,
+              key: golden ? ValueKey('golden-${u.id}') : null,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: golden ? gold : const Color(0xFFFFD38A),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
               key: ValueKey('buy-${u.id}'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFF0A23A),
+                backgroundColor: golden ? gold : const Color(0xFFF0A23A),
                 foregroundColor: const Color(0xFF1B1512),
                 disabledBackgroundColor: const Color(0xFF3A302A),
                 disabledForegroundColor: const Color(0xFF8A7B6E),
@@ -883,10 +909,16 @@ class _GameScreenState extends State<GameScreen>
                   ? () {
                       if (_game.buyUpgrade(u.id)) {
                         HapticFeedback.mediumImpact();
+                        // Neue Zutaten erscheinen im Hintergrund.
+                        setState(() {});
                       }
                     }
                   : null,
-              child: Text('Stufe ${level + 1} · ${formatEuro(cost)}'),
+              child: Text(
+                maxed
+                    ? 'Alles gekauft'
+                    : 'Stufe ${level + 1} · ${formatEuro(cost)}',
+              ),
             ),
           ),
         ],
@@ -898,6 +930,7 @@ class _GameScreenState extends State<GameScreen>
     'drehung' => Icons.autorenew,
     'heizung' => Icons.local_fire_department,
     'messer' => Icons.content_cut,
+    'zutaten' => Icons.eco,
     _ => Icons.upgrade,
   };
 
