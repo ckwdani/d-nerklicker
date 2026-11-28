@@ -17,6 +17,7 @@ import 'alu_sign.dart';
 import 'farm_view.dart';
 import 'restaurant_map.dart';
 import 'game_state.dart';
+import 'genetics_lab.dart';
 import 'knife_cursor.dart';
 import 'save_store.dart';
 import 'shop_background.dart';
@@ -76,9 +77,11 @@ class _GameScreenState extends State<GameScreen>
       satisfaction: save.satisfaction,
       meatLeft: save.meatLeft,
       stock: save.stock,
-      farms: save.farms,
+      farmAnimals: save.farmAnimals,
+      farmTimer: save.farmTimer,
       spits: save.spits,
       restaurants: save.restaurants,
+      gateSpits: save.gateSpits,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -109,11 +112,13 @@ class _GameScreenState extends State<GameScreen>
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
         stock: _game.stock,
-        farms: List.of(_game.farms),
+        farmAnimals: _game.farmAnimals,
+        farmTimer: _game.farmTimer,
         farmVisited: _farmVisited,
         spits: _game.spits,
         restaurants: Map.of(_game.restaurants),
         mapVisited: _mapVisited,
+        gateSpits: _game.gate.pending(_game.config),
       ),
     );
   }
@@ -762,9 +767,11 @@ class _GameScreenState extends State<GameScreen>
             child: FarmMeadow(
               game: _game,
               frame: _frame,
-              insets: const EdgeInsets.fromLTRB(10, 132, 10, 84),
-              onCollect: (i) {
-                final n = _game.collectFarm(i);
+              // Oben Platz für HUD und Farm-Aushang, unten für Spieß-Anzeige und
+              // Knöpfe, damit das Tor frei bleibt.
+              insets: const EdgeInsets.fromLTRB(10, 226, 10, 160),
+              onCollect: (id) {
+                final n = _game.collectGateSpit(id);
                 if (n > 0) HapticFeedback.mediumImpact();
               },
             ),
@@ -788,10 +795,7 @@ class _GameScreenState extends State<GameScreen>
               return const SizedBox.shrink();
             }
             final highlight = !_farmVisited;
-            final ready =
-                !_farmOpen &&
-                Iterable.generate(_game.farms.length)
-                    .any((i) => _game.farmReady(i) > 0);
+            final ready = !_farmOpen && _game.gateHasSpits;
             final label = _farmOpen
                 ? FarmButtonText.back
                 : highlight
@@ -1204,6 +1208,15 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
                 for (final u in farmUpgrades) _upgradeCard(u),
+                const SizedBox(height: 4),
+                GeneticsEntryCard(
+                  levels: _game.levels,
+                  onOpen: () => openGeneticsLab(
+                    context,
+                    levels: _game.levels,
+                    money: _game.money,
+                  ),
+                ),
               ],
             );
           }
@@ -1524,13 +1537,13 @@ class _GameScreenState extends State<GameScreen>
     'messer' => Icons.content_cut,
     'zutaten' => Icons.eco,
     'farmland' => Icons.grass,
-    'farm' => Icons.agriculture,
+    'behausung' => Icons.house_siding,
     'farmbesser' => Icons.speed,
     'schneider' => Icons.precision_manufacturing,
     'schneider_qualitaet' => Icons.verified,
     'schneider_tempo' => Icons.speed,
     'schneider_messer' => Icons.content_cut,
-    'premium' => Icons.workspace_premium,
+    'tierart' => Icons.pets,
     'dichte' => Icons.compress,
     'renovierung' => Icons.format_paint,
     'einkaeufer' => Icons.shopping_cart,

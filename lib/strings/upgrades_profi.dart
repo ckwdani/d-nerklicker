@@ -9,21 +9,6 @@ abstract final class ProfiUpgradeText {
   static String cutter(int count, double rate) =>
       '${UpgradeText.perCut(count)} · ${cutterRate(rate)}';
 
-  static const String premiumName = 'Premium Dönerfleisch';
-  static const String premiumDescription =
-      'Besseres Fleisch: zufriedenere Kunden und höhere Preise, aber die '
-      'Farms brauchen länger.';
-  static const List<String> premiumNames = [
-    'Normal',
-    'Hähnchen',
-    'Steak',
-    'Kobe-Rind',
-    'Wagyu A5',
-    'Goldwagyu',
-    'Mondkalb',
-  ];
-  static String price(double factor) => '×${deNum(factor, 1)} Preis';
-
   static const String densityName = 'Dichteres Dönerfleisch';
   static const String densityDescription =
       'Mehr Fleisch auf gleichem Raum: Der Spieß hält länger.';

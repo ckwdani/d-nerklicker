@@ -4,6 +4,9 @@ import 'dart:ui';
 
 import '../strings/feedback.dart';
 import 'config.dart';
+import 'config/herd_config.dart';
+import 'farm/herd.dart';
+import 'farm_gate.dart';
 
 export '../strings/money.dart' show formatEuro;
 
@@ -187,20 +190,34 @@ class GameState {
     this.satisfaction = 0,
     this.meatLeft = 1,
     this.stock = 0,
-    List<double>? farms,
+    int? farmAnimals,
+    this.farmTimer = 0,
     this.spits = 0,
+    int gateSpits = 0,
     Map<String, double>? restaurants,
+    HerdConfig herdConfig = herdConfig,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
-       farms = [...?farms],
        restaurants = {
          for (final e in (restaurants ?? const <String, double>{}).entries)
            if (siteById(e.key) != null) e.key: math.max(0.0, e.value),
        } {
+    herd = Herd(config: herdConfig, random: rng);
+    // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
+    // Startherde.
+    if (config.farmOwned) {
+      herd.setCount(
+        math.min(
+          farmAnimals ?? config.farmStartAnimals,
+          config.farmAnimalCapacity,
+        ),
+      );
+    }
     shownDoener = doener;
     _startSpitVisual(meatLeft);
     _buildGrid();
-    _syncFarms();
+    _syncFarm();
+    if (config.farmOwned) gate.restore(gateSpits);
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -265,8 +282,23 @@ class GameState {
   /// Fortschritt bis zum nächsten Verkauf in Sekunden.
   double saleProgress = 0;
 
-  /// Fortschritt je Farm in Sekunden, siehe [farmReady].
-  final List<double> farms;
+  /// Die Tiere auf der Farm: sie laufen herum, stoßen zusammen und bekommen
+  /// Nachwuchs (siehe `farm/herd.dart`).
+  late final Herd herd;
+
+  /// Tiere, die gerade auf der Farm herumlaufen. Nie mehr als
+  /// [GameConfig.farmAnimalCapacity]. Ändern über [addFarmAnimals] und
+  /// [removeFarmAnimals].
+  int get farmAnimals => herd.count;
+
+  /// Fortschritt bis zum nächsten Tier, das ins Tor läuft, in Sekunden.
+  double farmTimer;
+
+  /// Das Tor auf der Wiese: Tiere laufen hinein, Spieße kommen heraus.
+  final FarmGate gate = FarmGate();
+
+  /// Übergang bis zu den Geburten: Zeit bis zum nächsten neuen Tier.
+  double farmArrivalTimer = 0;
 
   /// Gekaufte Filialen der Restaurantkarte: Standort-ID → Sekunden im Besitz.
   final Map<String, double> restaurants;
@@ -363,9 +395,10 @@ class GameState {
         config.cutterInterval > 0) {
       cutterTimer = cutterTimer / config.cutterInterval * c.cutterInterval;
     }
+    final farmBought = c.farmOwned && !config.farmOwned;
     config = c;
     if (rebuild) _buildGrid();
-    _syncFarms();
+    _syncFarm(farmBought: farmBought);
   }
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -549,40 +582,134 @@ class GameState {
     }
   }
 
-  // ---------- Farms ----------
+  // ---------- Farm ----------
 
-  /// Liste der Farms an [GameConfig.farmCount] anpassen.
-  void _syncFarms() {
-    final n = config.farmCount.clamp(0, config.maxFarms);
-    while (farms.length < n) {
-      farms.add(0);
+  /// Tierzahl an die Farm anpassen: beim Kauf die Startherde, danach nie
+  /// mehr als die Kapazität.
+  void _syncFarm({bool farmBought = false}) {
+    herd.capacity = config.farmOwned ? config.farmAnimalCapacity : 0;
+    if (!config.farmOwned) {
+      herd.clear();
+      farmTimer = 0;
+      gate.clear();
+      return;
     }
-    if (farms.length > n) farms.removeRange(n, farms.length);
-  }
-
-  void _updateFarms(double dt) {
-    final cap = config.farmInterval * config.farmCapacity;
-    for (var i = 0; i < farms.length; i++) {
-      farms[i] = math.min(cap, farms[i] + dt);
+    if (farmBought && herd.count <= 0) {
+      herd.setCount(config.farmStartAnimals);
+    }
+    if (herd.count > config.farmAnimalCapacity) {
+      herd.setCount(config.farmAnimalCapacity);
     }
   }
 
-  /// Fertige Spieße auf Farm [i].
-  int farmReady(int i) => (farms[i] / config.farmInterval + 1e-9).floor();
+  /// Freie Plätze für neue Tiere.
+  int get farmFreeSlots => math.max(0, config.farmAnimalCapacity - farmAnimals);
 
-  /// Fortschritt zum nächsten Spieß auf Farm [i] (0..1), 1 wenn sie voll ist.
-  double farmProgress(int i) {
-    if (farmReady(i) >= config.farmCapacity) return 1;
-    return (farms[i] % config.farmInterval) / config.farmInterval;
+  /// Neue Tiere auf die Farm setzen (z. B. Geburten). Gibt zurück, wie
+  /// viele Platz hatten.
+  int addFarmAnimals(int n) {
+    if (!config.farmOwned || n <= 0) return 0;
+    final added = math.min(n, farmFreeSlots);
+    for (var i = 0; i < added; i++) {
+      herd.spawn();
+    }
+    if (added > 0) onChanged?.call();
+    return added;
   }
 
-  /// Farm anklicken: fertige Spieße einsammeln. Gibt die Anzahl zurück.
-  int collectFarm(int i) {
-    if (i < 0 || i >= farms.length) return 0;
-    final n = farmReady(i);
+  /// Tiere von der Farm nehmen (z. B. wenn sie ins Tor laufen). Gibt
+  /// zurück, wie viele es wirklich waren.
+  int removeFarmAnimals(int n) {
     if (n <= 0) return 0;
-    farms[i] -= n * config.farmInterval;
-    if (farms[i] < 0) farms[i] = 0;
+    var removed = 0;
+    while (removed < n && herd.count > 0) {
+      herd.takeAnimal() ?? herd.animals.removeLast();
+      removed++;
+    }
+    if (removed > 0) onChanged?.call();
+    return removed;
+  }
+
+  /// So viele Sekunden braucht die Farm mit der aktuellen Herde, bis ein
+  /// Tier ins Tor läuft. Unendlich ohne Tiere.
+  double get farmSpitInterval => farmAnimals <= 0
+      ? double.infinity
+      : config.farmInterval * config.farmBaseAnimals / farmAnimals;
+
+  void _updateFarm(double dt) {
+    if (!config.farmOwned) return;
+    // Die Herde läuft herum, stößt zusammen und bekommt Nachwuchs.
+    herd.capacity = config.farmAnimalCapacity;
+    final born = herd.births;
+    herd.update(dt);
+    if (herd.births != born) onChanged?.call();
+    // Zu wenige Tiere, um sich zu vermehren: ab und zu kommt eins dazu.
+    final arrival = config.farmAnimalArrivalInterval;
+    if (arrival > 0 &&
+        farmFreeSlots > 0 &&
+        farmAnimals < config.farmStartAnimals) {
+      farmArrivalTimer += dt;
+      if (farmArrivalTimer >= arrival) {
+        farmArrivalTimer -= arrival;
+        addFarmAnimals(1);
+      }
+    } else {
+      farmArrivalTimer = 0;
+    }
+    // Nach einiger Zeit läuft ein Tier ins Tor, wenn am Ausgang noch Platz
+    // ist. Sonst wartet es, bis man Spieße einsammelt.
+    final interval = farmSpitInterval;
+    if (!interval.isInfinite) {
+      farmTimer = math.min(interval, farmTimer + dt);
+      // Die letzten farmStartAnimals Tiere bleiben als Zuchttiere da.
+      if (farmTimer >= interval - 1e-9 &&
+          gate.hasRoom(config) &&
+          farmAnimals > config.farmStartAnimals) {
+        final a = herd.takeAnimal();
+        if (a != null) {
+          farmTimer = 0;
+          onChanged?.call();
+          // Das Tier läuft von seinem Platz im Gehege los.
+          gate.send(
+            fromX: penLeftFraction + penWidthFraction * a.x / herd.aspect,
+            fromY: 0,
+          );
+        }
+      }
+    }
+    final before = gate.output.length;
+    gate.update(dt, config);
+    // Ein neuer Spieß am Tor: Farm-Knopf leuchtet, Spielstand speichern.
+    if (gate.output.length > before) onChanged?.call();
+  }
+
+  /// Fortschritt zum nächsten Tier fürs Tor (0..1), 0 ohne Tiere.
+  double get farmProgress {
+    final interval = farmSpitInterval;
+    if (interval.isInfinite) return 0;
+    return (farmTimer / interval).clamp(0.0, 1.0);
+  }
+
+  /// Wartet die Farm, weil der Ausgang am Tor voll ist?
+  bool get farmWaiting =>
+      farmAnimals > 0 && farmProgress >= 1 - 1e-9 && !gate.hasRoom(config);
+
+  /// Liegen am Tor Spieße zum Einsammeln?
+  bool get gateHasSpits => gate.output.isNotEmpty;
+
+  /// Spieß [id] am Ausgang des Tors einsammeln. Gibt die Anzahl zurück.
+  int collectGateSpit(int id) {
+    final n = gate.take(id);
+    if (n <= 0) return 0;
+    spits += n;
+    onChanged?.call();
+    return n;
+  }
+
+  /// Alle Spieße am Tor einsammeln.
+  int collectAllGateSpits() {
+    final n = gate.takeAll();
+    if (n <= 0) return 0;
     spits += n;
     onChanged?.call();
     return n;
@@ -669,10 +796,13 @@ class GameState {
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
     levels.clear();
-    farms.clear();
     restaurants.clear();
     _branchPending = 0;
     _branchTimer = 0;
+    farmTimer = 0;
+    gate.clear();
+    herd.clear();
+    farmArrivalTimer = 0;
     spits = 0;
     cutterTimer = 0;
     cutterMotionPhase = 0;
@@ -689,7 +819,7 @@ class GameState {
     cook(dt);
     _updateEffects(dt);
     _updateSales(dt);
-    _updateFarms(dt);
+    _updateFarm(dt);
     _updateBranches(dt);
     _updateCutter(dt);
     _updateSpitVisual(dt);

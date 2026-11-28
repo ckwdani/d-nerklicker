@@ -6,7 +6,9 @@
 /// * `upgrades_start.dart`: Drehung, Heating, Messer
 /// * `upgrades_tier_two.dart`: Zutaten, Farmland (ab Stufe 5 überall)
 /// * `upgrades_farm.dart`: Upgrades auf der Wiese
-/// * `upgrades_profi.dart`: Gerät, Premium, Dichte, Einkäufer (ab Farmland)
+/// * `upgrades_animals.dart`: Tierart der Farm (Fleischqualität, Gen-Labor)
+/// * `genetics.dart`: Gen-Labor (Tech-Tree, Kreuzen), noch ohne Logik
+/// * `upgrades_profi.dart`: Gerät, Dichte, Renovierung, Einkäufer (ab Farmland)
 /// * `upgrades_chain.dart`: Restaurant-Kette und Standorte der
 ///   Restaurantkarte (ab fertig renovierter Bude)
 library;
@@ -16,14 +18,17 @@ import 'dart:math' as math;
 import 'config/game_config.dart';
 import 'config/upgrade.dart';
 import 'config/upgrades_chain.dart';
+import 'config/upgrades_animals.dart';
 import 'config/upgrades_farm.dart';
 import 'config/upgrades_profi.dart';
 import 'config/upgrades_start.dart';
 import 'config/upgrades_tier_two.dart';
 
 export 'config/game_config.dart';
+export 'config/genetics.dart';
 export 'config/upgrade.dart';
 export 'config/upgrades_chain.dart';
+export 'config/upgrades_animals.dart';
 export 'config/upgrades_farm.dart';
 export 'config/upgrades_profi.dart';
 export 'config/upgrades_start.dart';
@@ -74,6 +79,11 @@ bool chainUnlocked(Map<String, int> levels) =>
 /// Ist die Franchise-Lizenz gekauft (Restaurantkarte offen)?
 bool hasChain(Map<String, int> levels) =>
     chainUnlocked(levels) && (levels['franchise'] ?? 0) > 0;
+
+/// Ist der genetische Tech-Tree (Gen-Labor) freigeschaltet? Das passiert,
+/// sobald die Tierart der Farm Stufe [geneLabUnlockLevel] erreicht.
+bool geneLabUnlocked(Map<String, int> levels) =>
+    (levels[animalUpgradeId] ?? 0) >= geneLabUnlockLevel;
 
 /// Sind alle Start-Upgrades auf [nextTierUnlockLevel]?
 bool nextTierUnlocked(Map<String, int> levels) =>
