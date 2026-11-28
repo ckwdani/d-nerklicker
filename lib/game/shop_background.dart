@@ -31,6 +31,7 @@ ui.Picture buildShopBackground(
   final c = Canvas(recorder)..clipRect(Offset.zero & g.size);
   final level = renovation.clamp(0, _counterInks.length - 1);
   _drawShopWall(c, g, level);
+  if (g.withCutter) _backGrill(c, g.backSpit);
   _grillCase(c, g);
   _menuStrip(c, g, level);
   _counterFront(c, g, level);
@@ -89,12 +90,72 @@ void _grillCase(Canvas c, ShopLayout g) {
   }
 }
 
+/// Wandkonsole und Gehäuse des hinteren Grills, an dem der Gerät hängt.
+void _backGrill(Canvas c, ShopLayout b) {
+  final box = b.backCase;
+  final u = b.cutterScale;
+  final shelfTop = box.bottom + 2;
+  final shelfH = math.max(7.0, 10 * u);
+  final shelf = Rect.fromLTRB(
+    b.cutterRailX - 20 * u,
+    shelfTop,
+    box.right + 8,
+    shelfTop + shelfH,
+  );
+  for (final x in [shelf.left + 14 * u, shelf.right - 14 * u]) {
+    final bracket = Path()
+      ..moveTo(x - 6 * u, shelf.bottom)
+      ..lineTo(x + 6 * u, shelf.bottom)
+      ..lineTo(x, shelf.bottom + 18 * u)
+      ..close();
+    c.drawPath(bracket, Paint()..color = const Color(0xFF6E7A7B));
+    c.drawPath(
+      bracket,
+      Paint()
+        ..color = _counterInk
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+  }
+  _panel(c, shelf, const Color(0xFF8E9A9B), radius: 2, weight: 2);
+  final lip = math.min(8.0, box.width * .045);
+  _panel(c, box.shift(const Offset(2, 3)), _counterInk, radius: 7);
+  _panel(c, box, const Color(0xFF9EA7A2), radius: 6, weight: 2);
+  _panel(c, box.deflate(lip), const Color(0xFF56494B), radius: 4, weight: 1.6);
+  _pen(
+    c,
+    box.topLeft + Offset(lip, 2.5),
+    box.topCenter + const Offset(-3, 2.5),
+    _paper,
+    1.5,
+  );
+  for (final x in [box.left + lip / 2, box.right - lip / 2]) {
+    for (final y in [box.top + 10 * u, box.center.dy, box.bottom - 10 * u]) {
+      c.drawCircle(Offset(x, y), 2 * u, Paint()..color = _counterInk);
+    }
+  }
+  // Abtropfschale im Gehäuse.
+  _panel(
+    c,
+    Rect.fromLTRB(
+      b.cx - 1.1 * b.rt,
+      b.trayY - 2,
+      b.cx + 1.1 * b.rt,
+      box.bottom - lip,
+    ),
+    const Color(0xFF8CA5A4),
+    radius: 2,
+    weight: 1.4,
+  );
+}
+
 void _menuStrip(Canvas c, ShopLayout g, int level) {
   final w = math.min(g.size.width * .88, 640.0);
   final bottom = g.skewerZone.top - 10;
   final h = math.min(48.0, bottom - 80);
   if (w < 230 || h < 29) return;
-  final strip = Rect.fromLTWH(g.cx - w / 2, bottom - h, w, h);
+  // An der Bildschirmmitte, auch wenn der Spieß für den Gerät zur Seite rückt.
+  final strip = Rect.fromLTWH(g.size.width / 2 - w / 2, bottom - h, w, h);
   _panel(c, strip.shift(const Offset(2, 3)), _counterInk);
   _panel(c, strip, _counterInks[level].$3);
   const menu = ShopText.menu;

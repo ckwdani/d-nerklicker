@@ -48,9 +48,6 @@ class GameConfig {
     this.cutterBigPortion = 1.0,
     this.cutterShortPortion = 0.25,
     this.cutterWearFactor = 1,
-    this.cutterSpitX = 0.2,
-    this.cutterSpitTop = 0.3,
-    this.cutterSpitScale = 0.55,
     this.autoRestock = false,
     this.renovation = 0,
   });
@@ -211,14 +208,6 @@ class GameConfig {
   /// Handschnitt gleicher Größe ([wearPerFullCut]).
   final double cutterWearFactor;
 
-  /// Hinterer Spieß des Geräts: Mitte als Anteil der Breite, Oberkante als
-  /// Anteil der Höhe und Größe relativ zum Hauptspieß.
-  final double cutterSpitX;
-
-  final double cutterSpitTop;
-
-  final double cutterSpitScale;
-
   // ---------- Einkäufer ----------
 
   /// Kauft automatisch einen neuen Spieß, wenn der alte leer ist. Nimmt
@@ -273,9 +262,6 @@ class GameConfig {
     double? cutterBigPortion,
     double? cutterShortPortion,
     double? cutterWearFactor,
-    double? cutterSpitX,
-    double? cutterSpitTop,
-    double? cutterSpitScale,
     bool? autoRestock,
     int? renovation,
   }) {
@@ -323,9 +309,6 @@ class GameConfig {
       cutterBigPortion: cutterBigPortion ?? this.cutterBigPortion,
       cutterShortPortion: cutterShortPortion ?? this.cutterShortPortion,
       cutterWearFactor: cutterWearFactor ?? this.cutterWearFactor,
-      cutterSpitX: cutterSpitX ?? this.cutterSpitX,
-      cutterSpitTop: cutterSpitTop ?? this.cutterSpitTop,
-      cutterSpitScale: cutterSpitScale ?? this.cutterSpitScale,
       autoRestock: autoRestock ?? this.autoRestock,
       renovation: renovation ?? this.renovation,
     );

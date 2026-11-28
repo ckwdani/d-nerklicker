@@ -26,22 +26,30 @@ class ShopLayout {
     this.rt,
     this.rb,
     this.t,
-    this.counter,
-  );
+    this.counter, {
+    this.withCutter = false,
+  });
 
-  factory ShopLayout.fromSize(Size s) {
+  /// [withCutter]: Hinten links steht der Spieß des Geräts. Auf schmalen
+  /// Bildschirmen rückt der Hauptspieß dafür etwas nach rechts.
+  factory ShopLayout.fromSize(Size s, {bool withCutter = false}) {
     final rt = math.min(s.width * 0.22, s.height * 0.17);
+    final narrow = s.width < 720;
     return ShopLayout._(
       s,
-      s.width / 2,
+      withCutter && narrow ? s.width * 0.555 : s.width / 2,
       s.height * 0.24,
       s.height * 0.72,
       rt,
       rt * 0.58,
       0.16,
       s.height * 0.79,
+      withCutter: withCutter,
     );
   }
+
+  /// Steht hinten der Spieß des Geräts?
+  final bool withCutter;
 
   final Size size;
 
@@ -76,24 +84,56 @@ class ShopLayout {
   double rowY(int k, int rows) => top + (bot - top) * k / rows;
   double radiusAt(double y) => rt + (rb - rt) * (y - top) / (bot - top);
 
-  /// Lage des hinteren Spießes, den nur der Gerät bedient. Gleiche Form,
-  /// kleiner und seitlich nach hinten versetzt (Werte in [GameConfig]).
-  ShopLayout backSpit(GameConfig c) {
-    final scale = c.cutterSpitScale;
-    final bTop = size.height * c.cutterSpitTop;
-    final bBot = bTop + (bot - top) * scale;
-    final brt = rt * scale;
+  /// Lage des hinteren Spießes, den nur der Gerät bedient: kleiner, höher
+  /// (auf einer Wandkonsole) und links neben dem Hauptgrill.
+  late final ShopLayout backSpit = _backSpit();
+
+  ShopLayout _backSpit() {
+    final m = skewerZone.left;
+    var rt2 = rt * ((m - 44) / (2.3 * rt)).clamp(0.30, 0.55);
+    final gap = (0.12 * m).clamp(4.0, 56.0);
+    var cx2 = m - 1.15 * rt2 - gap;
+    // Schiene des Geräts darf nicht aus dem Bild ragen.
+    double rail(double cx, double r) =>
+        cx - 1.15 * r - 16 * (r / 60).clamp(0.55, 1.0);
+    double minRail(double r) => 17 * (r / 60).clamp(0.55, 1.0) + 6;
+    final short = minRail(rt2) - rail(cx2, rt2);
+    if (short > 0) {
+      final shift = math.min(short, gap - 4);
+      cx2 += shift;
+      while (rt2 > 8 && rail(cx2, rt2) < minRail(rt2)) {
+        rt2 *= 0.95;
+      }
+    }
+    final top2 = size.height * 0.35, bot2 = size.height * 0.60;
+    final caseBottom = bot2 + 0.55 * rt2;
+    final scale = (rt2 / 60).clamp(0.55, 1.0);
     return ShopLayout._(
       size,
-      size.width * c.cutterSpitX,
-      bTop,
-      bBot,
-      brt,
-      brt * 0.58,
+      cx2,
+      top2,
+      bot2,
+      rt2,
+      rt2 * 0.58,
       t,
-      bBot + rt * 0.32,
+      // trayY (= counter - 26) liegt auf dem Boden des hinteren Gehäuses.
+      caseBottom - 18 * scale + 26,
     );
   }
+
+  /// Gehäuse des hinteren Grills (enger als [skewerZone]).
+  Rect get backCase => Rect.fromLTRB(
+    cx - 1.15 * rt,
+    top - 0.5 * rt,
+    cx + 1.15 * rt,
+    bot + 0.55 * rt,
+  );
+
+  /// Skalierung der festen Pixelmaße des Geräts am hinteren Spieß.
+  double get cutterScale => (rt / 60).clamp(0.55, 1.0);
+
+  /// Schiene des Geräts links neben dem hinteren Gehäuse.
+  double get cutterRailX => backCase.left - 16 * cutterScale;
 }
 
 /// Zweiter Spieß im Hintergrund: Nur der Gerät schneidet hier, er nutzt
@@ -455,7 +495,7 @@ class GameState {
   Flyer? _cutterFlyer;
 
   /// Lage des hinteren Spießes für den aktuellen Bildschirm.
-  ShopLayout? get cutterLayout => layout?.backSpit(config);
+  ShopLayout? get cutterLayout => layout?.backSpit;
 
   /// Ergebnis eines automatischen Schnitts.
   CutResult? lastCutterResult;
