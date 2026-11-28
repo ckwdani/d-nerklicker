@@ -9,7 +9,7 @@ class GameConfig {
     this.cols = 96,
     this.rows = 48,
     this.rotSpeed = math.pi * 2 / 12,
-    this.cookRate = 0.02,
+    this.cookRate = 0.08,
     this.cutHalfWidth = 2,
     this.minCutFrac = 0.35,
     this.minDone = 0.55,
