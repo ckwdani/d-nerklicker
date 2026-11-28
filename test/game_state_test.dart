@@ -357,36 +357,98 @@ void main() {
     expect(baseConfig.knifeWidthPerLevel, 0.04);
   });
 
-  test('Farmland gibt eine Farm, die alle 3 min einen Spieß liefert', () {
+  test('Farmland gibt eine Farm, die Grundherde liefert alle 3 min', () {
     final g = newGame();
     g.money = 1e9;
     expect(g.buyUpgrade('farmland'), isFalse);
-    expect(g.buyUpgrade('farm'), isFalse);
+    expect(g.buyUpgrade(housingUpgradeId), isFalse);
     for (final u in upgrades) {
       g.levels[u.id] = nextTierUnlockLevel;
     }
     expect(g.buyUpgrade('farmland'), isTrue);
     expect(g.buyUpgrade('farmland'), isFalse);
-    expect(g.farms, hasLength(1));
+    expect(g.config.farmOwned, isTrue);
+    expect(g.farmAnimals, baseConfig.farmStartAnimals);
     expect(baseConfig.farmInterval, 180);
+    // Für den Test feste Grundherde, ohne zulaufende Tiere.
+    g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
+    g.addFarmAnimals(baseConfig.farmBaseAnimals);
+    expect(g.farmAnimals, baseConfig.farmBaseAnimals);
     for (var t = 0; t < 179; t++) {
       g.update(1);
     }
-    expect(g.farmReady(0), 0);
-    expect(g.collectFarm(0), 0);
+    expect(g.farmReady, 0);
+    expect(g.collectFarm(), 0);
     g.update(1);
-    expect(g.farmReady(0), 1);
-    // Die Farm hält nur einen Spieß, bis man ihn abholt.
-    for (var t = 0; t < 400; t++) {
+    expect(g.farmReady, 1);
+    // Die Farm hält nur farmSpitStorage Spieße, bis man sie abholt.
+    for (var t = 0; t < 2000; t++) {
       g.update(1);
     }
-    expect(g.collectFarm(0), 1);
-    expect(g.spits, 1);
-    expect(g.farmProgress(0), 0);
-    expect(g.buyUpgrade('farm'), isTrue);
-    expect(g.farms, hasLength(2));
+    expect(g.farmReady, baseConfig.farmSpitStorage);
+    expect(g.farmProgress, 1);
+    expect(g.collectFarm(), baseConfig.farmSpitStorage);
+    expect(g.spits, baseConfig.farmSpitStorage);
+    expect(g.farmProgress, 0);
     expect(g.buyUpgrade('farmbesser'), isTrue);
     expect(g.config.farmInterval, closeTo(180 / 1.25, 1e-9));
+    expect(g.config.farmSpeedLevel, 1);
+  });
+
+  test('Behausungen erhöhen die Tierkapazität', () {
+    final g = newGame()..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    final c0 = g.config;
+    expect(c0.housingCount, 1);
+    expect(c0.farmAnimalCapacity, c0.farmBaseAnimals);
+    expect(g.addFarmAnimals(100), c0.farmBaseAnimals - c0.farmStartAnimals);
+    expect(g.farmFreeSlots, 0);
+    expect(g.buyUpgrade(housingUpgradeId), isTrue);
+    expect(g.config.housingLevel, 1);
+    expect(g.config.housingCount, 2);
+    expect(
+      g.config.farmAnimalCapacity,
+      c0.farmBaseAnimals + c0.farmAnimalsPerHousing,
+    );
+    expect(g.farmFreeSlots, c0.farmAnimalsPerHousing);
+    expect(g.removeFarmAnimals(3), 3);
+    expect(g.removeFarmAnimals(1000), g.config.farmAnimalCapacity - 4 - 3);
+    expect(g.farmAnimals, 0);
+    // Ohne Tiere entsteht kein Spieß.
+    g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
+    g.update(1000);
+    expect(g.farmReady, 0);
+  });
+
+  test('Tiere laufen bis zur Kapazität zu', () {
+    final g = newGame()..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    final every = g.config.farmAnimalArrivalInterval;
+    g.update(every + 0.01);
+    expect(g.farmAnimals, g.config.farmStartAnimals + 1);
+    for (var t = 0; t < 100; t++) {
+      g.update(every);
+    }
+    expect(g.farmAnimals, g.config.farmAnimalCapacity);
+  });
+
+  test('Optikstufe der Farm folgt der Produktivität', () {
+    const c = GameConfig(farmIndustryThresholds: [0, 3, 6, 10, 15]);
+    expect(c.farmIndustryStage, 0);
+    expect(c.copyWith(housingLevel: 2).farmIndustryStage, 0);
+    expect(c.copyWith(housingLevel: 2, farmSpeedLevel: 1).farmIndustryStage, 1);
+    expect(c.copyWith(housingLevel: 6).farmIndustryStage, 2);
+    expect(c.copyWith(housingLevel: 5, farmSpeedLevel: 5).farmIndustryStage, 3);
+    expect(
+      c.copyWith(housingLevel: 11, farmSpeedLevel: 9).farmIndustryStage,
+      4,
+    );
   });
 
   test('Spieß vom Lager ersetzt einen leeren Spieß gratis', () {
@@ -513,7 +575,9 @@ void main() {
         doener: 5,
         total: 9,
         levels: {'messer': 2},
-        farms: [12.5, 0],
+        farmAnimals: 7,
+        farmTimer: 12.5,
+        farmSpits: 2,
         spits: 3,
         money: 12.5,
         satisfaction: 40,
@@ -527,7 +591,9 @@ void main() {
     expect(d.doener, 5);
     expect(d.total, 9);
     expect(d.levels, {'messer': 2});
-    expect(d.farms, [12.5, 0]);
+    expect(d.farmAnimals, 7);
+    expect(d.farmTimer, 12.5);
+    expect(d.farmSpits, 2);
     expect(d.spits, 3);
     expect(d.stock, 2);
   });

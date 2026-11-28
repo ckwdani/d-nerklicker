@@ -70,7 +70,9 @@ class _GameScreenState extends State<GameScreen>
       satisfaction: save.satisfaction,
       meatLeft: save.meatLeft,
       stock: save.stock,
-      farms: save.farms,
+      farmAnimals: save.farmAnimals,
+      farmTimer: save.farmTimer,
+      farmSpits: save.farmSpits,
       spits: save.spits,
     );
     _hintVisible = _game.total == 0;
@@ -102,7 +104,9 @@ class _GameScreenState extends State<GameScreen>
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
         stock: _game.stock,
-        farms: List.of(_game.farms),
+        farmAnimals: _game.farmAnimals,
+        farmTimer: _game.farmTimer,
+        farmSpits: _game.farmSpits,
         farmVisited: _farmVisited,
         spits: _game.spits,
       ),
@@ -740,9 +744,10 @@ class _GameScreenState extends State<GameScreen>
             child: FarmMeadow(
               game: _game,
               frame: _frame,
-              insets: const EdgeInsets.fromLTRB(10, 132, 10, 84),
-              onCollect: (i) {
-                final n = _game.collectFarm(i);
+              // Oben Platz für HUD und Farm-Aushang.
+              insets: const EdgeInsets.fromLTRB(10, 226, 10, 84),
+              onCollect: () {
+                final n = _game.collectFarm();
                 if (n > 0) HapticFeedback.mediumImpact();
               },
             ),
@@ -764,10 +769,7 @@ class _GameScreenState extends State<GameScreen>
           builder: (context, _, _) {
             if (!hasFarmland(_game.levels)) return const SizedBox.shrink();
             final highlight = !_farmVisited;
-            final ready =
-                !_farmOpen &&
-                Iterable.generate(_game.farms.length)
-                    .any((i) => _game.farmReady(i) > 0);
+            final ready = !_farmOpen && _game.farmReady > 0;
             final label = _farmOpen
                 ? FarmButtonText.back
                 : highlight
@@ -1346,7 +1348,7 @@ class _GameScreenState extends State<GameScreen>
     'messer' => Icons.content_cut,
     'zutaten' => Icons.eco,
     'farmland' => Icons.grass,
-    'farm' => Icons.agriculture,
+    'behausung' => Icons.house_siding,
     'farmbesser' => Icons.speed,
     'schneider' => Icons.precision_manufacturing,
     'schneider_qualitaet' => Icons.verified,

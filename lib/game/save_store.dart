@@ -11,7 +11,9 @@ class SaveData {
     this.satisfaction = startSatisfaction,
     this.meatLeft = 1,
     this.stock = 0,
-    this.farms = const [],
+    this.farmAnimals,
+    this.farmTimer = 0,
+    this.farmSpits = 0,
     this.farmVisited = false,
     this.spits = 0,
   });
@@ -36,8 +38,15 @@ class SaveData {
   /// Fertige Dürüm auf der Theke, die noch auf Kunden warten.
   final int stock;
 
-  /// Fortschritt je Farm in Sekunden.
-  final List<double> farms;
+  /// Tiere auf der Farm. `null` = unbekannt (alter Spielstand), dann gibt
+  /// es die Startherde.
+  final int? farmAnimals;
+
+  /// Fortschritt bis zum nächsten Spieß der Farm in Sekunden.
+  final double farmTimer;
+
+  /// Fertige, noch nicht eingesammelte Spieße auf der Farm.
+  final int farmSpits;
   final bool farmVisited;
 
   /// Eingesammelte Dönerspieße auf Lager.
@@ -51,7 +60,9 @@ class SaveData {
     'satisfaction': satisfaction,
     'meatLeft': meatLeft,
     'stock': stock,
-    'farms': farms,
+    'farmAnimals': ?farmAnimals,
+    'farmTimer': farmTimer,
+    'farmSpits': farmSpits,
     'farmVisited': farmVisited,
     'spits': spits,
   };
@@ -62,6 +73,18 @@ class SaveData {
         if (e.key is String && e.value is num)
           e.key as String: (e.value as num).toInt(),
     };
+    // Früher gab es mehrere Farms („Weitere Farm“). Jede zusätzliche Farm
+    // wird zu einer Ausbaustufe der Behausungen der einen Farm.
+    final extraFarms = levels.remove('farm');
+    if (extraFarms != null && extraFarms > (levels['behausung'] ?? 0)) {
+      levels['behausung'] = extraFarms;
+    }
+    // Fertige Spieße der alten Farms (je 180 s einer) bleiben erhalten.
+    final oldFarms = [
+      for (final v in (j['farms'] as List?) ?? const [])
+        if (v is num) v.toDouble(),
+    ];
+    final oldReady = oldFarms.where((v) => v >= 180).length;
     return SaveData(
       doener: (j['doener'] as num?)?.toInt() ?? 0,
       total: (j['total'] as num?)?.toInt() ?? 0,
@@ -76,10 +99,9 @@ class SaveData {
           (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
       meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
       stock: (j['stock'] as num?)?.toInt() ?? 0,
-      farms: [
-        for (final v in (j['farms'] as List?) ?? const [])
-          if (v is num) v.toDouble(),
-      ],
+      farmAnimals: (j['farmAnimals'] as num?)?.toInt(),
+      farmTimer: (j['farmTimer'] as num?)?.toDouble() ?? 0,
+      farmSpits: (j['farmSpits'] as num?)?.toInt() ?? oldReady,
       spits: (j['spits'] as num?)?.toInt() ?? 0,
     );
   }

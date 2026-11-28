@@ -187,15 +187,20 @@ class GameState {
     this.satisfaction = 0,
     this.meatLeft = 1,
     this.stock = 0,
-    List<double>? farms,
+    int? farmAnimals,
+    this.farmTimer = 0,
+    this.farmSpits = 0,
     this.spits = 0,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
-       farms = [...?farms] {
+       // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
+       // Startherde.
+       farmAnimals =
+           farmAnimals ?? (config.farmOwned ? config.farmStartAnimals : 0) {
     shownDoener = doener;
     _startSpitVisual(meatLeft);
     _buildGrid();
-    _syncFarms();
+    _syncFarm();
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -260,8 +265,19 @@ class GameState {
   /// Fortschritt bis zum nächsten Verkauf in Sekunden.
   double saleProgress = 0;
 
-  /// Fortschritt je Farm in Sekunden, siehe [farmReady].
-  final List<double> farms;
+  /// Tiere, die gerade auf der Farm herumlaufen. Nie mehr als
+  /// [GameConfig.farmAnimalCapacity]. Ändern über [addFarmAnimals] und
+  /// [removeFarmAnimals].
+  int farmAnimals;
+
+  /// Fortschritt bis zum nächsten Spieß der Farm in Sekunden.
+  double farmTimer;
+
+  /// Fertige Spieße auf der Farm, die noch eingesammelt werden müssen.
+  int farmSpits;
+
+  /// Übergang bis zu den Geburten: Zeit bis zum nächsten neuen Tier.
+  double farmArrivalTimer = 0;
 
   /// Eingesammelte Dönerspieße auf Lager. Ersetzen einen leeren Spieß gratis.
   int spits;
@@ -350,9 +366,10 @@ class GameState {
         config.cutterInterval > 0) {
       cutterTimer = cutterTimer / config.cutterInterval * c.cutterInterval;
     }
+    final farmBought = c.farmOwned && !config.farmOwned;
     config = c;
     if (rebuild) _buildGrid();
-    _syncFarms();
+    _syncFarm(farmBought: farmBought);
   }
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -536,40 +553,102 @@ class GameState {
     }
   }
 
-  // ---------- Farms ----------
+  // ---------- Farm ----------
 
-  /// Liste der Farms an [GameConfig.farmCount] anpassen.
-  void _syncFarms() {
-    final n = config.farmCount.clamp(0, config.maxFarms);
-    while (farms.length < n) {
-      farms.add(0);
+  /// Tierzahl an die Farm anpassen: beim Kauf die Startherde, danach nie
+  /// mehr als die Kapazität.
+  void _syncFarm({bool farmBought = false}) {
+    if (!config.farmOwned) {
+      farmAnimals = 0;
+      farmTimer = 0;
+      farmSpits = 0;
+      return;
     }
-    if (farms.length > n) farms.removeRange(n, farms.length);
-  }
-
-  void _updateFarms(double dt) {
-    final cap = config.farmInterval * config.farmCapacity;
-    for (var i = 0; i < farms.length; i++) {
-      farms[i] = math.min(cap, farms[i] + dt);
+    if (farmBought && farmAnimals <= 0) {
+      farmAnimals = config.farmStartAnimals;
     }
+    farmAnimals = farmAnimals.clamp(0, config.farmAnimalCapacity);
+    farmSpits = farmSpits.clamp(0, config.farmSpitStorage);
   }
 
-  /// Fertige Spieße auf Farm [i].
-  int farmReady(int i) => (farms[i] / config.farmInterval + 1e-9).floor();
+  /// Freie Plätze für neue Tiere.
+  int get farmFreeSlots => math.max(0, config.farmAnimalCapacity - farmAnimals);
 
-  /// Fortschritt zum nächsten Spieß auf Farm [i] (0..1), 1 wenn sie voll ist.
-  double farmProgress(int i) {
-    if (farmReady(i) >= config.farmCapacity) return 1;
-    return (farms[i] % config.farmInterval) / config.farmInterval;
+  /// Neue Tiere auf die Farm setzen (z. B. Geburten). Gibt zurück, wie
+  /// viele Platz hatten.
+  int addFarmAnimals(int n) {
+    if (!config.farmOwned || n <= 0) return 0;
+    final added = math.min(n, farmFreeSlots);
+    if (added > 0) {
+      farmAnimals += added;
+      onChanged?.call();
+    }
+    return added;
   }
 
-  /// Farm anklicken: fertige Spieße einsammeln. Gibt die Anzahl zurück.
-  int collectFarm(int i) {
-    if (i < 0 || i >= farms.length) return 0;
-    final n = farmReady(i);
+  /// Tiere von der Farm nehmen (z. B. wenn sie ins Tor laufen). Gibt
+  /// zurück, wie viele es wirklich waren.
+  int removeFarmAnimals(int n) {
     if (n <= 0) return 0;
-    farms[i] -= n * config.farmInterval;
-    if (farms[i] < 0) farms[i] = 0;
+    final removed = math.min(n, farmAnimals);
+    if (removed > 0) {
+      farmAnimals -= removed;
+      onChanged?.call();
+    }
+    return removed;
+  }
+
+  /// So viele Sekunden braucht die Farm mit der aktuellen Herde für einen
+  /// Spieß. Unendlich ohne Tiere.
+  double get farmSpitInterval => farmAnimals <= 0
+      ? double.infinity
+      : config.farmInterval * config.farmBaseAnimals / farmAnimals;
+
+  void _updateFarm(double dt) {
+    if (!config.farmOwned) return;
+    // Übergang bis zu den Geburten: ab und zu kommt ein Tier dazu.
+    final arrival = config.farmAnimalArrivalInterval;
+    if (arrival > 0 && farmFreeSlots > 0) {
+      farmArrivalTimer += dt;
+      if (farmArrivalTimer >= arrival) {
+        farmArrivalTimer -= arrival;
+        addFarmAnimals(1);
+      }
+    } else {
+      farmArrivalTimer = 0;
+    }
+    if (farmSpits >= config.farmSpitStorage) {
+      farmTimer = 0;
+      return;
+    }
+    // Mehr Tiere liefern schneller: die Grundherde braucht farmInterval.
+    final interval = farmSpitInterval;
+    if (interval.isInfinite) return;
+    farmTimer += dt;
+    while (farmTimer >= interval && farmSpits < config.farmSpitStorage) {
+      farmTimer -= interval;
+      farmSpits++;
+    }
+    if (farmSpits >= config.farmSpitStorage) farmTimer = 0;
+  }
+
+  /// Fertige Spieße auf der Farm.
+  int get farmReady => farmSpits;
+
+  /// Fortschritt zum nächsten Spieß (0..1), 1 wenn das Lager der Farm voll
+  /// ist, 0 ohne Tiere.
+  double get farmProgress {
+    if (farmSpits >= config.farmSpitStorage) return 1;
+    final interval = farmSpitInterval;
+    if (interval.isInfinite) return 0;
+    return (farmTimer / interval).clamp(0.0, 1.0);
+  }
+
+  /// Farm antippen: fertige Spieße einsammeln. Gibt die Anzahl zurück.
+  int collectFarm() {
+    final n = farmSpits;
+    if (n <= 0) return 0;
+    farmSpits = 0;
     spits += n;
     onChanged?.call();
     return n;
@@ -601,7 +680,10 @@ class GameState {
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
     levels.clear();
-    farms.clear();
+    farmAnimals = 0;
+    farmTimer = 0;
+    farmSpits = 0;
+    farmArrivalTimer = 0;
     spits = 0;
     cutterTimer = 0;
     cutterMotionPhase = 0;
@@ -618,7 +700,7 @@ class GameState {
     cook(dt);
     _updateEffects(dt);
     _updateSales(dt);
-    _updateFarms(dt);
+    _updateFarm(dt);
     _updateCutter(dt);
     _updateSpitVisual(dt);
     _updateBuyer();
