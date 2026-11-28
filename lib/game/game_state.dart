@@ -161,6 +161,9 @@ class _Stroke {
   _Stroke(this.last, this.id);
   Offset last;
   final int id;
+
+  /// Ziehrichtung: 1 = nach unten, -1 = nach oben, 0 = noch offen.
+  int dir = 0;
   final Map<int, double> cells = {};
   final Set<int> rows = {};
 }
@@ -177,10 +180,14 @@ class GameState {
     this.satisfaction = 0,
     this.meatLeft = 1,
     this.stock = 0,
+    List<double>? farms,
+    this.spits = 0,
   }) : rng = random ?? math.Random(),
-       levels = levels ?? {} {
+       levels = levels ?? {},
+       farms = [...?farms] {
     shownDoener = doener;
     _buildGrid();
+    _syncFarms();
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -213,6 +220,12 @@ class GameState {
 
   /// Fortschritt bis zum nächsten Verkauf in Sekunden.
   double saleProgress = 0;
+
+  /// Fortschritt je Farm in Sekunden, siehe [farmReady].
+  final List<double> farms;
+
+  /// Eingesammelte Dönerspieße auf Lager. Ersetzen einen leeren Spieß gratis.
+  int spits;
 
   /// Ist der Spieß leer? Dann muss ein neuer gekauft werden.
   bool get spitEmpty => meatLeft <= 0;
@@ -287,6 +300,56 @@ class GameState {
     final rebuild = c.cols != config.cols || c.rows != config.rows;
     config = c;
     if (rebuild) _buildGrid();
+    _syncFarms();
+  }
+
+  // ---------- Farms ----------
+
+  /// Liste der Farms an [GameConfig.farmCount] anpassen.
+  void _syncFarms() {
+    final n = config.farmCount.clamp(0, config.maxFarms);
+    while (farms.length < n) {
+      farms.add(0);
+    }
+    if (farms.length > n) farms.removeRange(n, farms.length);
+  }
+
+  void _updateFarms(double dt) {
+    final cap = config.farmInterval * config.farmCapacity;
+    for (var i = 0; i < farms.length; i++) {
+      farms[i] = math.min(cap, farms[i] + dt);
+    }
+  }
+
+  /// Fertige Spieße auf Farm [i].
+  int farmReady(int i) => (farms[i] / config.farmInterval + 1e-9).floor();
+
+  /// Fortschritt zum nächsten Spieß auf Farm [i] (0..1), 1 wenn sie voll ist.
+  double farmProgress(int i) {
+    if (farmReady(i) >= config.farmCapacity) return 1;
+    return (farms[i] % config.farmInterval) / config.farmInterval;
+  }
+
+  /// Farm anklicken: fertige Spieße einsammeln. Gibt die Anzahl zurück.
+  int collectFarm(int i) {
+    if (i < 0 || i >= farms.length) return 0;
+    final n = farmReady(i);
+    if (n <= 0) return 0;
+    farms[i] -= n * config.farmInterval;
+    if (farms[i] < 0) farms[i] = 0;
+    spits += n;
+    onChanged?.call();
+    return n;
+  }
+
+  /// Leeren Spieß durch einen Spieß vom Lager ersetzen.
+  bool useStoredSpit() {
+    if (spits <= 0 || !spitEmpty) return false;
+    spits--;
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    onChanged?.call();
+    return true;
   }
 
   void reset() {
@@ -305,6 +368,8 @@ class GameState {
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
     levels.clear();
+    farms.clear();
+    spits = 0;
     applyConfig(buildConfig(levels));
   }
 
@@ -316,6 +381,7 @@ class GameState {
     cook(dt);
     _updateEffects(dt);
     _updateSales(dt);
+    _updateFarms(dt);
     if (!reduceMotion) {
       if (flicker > 0) {
         flicker -= dt;
@@ -530,12 +596,28 @@ class GameState {
   }
 
   void moveCut(Offset p) {
-    final s = _stroke;
+    var s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
-    // Nur die Abwärtsbewegung schneidet.
-    if (p.dy > s.last.dy) {
-      final steps = ((p.dy - s.last.dy) / 3).ceil();
+    final dy = p.dy - s.last.dy;
+    if (dy == 0) {
+      s.last = Offset(p.dx, s.last.dy);
+      return;
+    }
+    final dir = dy > 0 ? 1 : -1;
+    if (s.dir != 0 && dir != s.dir) {
+      // Kleines Zittern zurück zählt nicht als Richtungswechsel.
+      if (dy.abs() < config.reverseThreshold) return;
+      // Richtungswechsel: Der Schnitt ist fertig, ab dem Wendepunkt
+      // beginnt ein neuer.
+      final turn = s.last;
+      endCut();
+      s = _stroke = _Stroke(turn, ++_strokeCount);
+    }
+    s.dir = dir;
+    // Nur die Abwärtsbewegung schneidet, mit dem goldenen Messer beide.
+    if (dir > 0 || config.cutBothWays) {
+      final steps = (dy.abs() / 3).ceil();
       for (var i = 1; i <= steps; i++) {
         _cutAt(Offset.lerp(s.last, p, i / steps)!, s);
       }
@@ -547,14 +629,22 @@ class GameState {
     final h = hit(p);
     if (h == null) return;
     // Die Messerkante ist nicht gerade: je Zeile mal etwas breiter, mal schmaler.
-    final reach = config.cutHalfWidth + 1;
+    // Gebrochene Breite: die äußere volle Spalte kommt nur mit der Chance
+    // des Nachkommaanteils dazu.
+    final full = config.cutHalfWidth.floor();
+    final extraChance = config.cutHalfWidth - full;
+    final reach = full + 1;
     var brownSum = 0.0, rawSum = 0.0;
     var brownCount = 0, rawCount = 0;
     for (var o = -reach; o <= reach; o++) {
       final j = (h.j + o) % cols;
       final id = j * rows + h.k;
       if (s.cells.containsKey(id)) continue;
-      final edge = o.abs() > config.cutHalfWidth;
+      final edge =
+          o.abs() > full &&
+          !(extraChance > 0 &&
+              o.abs() == reach &&
+              rng.nextDouble() < extraChance);
       // Außen nur angeschnitten, und das nicht in jeder Zeile.
       if (edge && rng.nextDouble() < 0.45) continue;
       final d = done[id];
@@ -741,7 +831,10 @@ class GameState {
   int levelOf(String id) => levels[id] ?? 0;
 
   /// Kann die nächste Stufe gekauft werden?
-  bool canBuyUpgrade(Upgrade u) => money >= u.nextCost(levelOf(u.id));
+  bool canBuyUpgrade(Upgrade u) =>
+      upgradeAvailable(u, levels) &&
+      !u.isMaxed(levelOf(u.id)) &&
+      money >= u.nextCost(levelOf(u.id));
 
   /// Nächste Stufe kaufen. Gibt false zurück, wenn das nicht geht.
   bool buyUpgrade(String id) {

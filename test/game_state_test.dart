@@ -13,12 +13,18 @@ GameState newGame() {
 }
 
 /// Zieht eine senkrechte Linie über den Spieß, wie ein Finger.
-CutResult swipe(GameState g, double fromFrac, double toFrac, {double x = 0}) {
+CutResult swipe(
+  GameState g,
+  double fromFrac,
+  double toFrac, {
+  double x = 0,
+  double step = 0.02,
+}) {
   final l = g.layout!;
   final h = l.bot - l.top;
   final cx = l.cx + x;
   g.startCut(Offset(cx, l.top + h * fromFrac));
-  for (var f = fromFrac; f <= toFrac; f += 0.02) {
+  for (var f = fromFrac; step > 0 ? f <= toFrac : f >= toFrac; f += step) {
     g.moveCut(Offset(cx, l.top + h * f));
   }
   return g.endCut();
@@ -233,7 +239,139 @@ void main() {
     expect(c.rotSpeed, closeTo(baseConfig.rotSpeed * 2, 1e-12));
     expect(c.cookRate, closeTo(baseConfig.cookRate * 1.6, 1e-12));
     expect(c.yieldPerCut, 4);
-    expect(buildConfig({'messer': 9}).yieldPerCut, 10);
+    // Stufe 6 gibt statt +1 das Schneiden in beide Richtungen.
+    expect(buildConfig({'messer': 5}).yieldPerCut, 6);
+    expect(buildConfig({'messer': 5}).cutBothWays, isFalse);
+    expect(buildConfig({'messer': 6}).yieldPerCut, 6);
+    expect(buildConfig({'messer': 6}).cutBothWays, isTrue);
+    expect(buildConfig({'messer': 9}).yieldPerCut, 9);
+  });
+
+  test('Besseres Messer: breiterer Schnitt und halbe Zusatz-Abnutzung', () {
+    final c = buildConfig({'messer': 1});
+    // 2 statt 1 Dürüm (+100 %) → +50 % Abnutzung.
+    expect(c.wearPerFullCut, closeTo(baseConfig.wearPerFullCut * 1.5, 1e-12));
+    expect(c.cutHalfWidth, closeTo(baseConfig.cutHalfWidth * 1.04, 1e-12));
+    final c5 = buildConfig({'messer': 5});
+    expect(c5.wearPerFullCut, closeTo(baseConfig.wearPerFullCut * 3.5, 1e-12));
+    expect(c5.cutHalfWidth, closeTo(baseConfig.cutHalfWidth * 1.2, 1e-12));
+    expect(baseConfig.knifeWearShare, 0.5);
+    expect(baseConfig.knifeWidthPerLevel, 0.04);
+  });
+
+  test('Farmland gibt eine Farm, die alle 3 min einen Spieß liefert', () {
+    final g = newGame();
+    g.money = 1e9;
+    expect(g.buyUpgrade('farmland'), isFalse);
+    expect(g.buyUpgrade('farm'), isFalse);
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    expect(g.buyUpgrade('farmland'), isTrue);
+    expect(g.buyUpgrade('farmland'), isFalse);
+    expect(g.farms, hasLength(1));
+    expect(baseConfig.farmInterval, 180);
+    for (var t = 0; t < 179; t++) {
+      g.update(1);
+    }
+    expect(g.farmReady(0), 0);
+    expect(g.collectFarm(0), 0);
+    g.update(1);
+    expect(g.farmReady(0), 1);
+    // Die Farm hält nur einen Spieß, bis man ihn abholt.
+    for (var t = 0; t < 400; t++) {
+      g.update(1);
+    }
+    expect(g.collectFarm(0), 1);
+    expect(g.spits, 1);
+    expect(g.farmProgress(0), 0);
+    expect(g.buyUpgrade('farm'), isTrue);
+    expect(g.farms, hasLength(2));
+    expect(g.buyUpgrade('farmbesser'), isTrue);
+    expect(g.config.farmInterval, closeTo(180 / 1.25, 1e-9));
+  });
+
+  test('Spieß vom Lager ersetzt einen leeren Spieß gratis', () {
+    final g = newGame()..spits = 1;
+    expect(g.useStoredSpit(), isFalse);
+    g.meatLeft = 0;
+    g.money = 10;
+    expect(g.useStoredSpit(), isTrue);
+    expect(g.spits, 0);
+    expect(g.meatLeft, 1);
+    expect(g.money, 10);
+  });
+
+  test('Messer Stufe 6 ist die goldene Stufe', () {
+    final m = upgradeById('messer')!;
+    expect(m.goldenLevel, 6);
+    expect(m.nextHint!(6), contains('beide Richtungen'));
+    expect(m.nextHint!(7), isNull);
+  });
+
+  test('Schnitt nach oben zählt erst mit dem goldenen Messer', () {
+    final up = newGame();
+    expect(swipe(up, 0.95, 0.05, step: -0.02), CutResult.missed);
+    final golden = newGame()..applyConfig(buildConfig(const {'messer': 6}));
+    expect(swipe(golden, 0.95, 0.05, step: -0.02), CutResult.scored);
+    expect(golden.doener, 6);
+  });
+
+  test('Richtungswechsel beendet den Schnitt und startet einen neuen', () {
+    final g = newGame()..applyConfig(buildConfig(const {'messer': 6}));
+    final l = g.layout!;
+    final h = l.bot - l.top;
+    var scored = 0;
+    g.onScored = () => scored++;
+    g.startCut(Offset(l.cx, l.top + h * 0.05));
+    for (var f = 0.05; f <= 0.95; f += 0.02) {
+      g.moveCut(Offset(l.cx + 30, l.top + h * f));
+    }
+    // Zurück nach oben, etwas versetzt: ein zweiter Schnitt.
+    for (var f = 0.95; f >= 0.05; f -= 0.02) {
+      g.moveCut(Offset(l.cx - 30, l.top + h * f));
+    }
+    expect(scored, 1);
+    g.endCut();
+    expect(scored, 2);
+  });
+
+  test('kleines Zittern zurück bricht den Schnitt nicht ab', () {
+    final g = newGame();
+    final l = g.layout!;
+    final h = l.bot - l.top;
+    g.startCut(Offset(l.cx, l.top + h * 0.05));
+    for (var f = 0.05; f <= 0.95; f += 0.02) {
+      g.moveCut(Offset(l.cx, l.top + h * f));
+      g.moveCut(Offset(l.cx, l.top + h * f - 2));
+    }
+    expect(g.endCut(), CutResult.scored);
+    expect(g.doener, 1);
+  });
+
+  test('Bessere Zutaten erst nach Stufe 5 überall, je Stufe +10', () {
+    final g = newGame();
+    g.money = 1e9;
+    expect(g.buyUpgrade('zutaten'), isFalse);
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    final before = g.effectiveSatisfaction;
+    expect(g.buyUpgrade('zutaten'), isTrue);
+    expect(g.config.ingredients, 1);
+    expect(g.effectiveSatisfaction, before + ingredientSatisfaction);
+    expect(
+      g.config.satisfactionGain,
+      closeTo(1 + ingredientGainPerLevel, 1e-12),
+    );
+    for (var i = 1; i < ingredientNames.length; i++) {
+      expect(g.buyUpgrade('zutaten'), isTrue);
+    }
+    expect(g.config.ingredients, ingredientNames.length);
+    expect(g.config.satisfactionGain, closeTo(1.6, 1e-12));
+    expect(g.buyUpgrade('zutaten'), isFalse);
+    expect(ingredientNames.take(3), ['Salat', 'Tomaten', 'Gurken']);
+    expect(upgradeById('zutaten')!.nextHint!(2), 'Nächste Zutat: Tomaten');
   });
 
   test('Upgrade kaufen kostet Geld und hebt die Stufe', () {
@@ -277,6 +415,8 @@ void main() {
         doener: 5,
         total: 9,
         levels: {'messer': 2},
+        farms: [12.5, 0],
+        spits: 3,
         money: 12.5,
         satisfaction: 40,
         meatLeft: 0.3,
@@ -289,6 +429,8 @@ void main() {
     expect(d.doener, 5);
     expect(d.total, 9);
     expect(d.levels, {'messer': 2});
+    expect(d.farms, [12.5, 0]);
+    expect(d.spits, 3);
     expect(d.stock, 2);
   });
 

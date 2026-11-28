@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'config.dart';
 import 'game_audio.dart';
 import 'game_painter.dart';
+import 'farm_view.dart';
 import 'game_state.dart';
 import 'knife_cursor.dart';
 import 'save_store.dart';
@@ -39,9 +40,11 @@ class _GameScreenState extends State<GameScreen>
   Duration _last = Duration.zero;
   ui.Picture? _bg;
   Size? _bgSize;
+  int _bgIngredients = 0;
   int? _pointer;
   bool _hintVisible = true;
   bool _upgradesOpen = false;
+  bool _farmOpen = false;
   bool _resetArmed = false;
   Timer? _resetTimer;
   bool _reduceMotion = false;
@@ -62,6 +65,8 @@ class _GameScreenState extends State<GameScreen>
       satisfaction: save.satisfaction,
       meatLeft: save.meatLeft,
       stock: save.stock,
+      farms: save.farms,
+      spits: save.spits,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -92,6 +97,8 @@ class _GameScreenState extends State<GameScreen>
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
         stock: _game.stock,
+        farms: List.of(_game.farms),
+        spits: _game.spits,
       ),
     );
   }
@@ -151,11 +158,13 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _ensureLayout(Size size) {
-    if (_bgSize == size) return;
+    final ingredients = _game.config.ingredients;
+    if (_bgSize == size && _bgIngredients == ingredients) return;
+    if (_bgSize != size) _game.layout = ShopLayout.fromSize(size);
     _bgSize = size;
-    _game.layout = ShopLayout.fromSize(size);
+    _bgIngredients = ingredients;
     _bg?.dispose();
-    _bg = buildShopBackground(_game.layout!);
+    _bg = buildShopBackground(_game.layout!, ingredients: ingredients);
   }
 
   @override
@@ -251,6 +260,16 @@ class _GameScreenState extends State<GameScreen>
                   child: const SizedBox.expand(),
                 ),
               ),
+              // Klick in die Bude neben der Wiese schließt sie.
+              if (_farmOpen && hasFarmland(_game.levels))
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('farm-close-area'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (_) => setState(() => _farmOpen = false),
+                  ),
+                ),
+              _farmPanel(constraints.biggest),
               SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,
@@ -295,8 +314,9 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
-              _upgradePanel(constraints.biggest),
               _newSpitOverlay(),
+              _farmButton(constraints.biggest),
+              _upgradePanel(constraints.biggest),
               Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
           );
@@ -482,7 +502,9 @@ class _GameScreenState extends State<GameScreen>
               key: const ValueKey('meat'),
               icon: Icons.kebab_dining,
               iconColor: const Color(0xFFC98A4B),
-              label: 'Spieß ${(_game.meatLeft * 100).ceil()} %',
+              label:
+                  'Spieß ${(_game.meatLeft * 100).ceil()} %'
+                  '${_game.spits > 0 ? ' · ${_game.spits} auf Lager' : ''}',
               bar: _game.meatLeft,
               barColor: const Color(0xFFC98A4B),
             ),
@@ -555,7 +577,8 @@ class _GameScreenState extends State<GameScreen>
     return ValueListenableBuilder<int>(
       valueListenable: _stats,
       builder: (context, _, _) {
-        if (!_game.spitEmpty) return const SizedBox.shrink();
+        if (!_game.spitEmpty || _farmOpen) return const SizedBox.shrink();
+        final stored = _game.spits;
         final cost = _game.config.newSpitCost;
         final enough = _game.money >= cost;
         final l = _game.layout!;
@@ -598,6 +621,22 @@ class _GameScreenState extends State<GameScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (stored > 0) ...[
+                    FilledButton(
+                      key: const ValueKey('use-stored-spit'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF7BD35A),
+                        foregroundColor: const Color(0xFF1B1512),
+                        minimumSize: const Size(44, 44),
+                      ),
+                      onPressed: () {
+                        _game.useStoredSpit();
+                        HapticFeedback.mediumImpact();
+                      },
+                      child: Text('Spieß von der Farm ($stored auf Lager)'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   FilledButton(
                     key: const ValueKey('buy-spit'),
                     style: FilledButton.styleFrom(
@@ -640,6 +679,152 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  // ---------- Farms ----------
+
+  /// Breite der Wiese: Auf breiten Bildschirmen endet sie mitten im Spieß,
+  /// damit er am Rand sichtbar bleibt.
+  double _farmWidth(Size size) {
+    final l = _game.layout!;
+    final wide = size.width >= 720;
+    // Auf schmalen Bildschirmen fast ganz breit, nur ein Streifen Laden
+    // bleibt am Rand sichtbar.
+    return wide ? l.cx - l.rt * 0.4 : size.width - 52;
+  }
+
+  /// Wiese als Overlay, fährt von links herein.
+  Widget _farmPanel(Size size) {
+    final width = _farmWidth(size);
+    final open = _farmOpen && hasFarmland(_game.levels);
+    return AnimatedPositioned(
+      key: const ValueKey('farm-panel'),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      top: 0,
+      bottom: 0,
+      left: open ? 0 : -width - 24,
+      width: width,
+      child: IgnorePointer(
+        ignoring: !open,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(22)),
+            border: Border(
+              right: BorderSide(color: Color(0xFF5A3A1E), width: 4),
+            ),
+            boxShadow: [BoxShadow(color: Color(0x99000000), blurRadius: 24)],
+          ),
+          child: SafeArea(
+            right: false,
+            child: FarmMeadow(
+              game: _game,
+              frame: _frame,
+              insets: const EdgeInsets.fromLTRB(10, 132, 10, 84),
+              onCollect: (i) {
+                final n = _game.collectFarm(i);
+                if (n > 0) HapticFeedback.mediumImpact();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Knopf links oben: Wiese öffnen oder zurück zur Bude.
+  Widget _farmButton(Size size) {
+    final wide = size.width >= 720;
+    return Positioned(
+      left: 12,
+      top: wide ? 12 : 92,
+      child: SafeArea(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _stats,
+          builder: (context, _, _) {
+            final owned = hasFarmland(_game.levels);
+            final ready =
+                owned &&
+                Iterable.generate(_game.farms.length)
+                    .any((i) => _game.farmReady(i) > 0);
+            final label = _farmOpen && owned ? 'Zur Bude' : 'Farms';
+            return Material(
+              key: const ValueKey('farm-button'),
+              color: const Color(0xF21B1512),
+              shape: RoundedRectangleBorder(
+                side: BorderSide(
+                  color: owned
+                      ? const Color(0xFF7BD35A)
+                      : const Color(0xFF6A5A50),
+                  width: 2,
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  if (!owned) {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text('Kaufe zuerst das Upgrade „Farmland“.'),
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    return;
+                  }
+                  setState(() => _farmOpen = !_farmOpen);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        owned
+                            ? (_farmOpen ? Icons.storefront : Icons.agriculture)
+                            : Icons.lock,
+                        size: 20,
+                        color: owned
+                            ? const Color(0xFF9BE37A)
+                            : const Color(0xFF8A7B6E),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: owned
+                              ? const Color(0xFFF3E6D6)
+                              : const Color(0xFF8A7B6E),
+                        ),
+                      ),
+                      if (ready && !_farmOpen) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFFFD34D),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Upgrades, die die Leiste gerade zeigt: auf der Wiese nur Farm-Upgrades.
+  bool get _showFarmUpgrades => _farmOpen && hasFarmland(_game.levels);
+
   // ---------- Upgrades ----------
 
   /// Upgrade-Leiste rechts. Auf breiten Bildschirmen immer offen, auf
@@ -679,7 +864,11 @@ class _GameScreenState extends State<GameScreen>
       child: ValueListenableBuilder<int>(
         valueListenable: _stats,
         builder: (context, _, _) {
-          final affordable = upgrades.any(_game.canBuyUpgrade);
+          final affordable =
+              (_showFarmUpgrades
+                      ? farmUpgrades
+                      : [...upgrades, ...tierTwoUpgrades])
+                  .any(_game.canBuyUpgrade);
           return Material(
             key: const ValueKey('upgrade-tab'),
             color: const Color(0xF21B1512),
@@ -759,6 +948,25 @@ class _GameScreenState extends State<GameScreen>
         valueListenable: _stats,
         builder: (context, _, _) {
           final unlocked = nextTierUnlocked(_game.levels);
+          if (_showFarmUpgrades) {
+            return ListView(
+              padding: const EdgeInsets.all(10),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 2, 4, 8),
+                  child: Text(
+                    'Farm-Upgrades',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFB8F08F),
+                    ),
+                  ),
+                ),
+                for (final u in farmUpgrades) _upgradeCard(u),
+              ],
+            );
+          }
           return ListView(
             padding: const EdgeInsets.all(10),
             children: [
@@ -774,20 +982,21 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               for (final u in upgrades) _upgradeCard(u),
-              if (unlocked)
-                Container(
-                  key: const ValueKey('next-tier'),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF7BD35A)),
+              if (unlocked) ...[
+                const Padding(
+                  key: ValueKey('next-tier'),
+                  padding: EdgeInsets.fromLTRB(4, 6, 4, 8),
+                  child: Text(
+                    'Neu freigeschaltet',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB8F08F),
+                    ),
                   ),
-                  child: const Text(
-                    'Neue Upgrades freigeschaltet: to be implemented',
-                    style: TextStyle(fontSize: 13, color: Color(0xFFB8F08F)),
-                  ),
-                )
-              else
+                ),
+                for (final u in tierTwoUpgrades) _upgradeCard(u),
+              ] else
                 const Padding(
                   padding: EdgeInsets.fromLTRB(4, 4, 4, 2),
                   child: Text(
@@ -811,16 +1020,26 @@ class _GameScreenState extends State<GameScreen>
     final level = _game.levelOf(u.id);
     final cost = u.nextCost(level);
     final canBuy = _game.canBuyUpgrade(u);
+    final maxed = u.isMaxed(level);
+    final golden = !maxed && u.goldenLevel == level + 1;
+    final hint = maxed ? null : u.nextHint?.call(level + 1);
     final now = u.effect(_game.config);
     final next = u.effect(buildConfig({..._game.levels, u.id: level + 1}));
+    const gold = Color(0xFFFFD34D);
     return Container(
       key: ValueKey('upgrade-${u.id}'),
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF2A211C),
+        color: golden ? const Color(0xFF3A2C12) : const Color(0xFF2A211C),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF4A3E36)),
+        border: Border.all(
+          color: golden ? gold : const Color(0xFF4A3E36),
+          width: golden ? 2 : 1,
+        ),
+        boxShadow: golden
+            ? const [BoxShadow(color: Color(0x99FFC83A), blurRadius: 14)]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -860,20 +1079,32 @@ class _GameScreenState extends State<GameScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            '$now → $next',
+            maxed ? now : '$now → $next',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Color(0xFFB8F08F),
             ),
           ),
+          if (hint != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              hint,
+              key: golden ? ValueKey('golden-${u.id}') : null,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: golden ? gold : const Color(0xFFFFD38A),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
               key: ValueKey('buy-${u.id}'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFF0A23A),
+                backgroundColor: golden ? gold : const Color(0xFFF0A23A),
                 foregroundColor: const Color(0xFF1B1512),
                 disabledBackgroundColor: const Color(0xFF3A302A),
                 disabledForegroundColor: const Color(0xFF8A7B6E),
@@ -883,10 +1114,16 @@ class _GameScreenState extends State<GameScreen>
                   ? () {
                       if (_game.buyUpgrade(u.id)) {
                         HapticFeedback.mediumImpact();
+                        // Neue Zutaten erscheinen im Hintergrund.
+                        setState(() {});
                       }
                     }
                   : null,
-              child: Text('Stufe ${level + 1} · ${formatEuro(cost)}'),
+              child: Text(
+                maxed
+                    ? 'Alles gekauft'
+                    : 'Stufe ${level + 1} · ${formatEuro(cost)}',
+              ),
             ),
           ),
         ],
@@ -898,6 +1135,10 @@ class _GameScreenState extends State<GameScreen>
     'drehung' => Icons.autorenew,
     'heizung' => Icons.local_fire_department,
     'messer' => Icons.content_cut,
+    'zutaten' => Icons.eco,
+    'farmland' => Icons.grass,
+    'farm' => Icons.agriculture,
+    'farmbesser' => Icons.speed,
     _ => Icons.upgrade,
   };
 
