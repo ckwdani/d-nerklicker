@@ -49,6 +49,8 @@ class GameConfig {
     this.cutterShortPortion = 0.25,
     this.autoRestock = false,
     this.renovation = 0,
+    this.animalTier = 0,
+    this.geneLabTier = 5,
   });
 
   /// Segmente rund um den Spieß.
@@ -167,7 +169,7 @@ class GameConfig {
 
   // ---------- Preis ----------
 
-  /// Faktor auf den Verkaufspreis (Premium Dönerfleisch hebt ihn).
+  /// Faktor auf den Verkaufspreis (die Tierart der Farm hebt ihn).
   final double priceFactor;
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -214,6 +216,18 @@ class GameConfig {
   /// Renovierungsstufe der Bude, 0 = Schmuddelbude. Bestimmt den Hintergrund.
   final int renovation;
 
+  // ---------- Tierart der Farm ----------
+
+  /// Tierart auf der Farm, 0 = Huhn. Nur sie verbessert die Fleischqualität.
+  /// Index in `animalNames` (siehe `upgrades_animals.dart`).
+  final int animalTier;
+
+  /// Ab dieser Tierart-Stufe ist der Gen-Tech-Tree freigeschaltet.
+  final int geneLabTier;
+
+  /// Ist der Gen-Tech-Tree freigeschaltet?
+  bool get geneLabUnlocked => animalTier >= geneLabTier;
+
   GameConfig copyWith({
     int? cols,
     int? rows,
@@ -258,6 +272,8 @@ class GameConfig {
     double? cutterShortPortion,
     bool? autoRestock,
     int? renovation,
+    int? animalTier,
+    int? geneLabTier,
   }) {
     return GameConfig(
       cols: cols ?? this.cols,
@@ -304,6 +320,8 @@ class GameConfig {
       cutterShortPortion: cutterShortPortion ?? this.cutterShortPortion,
       autoRestock: autoRestock ?? this.autoRestock,
       renovation: renovation ?? this.renovation,
+      animalTier: animalTier ?? this.animalTier,
+      geneLabTier: geneLabTier ?? this.geneLabTier,
     );
   }
 }

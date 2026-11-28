@@ -1,5 +1,6 @@
 import '../../strings/upgrades_farm.dart';
 import 'game_config.dart';
+import 'upgrades_animals.dart';
 import 'upgrade.dart';
 
 /// Upgrades auf der Wiese. Sie erscheinen nur dort, und erst nach Farmland.
@@ -25,4 +26,5 @@ final List<Upgrade> farmUpgrades = [
     ),
     effect: (c) => FarmUpgradeText.interval(c.farmInterval),
   ),
+  animalUpgrade,
 ];

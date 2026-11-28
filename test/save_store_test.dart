@@ -24,4 +24,18 @@ void main() {
       expect(SaveData.fromJson(save.toJson()).farmVisited, visited);
     }
   });
+
+  test('Premium-Stufen werden zur Tierart der Farm', () {
+    final save = SaveData.fromJson({
+      'levels': {'farmland': 1, 'premium': 3},
+    });
+    expect(save.levels['tierart'], 3);
+    expect(save.levels.containsKey('premium'), isFalse);
+    expect(
+      SaveData.fromJson({
+        'levels': {'premium': 6},
+      }).levels['tierart'],
+      5,
+    );
+  });
 }

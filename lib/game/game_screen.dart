@@ -1352,7 +1352,7 @@ class _GameScreenState extends State<GameScreen>
     'schneider_qualitaet' => Icons.verified,
     'schneider_tempo' => Icons.speed,
     'schneider_messer' => Icons.content_cut,
-    'premium' => Icons.workspace_premium,
+    'tierart' => Icons.pets,
     'dichte' => Icons.compress,
     'renovierung' => Icons.format_paint,
     'einkaeufer' => Icons.shopping_cart,
