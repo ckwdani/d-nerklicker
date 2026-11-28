@@ -115,17 +115,6 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(const DoenerklickerApp());
       final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
-      final game =
-          tester
-                  .widget<CustomPaint>(
-                    find.byWidgetPredicate(
-                      (widget) =>
-                          widget is CustomPaint &&
-                          widget.painter is GamePainter,
-                    ),
-                  )
-                  .painter!
-              as GamePainter;
       final zone = ShopLayout.fromSize(size).skewerZone;
       expect(tester.getRect(find.byKey(const ValueKey('skewer-zone'))), zone);
       final sprite = tester.widget<Image>(
@@ -154,16 +143,10 @@ void main() {
       await mouse.down(zone.center);
       await tester.pump();
       expect(cursor.position.value, zone.center);
-      expect(
-        game.state.knife,
-        isNull,
-        reason: 'The sprite is the only mouse knife',
-      );
       final dragPosition = zone.center + const Offset(0, 30);
       await mouse.moveTo(dragPosition);
       await tester.pump();
       expect(cursor.position.value, dragPosition);
-      expect(game.state.knife, isNull);
 
       // Dragging out of any edge must restore the normal cursor.
       for (final outside in [
@@ -175,7 +158,6 @@ void main() {
         await mouse.moveTo(outside);
         await tester.pump();
         expect(cursor.position.value, isNull);
-        expect(game.state.knife, isNull);
         expect(
           RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
           SystemMouseCursors.basic,
@@ -185,6 +167,8 @@ void main() {
         expect(cursor.position.value, zone.center);
       }
       await mouse.up();
+      await tester.pump();
+      expect(cursor.position.value, zone.center);
 
       await mouse.moveTo(tester.getCenter(find.text('Neu starten')));
       await tester.pump();
@@ -202,26 +186,121 @@ void main() {
     });
   }
 
-  testWidgets('Touch gestures do not show a mouse knife', (tester) async {
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    for (final size in [const Size(800, 600), const Size(390, 844)]) {
+      testWidgets('$kind uses the same knife sprite in its zone at $size', (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(const DoenerklickerApp());
+        final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
+        final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
+        final sprite = tester.widget<Image>(
+          find.byType(Image, skipOffstage: false),
+        );
+        expect((sprite.image as AssetImage).assetName, 'example art/knife.png');
+        expect(cursor.position.value, isNull);
+
+        final gesture = await tester.startGesture(zone.center, kind: kind);
+        await tester.pump();
+        expect(cursor.position.value, zone.center);
+        final cutPosition = zone.center + const Offset(0, 30);
+        await gesture.moveTo(cutPosition);
+        await tester.pump();
+        expect(cursor.position.value, cutPosition);
+
+        for (final outside in [
+          zone.centerLeft - const Offset(1, 0),
+          zone.centerRight + const Offset(1, 0),
+          zone.topCenter - const Offset(0, 1),
+          zone.bottomCenter + const Offset(0, 1),
+        ]) {
+          await gesture.moveTo(outside);
+          await tester.pump();
+          expect(cursor.position.value, isNull);
+          await gesture.moveTo(zone.center);
+          await tester.pump();
+          expect(cursor.position.value, zone.center);
+        }
+        await gesture.up();
+        await tester.pump();
+        expect(cursor.position.value, isNull);
+
+        final cancelled = await tester.startGesture(zone.center, kind: kind);
+        await tester.pump();
+        expect(cursor.position.value, zone.center);
+        await cancelled.cancel();
+        await tester.pump();
+        expect(cursor.position.value, isNull);
+
+        final outside = zone.centerLeft - const Offset(10, 0);
+        final entering = await tester.startGesture(outside, kind: kind);
+        await tester.pump();
+        expect(cursor.position.value, isNull);
+        await entering.moveTo(zone.center);
+        await tester.pump();
+        expect(cursor.position.value, zone.center);
+        await entering.up();
+        await tester.pump();
+        expect(cursor.position.value, isNull);
+      });
+    }
+  }
+
+  testWidgets('A second finger cannot move or dismiss the active knife', (
+    tester,
+  ) async {
     await tester.pumpWidget(const DoenerklickerApp());
     final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
-    final touch = await tester.startGesture(zone.center);
-    await touch.moveTo(zone.center + const Offset(0, 30));
-    await tester.pump();
     final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
+    final first = await tester.startGesture(zone.center, pointer: 1);
+    final second = await tester.startGesture(
+      zone.center + const Offset(20, 0),
+      pointer: 2,
+    );
+    await second.moveTo(zone.center + const Offset(20, 40));
+    await tester.pump();
+    expect(cursor.position.value, zone.center);
+    await second.up();
+    await tester.pump();
+    expect(cursor.position.value, zone.center);
+    await first.moveTo(zone.center + const Offset(0, 30));
+    await tester.pump();
+    expect(cursor.position.value, zone.center + const Offset(0, 30));
+    await first.up();
+    await tester.pump();
     expect(cursor.position.value, isNull);
-    final game =
-        tester
-                .widget<CustomPaint>(
-                  find.byWidgetPredicate(
-                    (widget) =>
-                        widget is CustomPaint && widget.painter is GamePainter,
-                  ),
-                )
-                .painter!
-            as GamePainter;
-    expect(game.state.knife, zone.center + const Offset(0, 30));
+  });
+
+  testWidgets('Mouse hover does not replace an active touch knife', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const DoenerklickerApp());
+    final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
+    final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
+    final mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await mouse.addPointer(location: zone.center);
+    await tester.pump();
+    final position = zone.center + const Offset(0, 30);
+    final touch = await tester.startGesture(position, pointer: 2);
+    await mouse.moveTo(zone.centerLeft - const Offset(10, 0));
+    await tester.pump();
+    expect(cursor.position.value, position);
+    await mouse.moveTo(zone.center);
+    await tester.pump();
+    expect(cursor.position.value, position);
     await touch.up();
-    expect(game.state.knife, isNull);
+    await tester.pump();
+    expect(cursor.position.value, isNull);
+    await mouse.moveTo(zone.center + const Offset(10, 0));
+    await tester.pump();
+    expect(cursor.position.value, zone.center + const Offset(10, 0));
+    await mouse.removePointer();
+    await tester.pump();
+    expect(cursor.position.value, isNull);
   });
 }

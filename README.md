@@ -15,7 +15,7 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 - Kundenzufriedenheit beginnt bei 0 und hat keine Obergrenze. Lange Schnitte und gut durchgebratenes Fleisch heben sie, rohes Fleisch und zu kurze Schnitte senken sie. Später sollen Upgrades sie steigern (`satisfactionBonus`, `satisfactionGain` in `GameConfig`).
 - Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).
-- Die Szene ist im Code gezeichnet; der Mauszeiger im grauen Grillbereich nutzt `example art/knife.png`.
+- Die Szene ist im Code gezeichnet; Maus, Touch und Stift nutzen im grauen Grillbereich dasselbe Messersprite aus `example art/knife.png`.
 
 ## Aufbau
 
