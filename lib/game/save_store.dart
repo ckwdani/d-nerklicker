@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,9 +14,9 @@ class SaveData {
     this.stock = 0,
     this.farmAnimals,
     this.farmTimer = 0,
-    this.farmSpits = 0,
     this.farmVisited = false,
     this.spits = 0,
+    this.gateSpits = 0,
   });
 
   static const double startSatisfaction = 0;
@@ -45,12 +46,13 @@ class SaveData {
   /// Fortschritt bis zum nächsten Spieß der Farm in Sekunden.
   final double farmTimer;
 
-  /// Fertige, noch nicht eingesammelte Spieße auf der Farm.
-  final int farmSpits;
   final bool farmVisited;
 
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
+
+  /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
+  final int gateSpits;
 
   Map<String, Object> toJson() => {
     'doener': doener,
@@ -62,9 +64,9 @@ class SaveData {
     'stock': stock,
     'farmAnimals': ?farmAnimals,
     'farmTimer': farmTimer,
-    'farmSpits': farmSpits,
     'farmVisited': farmVisited,
     'spits': spits,
+    'gateSpits': gateSpits,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) {
@@ -101,8 +103,12 @@ class SaveData {
       stock: (j['stock'] as num?)?.toInt() ?? 0,
       farmAnimals: (j['farmAnimals'] as num?)?.toInt(),
       farmTimer: (j['farmTimer'] as num?)?.toDouble() ?? 0,
-      farmSpits: (j['farmSpits'] as num?)?.toInt() ?? oldReady,
       spits: (j['spits'] as num?)?.toInt() ?? 0,
+      // Fertige Spieße der Farm von vor dem Tor liegen jetzt am Tor.
+      gateSpits: math.max(
+        0,
+        ((j['gateSpits'] ?? j['farmSpits']) as num?)?.toInt() ?? oldReady,
+      ),
     );
   }
 }

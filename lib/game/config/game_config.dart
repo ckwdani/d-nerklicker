@@ -35,7 +35,6 @@ class GameConfig {
     this.farmInterval = 180,
     this.farmSpeedPerLevel = 0.25,
     this.farmSpeedLevel = 0,
-    this.farmSpitStorage = 3,
     this.housingLevel = 0,
     this.maxHousingLevel = 11,
     this.farmBaseAnimals = 4,
@@ -43,6 +42,10 @@ class GameConfig {
     this.farmStartAnimals = 2,
     this.farmAnimalArrivalInterval = 20,
     this.farmIndustryThresholds = const [0, 3, 6, 10, 15],
+    this.gateWalkSeconds = 6,
+    this.gateProcessSeconds = 4,
+    this.gateOutputCapacity = 6,
+    this.gateSpitsPerAnimal = 1,
     this.priceFactor = 1,
     this.cutterOwned = false,
     this.cutterInterval = 4,
@@ -163,9 +166,9 @@ class GameConfig {
   /// Ist die Farm gekauft (Upgrade „Farmland“)?
   final bool farmOwned;
 
-  /// Sekunden, bis die Grundherde ([farmBaseAnimals] Tiere) einen
-  /// Dönerspieß liefert (Standard: 3 min). Mehr Tiere liefern
-  /// entsprechend schneller.
+  /// Sekunden, bis die Grundherde ([farmBaseAnimals] Tiere) ein Tier ins
+  /// Tor schickt (Standard: 3 min). Mehr Tiere schicken entsprechend
+  /// schneller.
   final double farmInterval;
 
   /// Je Stufe „Bessere Farm“ so viel schneller: Abstand =
@@ -174,9 +177,6 @@ class GameConfig {
 
   /// Gekaufte Stufen „Bessere Farm“. Zählt für die Industrie-Optik mit.
   final int farmSpeedLevel;
-
-  /// So viele fertige Spieße hält die Farm, bis man sie einsammelt.
-  final int farmSpitStorage;
 
   /// Ausbaustufe der Behausungen, 0 = ein einzelner Stall.
   /// Es stehen immer `housingLevel + 1` Behausungen auf der Farm.
@@ -221,6 +221,22 @@ class GameConfig {
     }
     return stage;
   }
+
+  // ---------- Tor (Tiere werden zu Dönerspießen) ----------
+
+  /// Sekunden, die ein Tier von der Weide bis ins Tor läuft.
+  final double gateWalkSeconds;
+
+  /// Sekunden im Tor, bis am Ende der Dönerspieß herauskommt.
+  final double gateProcessSeconds;
+
+  /// So viele Spieße liegen höchstens am Ausgang. Ist er voll (zusammen mit
+  /// den Tieren, die schon unterwegs oder im Tor sind), schickt die Farm keine
+  /// weiteren Tiere los, bis man einsammelt.
+  final int gateOutputCapacity;
+
+  /// Dönerspieße pro Tier, das durchs Tor läuft.
+  final int gateSpitsPerAnimal;
 
   // ---------- Preis ----------
 
@@ -301,7 +317,6 @@ class GameConfig {
     double? farmInterval,
     double? farmSpeedPerLevel,
     int? farmSpeedLevel,
-    int? farmSpitStorage,
     int? housingLevel,
     int? maxHousingLevel,
     int? farmBaseAnimals,
@@ -309,6 +324,10 @@ class GameConfig {
     int? farmStartAnimals,
     double? farmAnimalArrivalInterval,
     List<int>? farmIndustryThresholds,
+    double? gateWalkSeconds,
+    double? gateProcessSeconds,
+    int? gateOutputCapacity,
+    int? gateSpitsPerAnimal,
     double? priceFactor,
     bool? cutterOwned,
     double? cutterInterval,
@@ -354,7 +373,6 @@ class GameConfig {
       farmInterval: farmInterval ?? this.farmInterval,
       farmSpeedPerLevel: farmSpeedPerLevel ?? this.farmSpeedPerLevel,
       farmSpeedLevel: farmSpeedLevel ?? this.farmSpeedLevel,
-      farmSpitStorage: farmSpitStorage ?? this.farmSpitStorage,
       housingLevel: housingLevel ?? this.housingLevel,
       maxHousingLevel: maxHousingLevel ?? this.maxHousingLevel,
       farmBaseAnimals: farmBaseAnimals ?? this.farmBaseAnimals,
@@ -365,6 +383,10 @@ class GameConfig {
           farmAnimalArrivalInterval ?? this.farmAnimalArrivalInterval,
       farmIndustryThresholds:
           farmIndustryThresholds ?? this.farmIndustryThresholds,
+      gateWalkSeconds: gateWalkSeconds ?? this.gateWalkSeconds,
+      gateProcessSeconds: gateProcessSeconds ?? this.gateProcessSeconds,
+      gateOutputCapacity: gateOutputCapacity ?? this.gateOutputCapacity,
+      gateSpitsPerAnimal: gateSpitsPerAnimal ?? this.gateSpitsPerAnimal,
       priceFactor: priceFactor ?? this.priceFactor,
       cutterOwned: cutterOwned ?? this.cutterOwned,
       cutterInterval: cutterInterval ?? this.cutterInterval,

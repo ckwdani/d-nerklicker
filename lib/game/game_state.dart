@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import '../strings/feedback.dart';
 import 'config.dart';
+import 'farm_gate.dart';
 
 export '../strings/money.dart' show formatEuro;
 
@@ -189,8 +190,8 @@ class GameState {
     this.stock = 0,
     int? farmAnimals,
     this.farmTimer = 0,
-    this.farmSpits = 0,
     this.spits = 0,
+    int gateSpits = 0,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
        // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
@@ -201,6 +202,7 @@ class GameState {
     _startSpitVisual(meatLeft);
     _buildGrid();
     _syncFarm();
+    if (config.farmOwned) gate.restore(gateSpits);
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -270,11 +272,11 @@ class GameState {
   /// [removeFarmAnimals].
   int farmAnimals;
 
-  /// Fortschritt bis zum nächsten Spieß der Farm in Sekunden.
+  /// Fortschritt bis zum nächsten Tier, das ins Tor läuft, in Sekunden.
   double farmTimer;
 
-  /// Fertige Spieße auf der Farm, die noch eingesammelt werden müssen.
-  int farmSpits;
+  /// Das Tor auf der Wiese: Tiere laufen hinein, Spieße kommen heraus.
+  final FarmGate gate = FarmGate();
 
   /// Übergang bis zu den Geburten: Zeit bis zum nächsten neuen Tier.
   double farmArrivalTimer = 0;
@@ -561,14 +563,13 @@ class GameState {
     if (!config.farmOwned) {
       farmAnimals = 0;
       farmTimer = 0;
-      farmSpits = 0;
+      gate.clear();
       return;
     }
     if (farmBought && farmAnimals <= 0) {
       farmAnimals = config.farmStartAnimals;
     }
     farmAnimals = farmAnimals.clamp(0, config.farmAnimalCapacity);
-    farmSpits = farmSpits.clamp(0, config.farmSpitStorage);
   }
 
   /// Freie Plätze für neue Tiere.
@@ -598,8 +599,8 @@ class GameState {
     return removed;
   }
 
-  /// So viele Sekunden braucht die Farm mit der aktuellen Herde für einen
-  /// Spieß. Unendlich ohne Tiere.
+  /// So viele Sekunden braucht die Farm mit der aktuellen Herde, bis ein
+  /// Tier ins Tor läuft. Unendlich ohne Tiere.
   double get farmSpitInterval => farmAnimals <= 0
       ? double.infinity
       : config.farmInterval * config.farmBaseAnimals / farmAnimals;
@@ -617,38 +618,51 @@ class GameState {
     } else {
       farmArrivalTimer = 0;
     }
-    if (farmSpits >= config.farmSpitStorage) {
-      farmTimer = 0;
-      return;
-    }
-    // Mehr Tiere liefern schneller: die Grundherde braucht farmInterval.
+    // Nach einiger Zeit läuft ein Tier ins Tor, wenn am Ausgang noch Platz
+    // ist. Sonst wartet es, bis man Spieße einsammelt.
     final interval = farmSpitInterval;
-    if (interval.isInfinite) return;
-    farmTimer += dt;
-    while (farmTimer >= interval && farmSpits < config.farmSpitStorage) {
-      farmTimer -= interval;
-      farmSpits++;
+    if (!interval.isInfinite) {
+      farmTimer = math.min(interval, farmTimer + dt);
+      if (farmTimer >= interval - 1e-9 && gate.hasRoom(config)) {
+        if (removeFarmAnimals(1) > 0) {
+          farmTimer = 0;
+          gate.send(fromX: 0.4, fromY: 0.4);
+        }
+      }
     }
-    if (farmSpits >= config.farmSpitStorage) farmTimer = 0;
+    final before = gate.output.length;
+    gate.update(dt, config);
+    // Ein neuer Spieß am Tor: Farm-Knopf leuchtet, Spielstand speichern.
+    if (gate.output.length > before) onChanged?.call();
   }
 
-  /// Fertige Spieße auf der Farm.
-  int get farmReady => farmSpits;
-
-  /// Fortschritt zum nächsten Spieß (0..1), 1 wenn das Lager der Farm voll
-  /// ist, 0 ohne Tiere.
+  /// Fortschritt zum nächsten Tier fürs Tor (0..1), 0 ohne Tiere.
   double get farmProgress {
-    if (farmSpits >= config.farmSpitStorage) return 1;
     final interval = farmSpitInterval;
     if (interval.isInfinite) return 0;
     return (farmTimer / interval).clamp(0.0, 1.0);
   }
 
-  /// Farm antippen: fertige Spieße einsammeln. Gibt die Anzahl zurück.
-  int collectFarm() {
-    final n = farmSpits;
+  /// Wartet die Farm, weil der Ausgang am Tor voll ist?
+  bool get farmWaiting =>
+      farmAnimals > 0 && farmProgress >= 1 - 1e-9 && !gate.hasRoom(config);
+
+  /// Liegen am Tor Spieße zum Einsammeln?
+  bool get gateHasSpits => gate.output.isNotEmpty;
+
+  /// Spieß [id] am Ausgang des Tors einsammeln. Gibt die Anzahl zurück.
+  int collectGateSpit(int id) {
+    final n = gate.take(id);
     if (n <= 0) return 0;
-    farmSpits = 0;
+    spits += n;
+    onChanged?.call();
+    return n;
+  }
+
+  /// Alle Spieße am Tor einsammeln.
+  int collectAllGateSpits() {
+    final n = gate.takeAll();
+    if (n <= 0) return 0;
     spits += n;
     onChanged?.call();
     return n;
@@ -682,7 +696,7 @@ class GameState {
     levels.clear();
     farmAnimals = 0;
     farmTimer = 0;
-    farmSpits = 0;
+    gate.clear();
     farmArrivalTimer = 0;
     spits = 0;
     cutterTimer = 0;

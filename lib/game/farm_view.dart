@@ -4,11 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm.dart';
+import 'farm_gate_view.dart';
 import 'game_state.dart';
 
 /// Die Wiese mit der einen Farm. Ihre Behausungen wachsen mit jeder
-/// Ausbaustufe, die Tiere laufen im Gehege herum, fertige Spieße sammelt
-/// man durch Antippen ein. Je produktiver die Farm, desto industrieller
+/// Ausbaustufe, die Tiere laufen im Gehege herum. Nach einiger Zeit läuft
+/// ein Tier ins Tor, am Ende kommt ein Dönerspieß heraus, den man antippt. Je produktiver die Farm, desto industrieller
 /// sieht alles aus ([GameConfig.farmIndustryStage]).
 class FarmMeadow extends StatelessWidget {
   const FarmMeadow({
@@ -21,7 +22,9 @@ class FarmMeadow extends StatelessWidget {
 
   final GameState game;
   final ValueListenable<int> frame;
-  final VoidCallback onCollect;
+
+  /// Ein Spieß am Tor wurde angetippt (mit seiner Id).
+  final void Function(int spitId) onCollect;
 
   /// Platz für HUD, Upgrade-Leiste und Knöpfe, den die Farm freilässt.
   final EdgeInsets insets;
@@ -36,12 +39,11 @@ class FarmMeadow extends StatelessWidget {
       builder: (context, _, _) {
         final c = game.config;
         final stage = c.farmIndustryStage.clamp(0, maxStage);
-        final ready = game.farmReady;
-        final progress = game.farmProgress;
+        final waiting = game.farmWaiting;
         final interval = game.farmSpitInterval;
-        final left = ready > 0 || interval.isInfinite
-            ? null
-            : (interval * (1 - progress)).ceil();
+        final left = interval.isInfinite
+            ? 0
+            : (interval * (1 - game.farmProgress)).ceil();
         return Stack(
           children: [
             Positioned.fill(
@@ -55,70 +57,64 @@ class FarmMeadow extends StatelessWidget {
             Positioned.fill(
               child: Padding(
                 padding: insets,
-                child: Semantics(
-                  button: true,
-                  label: FarmText.status(
-                    ready,
-                    game.farmAnimals,
-                    c.farmAnimalCapacity,
-                  ),
-                  child: GestureDetector(
-                    key: const ValueKey('farm-collect'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onCollect,
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: CustomPaint(
-                            key: const ValueKey('farm-scene'),
-                            size: Size.infinite,
-                            painter: FarmScenePainter(
-                              stage: stage,
-                              housings: c.housingCount,
-                              animals: game.farmAnimals,
-                              progress: ready > 0 ? 1 : progress,
-                              ready: ready > 0,
-                              time: game.time,
-                            ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        label: FarmText.status(
+                          game.farmAnimals,
+                          c.farmAnimalCapacity,
+                          waiting: waiting,
+                        ),
+                        child: CustomPaint(
+                          key: const ValueKey('farm-scene'),
+                          size: Size.infinite,
+                          painter: FarmScenePainter(
+                            stage: stage,
+                            housings: c.housingCount,
+                            animals: game.farmAnimals,
+                            time: game.time,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            _chip(
-                              FarmText.stageName(stage),
-                              const Color(0xE61B1512),
-                              const Color(0xFFB8F08F),
-                            ),
-                            _chip(
-                              FarmText.animals(
-                                game.farmAnimals,
-                                c.farmAnimalCapacity,
-                              ),
-                              const Color(0xE61B1512),
-                              const Color(0xFFF3E6D6),
-                            ),
-                            _chip(
-                              ready > 0
-                                  ? '${FarmText.collect} ×$ready'
-                                  : left == null
-                                  ? FarmText.countdown(0)
-                                  : FarmText.countdown(left),
-                              ready > 0
-                                  ? const Color(0xFFFFD34D)
-                                  : const Color(0xE61B1512),
-                              ready > 0
-                                  ? const Color(0xFF1B1512)
-                                  : const Color(0xFFF3E6D6),
-                            ),
-                          ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _chip(
+                          FarmText.stageName(stage),
+                          const Color(0xE61B1512),
+                          const Color(0xFFB8F08F),
+                        ),
+                        _chip(
+                          FarmText.animals(
+                            game.farmAnimals,
+                            c.farmAnimalCapacity,
+                          ),
+                          const Color(0xE61B1512),
+                          const Color(0xFFF3E6D6),
+                        ),
+                        _chip(
+                          waiting ? FarmText.waiting : FarmText.countdown(left),
+                          waiting
+                              ? const Color(0xFFE0703A)
+                              : const Color(0xE61B1512),
+                          const Color(0xFFF3E6D6),
                         ),
                       ],
                     ),
-                  ),
+                    SizedBox(
+                      height: FarmGateView.height,
+                      child: FarmGateView(
+                        game: game,
+                        frame: frame,
+                        onCollect: onCollect,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -447,16 +443,12 @@ class FarmScenePainter extends CustomPainter {
     required this.stage,
     required this.housings,
     required this.animals,
-    required this.progress,
-    required this.ready,
     required this.time,
   });
 
   final int stage;
   final int housings;
   final int animals;
-  final double progress;
-  final bool ready;
   final double time;
 
   /// Breiteste Behausung in Pixeln.
@@ -468,6 +460,14 @@ class FarmScenePainter extends CustomPainter {
       : n <= 8
       ? 4
       : 6;
+
+  /// Das Gehege, in dem die Tiere herumlaufen, in einer Szene der Größe [s].
+  static Rect penRect(Size s) => Rect.fromLTWH(
+    s.width * 0.02,
+    s.height * 0.55,
+    s.width * 0.96,
+    s.height * 0.43,
+  );
 
   @override
   void paint(Canvas c, Size s) {
@@ -495,12 +495,9 @@ class FarmScenePainter extends CustomPainter {
     }
 
     // ---- Gehege ----
-    final pen = Rect.fromLTWH(w * 0.02, h * 0.55, w * 0.7, h * 0.43);
+    final pen = penRect(s);
     _pen(c, pen);
     paintFarmAnimals(c, pen.deflate(8), animals, time, stage);
-
-    // ---- Spieß ----
-    _spit(c, Offset(w * 0.86, h * 0.94), h * 0.55);
   }
 
   void _housing(Canvas c, double x, double y, double bw, double bh, int i) {
@@ -830,141 +827,8 @@ class FarmScenePainter extends CustomPainter {
     );
   }
 
-  /// Der Spieß steckt im Acker und wächst mit [progress].
-  void _spit(Canvas c, Offset base, double h) {
-    final grow = Curves.easeOut.transform(progress.clamp(0.0, 1.0));
-    final bounce = ready ? math.sin(time * 6).abs() * 3 : 0.0;
-    final hgt = 10 + grow * h * 0.56;
-    final b = base.translate(0, -bounce);
-    final topY = b.dy - hgt;
-    final rt = 5 + grow * 11, rb = 3 + grow * 6;
-    final cx = b.dx;
-
-    if (ready) {
-      final glowC = Offset(cx, topY + hgt * 0.5);
-      c.drawCircle(
-        glowC,
-        hgt * 0.7,
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0xAAFFD34D), Color(0x00FFD34D)],
-          ).createShader(Rect.fromCircle(center: glowC, radius: hgt * 0.7)),
-      );
-    }
-    // Erdhügel
-    c.drawOval(
-      Rect.fromCenter(
-        center: base + const Offset(0, 1),
-        width: rb * 3.4,
-        height: 6,
-      ),
-      Paint()..color = const Color(0xFF5A3A1E),
-    );
-    // Stange
-    c.drawLine(
-      Offset(cx, topY - 6),
-      Offset(cx, b.dy + 2),
-      Paint()
-        ..color = const Color(0xFFC4CACF)
-        ..strokeWidth = 2,
-    );
-    // Fleisch mit runder Schattierung
-    final meat = Path()
-      ..moveTo(cx - rt, topY)
-      ..lineTo(cx + rt, topY)
-      ..lineTo(cx + rb, b.dy)
-      ..lineTo(cx - rb, b.dy)
-      ..close();
-    final light = Color.lerp(
-      const Color(0xFFF0B49C),
-      const Color(0xFFC07A40),
-      grow,
-    )!;
-    final dark = Color.lerp(
-      const Color(0xFFC07862),
-      const Color(0xFF7A4220),
-      grow,
-    )!;
-    c.drawPath(
-      meat,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [dark, light, light, dark],
-          stops: const [0, 0.35, 0.55, 1],
-        ).createShader(Rect.fromLTRB(cx - rt, topY, cx + rt, b.dy)),
-    );
-    final ring = Paint()
-      ..color = const Color(0x553A1E0C)
-      ..strokeWidth = 1;
-    for (var k = 1; k < 6; k++) {
-      final t = k / 6;
-      final y = topY + (b.dy - topY) * t;
-      final r = rt + (rb - rt) * t;
-      c.drawArc(
-        Rect.fromCenter(center: Offset(cx, y), width: r * 2, height: 3),
-        0,
-        math.pi,
-        false,
-        ring..style = PaintingStyle.stroke,
-      );
-    }
-    // Deckel oben
-    c.drawOval(
-      Rect.fromCenter(
-        center: Offset(cx, topY),
-        width: rt * 2,
-        height: 4 + grow * 2,
-      ),
-      Paint()..color = dark,
-    );
-    // Kleine Blätter am Fuß, solange er noch jung ist
-    if (grow < 0.6) {
-      final leaf = Paint()..color = const Color(0xFF6DB33F);
-      c.drawOval(
-        Rect.fromCenter(center: b + Offset(-rb - 3, -2), width: 7, height: 3.5),
-        leaf,
-      );
-      c.drawOval(
-        Rect.fromCenter(center: b + Offset(rb + 3, -3), width: 7, height: 3.5),
-        leaf,
-      );
-    }
-    // Funkeln, wenn er fertig ist
-    if (ready) {
-      final star = Paint()..color = const Color(0xFFFFF4C2);
-      for (var k = 0; k < 3; k++) {
-        final a = time * 2 + k * 2.1;
-        final o = Offset(
-          cx + math.cos(a) * (rt + 6),
-          topY + hgt * (0.2 + 0.3 * k) + math.sin(a) * 3,
-        );
-        final sz = 1.5 + (math.sin(time * 5 + k) + 1);
-        c.drawPath(
-          Path()
-            ..moveTo(o.dx, o.dy - sz * 2)
-            ..lineTo(o.dx + sz * 0.5, o.dy)
-            ..lineTo(o.dx, o.dy + sz * 2)
-            ..lineTo(o.dx - sz * 0.5, o.dy)
-            ..close(),
-          star,
-        );
-        c.drawPath(
-          Path()
-            ..moveTo(o.dx - sz * 2, o.dy)
-            ..lineTo(o.dx, o.dy + sz * 0.5)
-            ..lineTo(o.dx + sz * 2, o.dy)
-            ..lineTo(o.dx, o.dy - sz * 0.5)
-            ..close(),
-          star,
-        );
-      }
-    }
-  }
-
   @override
   bool shouldRepaint(FarmScenePainter old) =>
-      old.progress != progress ||
-      old.ready != ready ||
       old.time != time ||
       old.stage != stage ||
       old.housings != housings ||

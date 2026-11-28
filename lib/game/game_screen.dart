@@ -72,8 +72,8 @@ class _GameScreenState extends State<GameScreen>
       stock: save.stock,
       farmAnimals: save.farmAnimals,
       farmTimer: save.farmTimer,
-      farmSpits: save.farmSpits,
       spits: save.spits,
+      gateSpits: save.gateSpits,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -106,9 +106,9 @@ class _GameScreenState extends State<GameScreen>
         stock: _game.stock,
         farmAnimals: _game.farmAnimals,
         farmTimer: _game.farmTimer,
-        farmSpits: _game.farmSpits,
         farmVisited: _farmVisited,
         spits: _game.spits,
+        gateSpits: _game.gate.pending(_game.config),
       ),
     );
   }
@@ -746,8 +746,8 @@ class _GameScreenState extends State<GameScreen>
               frame: _frame,
               // Oben Platz für HUD und Farm-Aushang.
               insets: const EdgeInsets.fromLTRB(10, 226, 10, 84),
-              onCollect: () {
-                final n = _game.collectFarm();
+              onCollect: (id) {
+                final n = _game.collectGateSpit(id);
                 if (n > 0) HapticFeedback.mediumImpact();
               },
             ),
@@ -769,7 +769,7 @@ class _GameScreenState extends State<GameScreen>
           builder: (context, _, _) {
             if (!hasFarmland(_game.levels)) return const SizedBox.shrink();
             final highlight = !_farmVisited;
-            final ready = !_farmOpen && _game.farmReady > 0;
+            final ready = !_farmOpen && _game.gateHasSpits;
             final label = _farmOpen
                 ? FarmButtonText.back
                 : highlight
