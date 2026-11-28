@@ -30,6 +30,7 @@ class _GameScreenState extends State<GameScreen>
   final _frame = ValueNotifier<int>(0);
   final _shown = ValueNotifier<int>(0);
   final _pop = ValueNotifier<bool>(false);
+  final _stats = ValueNotifier<int>(0);
   final _knifePosition = ValueNotifier<Offset?>(null);
   final _counterKey = GlobalKey();
   final _stackKey = GlobalKey();
@@ -54,11 +55,17 @@ class _GameScreenState extends State<GameScreen>
       doener: save.doener,
       total: save.total,
       owned: {...save.owned},
+      money: save.money,
+      satisfaction: save.satisfaction,
+      meatLeft: save.meatLeft,
     );
     _shown.value = _game.shownDoener;
     _hintVisible = _game.total == 0;
-    _game.onScored = () {
+    _game.onChanged = () {
       _save();
+      _stats.value++;
+    };
+    _game.onScored = () {
       if (_hintVisible) setState(() => _hintVisible = false);
       HapticFeedback.lightImpact();
     };
@@ -75,7 +82,14 @@ class _GameScreenState extends State<GameScreen>
 
   void _save() {
     widget.store?.save(
-      SaveData(doener: _game.doener, total: _game.total, owned: _game.owned),
+      SaveData(
+        doener: _game.doener,
+        total: _game.total,
+        owned: _game.owned,
+        money: _game.money,
+        satisfaction: _game.satisfaction,
+        meatLeft: _game.meatLeft,
+      ),
     );
   }
 
@@ -105,6 +119,7 @@ class _GameScreenState extends State<GameScreen>
     _resetTimer?.cancel();
     _game.reset();
     _shown.value = 0;
+    _stats.value++;
     _save();
     setState(() {
       _resetArmed = false;
@@ -120,6 +135,7 @@ class _GameScreenState extends State<GameScreen>
     _frame.dispose();
     _shown.dispose();
     _pop.dispose();
+    _stats.dispose();
     _knifePosition.dispose();
     super.dispose();
   }
@@ -216,12 +232,19 @@ class _GameScreenState extends State<GameScreen>
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: IgnorePointer(
-                      child: AnimatedOpacity(
-                        opacity: _hintVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 600),
-                        child: _hint(),
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IgnorePointer(child: _statsRow()),
+                        const SizedBox(height: 12),
+                        IgnorePointer(
+                          child: AnimatedOpacity(
+                            opacity: _hintVisible ? 1 : 0,
+                            duration: const Duration(milliseconds: 600),
+                            child: _hint(),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -235,6 +258,7 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
+              _newSpitOverlay(),
               Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
           );
@@ -292,6 +316,183 @@ class _GameScreenState extends State<GameScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// Kasse, Kundenzufriedenheit und Restfleisch am Spieß.
+  Widget _statsRow() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _stats,
+      builder: (context, _, _) {
+        final sat = _game.satisfaction;
+        final satColor = Color.lerp(
+          const Color(0xFFE5533D),
+          const Color(0xFF7BD35A),
+          sat / 100,
+        )!;
+        final satIcon = sat >= 66
+            ? Icons.sentiment_very_satisfied
+            : sat >= 33
+            ? Icons.sentiment_neutral
+            : Icons.sentiment_very_dissatisfied;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            _chip(
+              key: const ValueKey('money'),
+              icon: Icons.euro,
+              iconColor: const Color(0xFFFFD38A),
+              label: formatEuro(_game.money),
+            ),
+            _chip(
+              key: const ValueKey('satisfaction'),
+              icon: satIcon,
+              iconColor: satColor,
+              label: '${sat.round()} %',
+              bar: sat / 100,
+              barColor: satColor,
+            ),
+            _chip(
+              key: const ValueKey('meat'),
+              icon: Icons.kebab_dining,
+              iconColor: const Color(0xFFC98A4B),
+              label: 'Spieß ${(_game.meatLeft * 100).ceil()} %',
+              bar: _game.meatLeft,
+              barColor: const Color(0xFFC98A4B),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _chip({
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    double? bar,
+    Color? barColor,
+  }) {
+    return Container(
+      key: key,
+      padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xE61B1512),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF6A5A50)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: iconColor),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFF3E6D6),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          if (bar != null) ...[
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 86,
+              height: 4,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: bar.clamp(0.0, 1.0),
+                  backgroundColor: const Color(0xFF3A302A),
+                  color: barColor,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Leerer Spieß: neuen kaufen.
+  Widget _newSpitOverlay() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _stats,
+      builder: (context, _, _) {
+        if (!_game.spitEmpty) return const SizedBox.shrink();
+        final cost = _game.config.newSpitCost;
+        final enough = _game.money >= cost;
+        final l = _game.layout!;
+        return Positioned(
+          left: 16,
+          right: 16,
+          top: l.top + (l.bot - l.top) * 0.35,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              constraints: const BoxConstraints(maxWidth: 300),
+              decoration: BoxDecoration(
+                color: const Color(0xF21B1512),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF0A23A), width: 2),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Der Spieß ist leer!',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFFFD38A),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    enough
+                        ? 'Ein neuer Spieß kostet ${formatEuro(cost)}.'
+                        : 'Ein neuer Spieß kostet ${formatEuro(cost)}. '
+                              'Das Geld reicht nicht, der Lieferant nimmt '
+                              'deine ganze Kasse.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      color: Color(0xFFF3E6D6),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    key: const ValueKey('buy-spit'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFF0A23A),
+                      foregroundColor: const Color(0xFF1B1512),
+                      minimumSize: const Size(44, 44),
+                    ),
+                    onPressed: () {
+                      _game.buyNewSpit();
+                      HapticFeedback.mediumImpact();
+                    },
+                    child: Text(
+                      'Neuer Spieß (${formatEuro(enough ? cost : _game.money)})',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

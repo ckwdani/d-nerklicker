@@ -42,12 +42,15 @@ void main() {
     expect(g.floats.last.text, 'Länger ziehen!');
   });
 
-  test('gleiche Stelle direkt nochmal: Zu roh', () {
+  test('gleiche Stelle direkt nochmal: Zu roh, senkt die Zufriedenheit', () {
     final g = newGame();
     expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    final before = g.satisfaction;
     expect(swipe(g, 0.05, 0.95), CutResult.tooRaw);
-    expect(g.doener, 1);
-    expect(g.floats.last.text, 'Zu roh!');
+    // Auch ein roher Schnitt ist ein Dürüm, aber der Kunde ist sauer.
+    expect(g.doener, 2);
+    expect(g.satisfaction, lessThan(before));
+    expect(g.floats.any((f) => f.text == 'Zu roh!'), isTrue);
   });
 
   test('Schnitt neben dem Spieß zählt nicht', () {
@@ -95,8 +98,18 @@ void main() {
 
   test('Spielstand übersteht JSON', () {
     final d = SaveData.fromJson(
-      const SaveData(doener: 5, total: 9, owned: {'a'}).toJson(),
+      const SaveData(
+        doener: 5,
+        total: 9,
+        owned: {'a'},
+        money: 12.5,
+        satisfaction: 40,
+        meatLeft: 0.3,
+      ).toJson(),
     );
+    expect(d.money, 12.5);
+    expect(d.satisfaction, 40);
+    expect(d.meatLeft, 0.3);
     expect(d.doener, 5);
     expect(d.total, 9);
     expect(d.owned, {'a'});
@@ -142,4 +155,60 @@ void main() {
       expect(g.shavings, isEmpty);
     },
   );
+
+  test('längere Schnitte machen zufriedener als kurze', () {
+    final g = newGame();
+    expect(g.satisfactionChange(1, 1), greaterThan(0));
+    expect(g.satisfactionChange(0.4, 1), lessThan(g.satisfactionChange(1, 1)));
+    expect(g.satisfactionChange(1, 0.1), lessThan(0));
+  });
+
+  test('Erlös steigt mit Zufriedenheit und Portion', () {
+    final g = newGame();
+    g.satisfaction = 20;
+    final low = g.salePrice(1);
+    g.satisfaction = 90;
+    final high = g.salePrice(1);
+    expect(high, greaterThan(low));
+    expect(g.salePrice(0.4), lessThan(high));
+  });
+
+  test('Dürüm wird beim Ankommen verkauft', () {
+    final g = newGame();
+    expect(swipe(g, 0.05, 0.95), CutResult.scored);
+    expect(g.money, 0);
+    for (var t = 0.0; t < 4; t += 1 / 60) {
+      g.update(1 / 60);
+    }
+    expect(g.money, greaterThan(0));
+  });
+
+  test('Spieß nutzt sich ab, längere Schnitte stärker', () {
+    final a = newGame(), b = newGame();
+    swipe(a, 0.05, 0.95);
+    swipe(b, 0.3, 0.7);
+    expect(a.meatLeft, lessThan(1));
+    expect(a.meatLeft, lessThan(b.meatLeft));
+  });
+
+  test('leerer Spieß schneidet nicht mehr, neuer kostet Geld', () {
+    final g = newGame();
+    g.meatLeft = 0;
+    g.money = 200;
+    expect(swipe(g, 0.05, 0.95), CutResult.missed);
+    g.buyNewSpit();
+    expect(g.meatLeft, 1);
+    expect(g.money, 200 - g.config.newSpitCost);
+    // Reicht das Geld nicht, geht die Kasse auf 0.
+    g.meatLeft = 0;
+    g.money = 10;
+    g.buyNewSpit();
+    expect(g.money, 0);
+    expect(g.meatLeft, 1);
+  });
+
+  test('Euro-Format', () {
+    expect(formatEuro(1234.5), '1.234,50 €');
+    expect(formatEuro(0), '0,00 €');
+  });
 }

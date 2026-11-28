@@ -14,6 +14,12 @@ class GameConfig {
     this.minCutFrac = 0.35,
     this.minDone = 0.55,
     this.yieldPerCut = 1,
+    this.basePrice = 6.5,
+    this.wearPerFullCut = 0.012,
+    this.newSpitCost = 120,
+    this.rawPenalty = 8,
+    this.lengthBonus = 6,
+    this.wellDoneBonus = 1,
   });
 
   /// Segmente rund um den Spieß.
@@ -40,6 +46,30 @@ class GameConfig {
   /// Dürüm pro gültigem Schnitt.
   final int yieldPerCut;
 
+  // ---------- Economy ----------
+
+  /// Grundpreis eines Dürüm in Euro. Der echte Erlös hängt an Portion und
+  /// Kundenzufriedenheit, siehe [GameState.salePrice].
+  final double basePrice;
+
+  /// So viel vom Spieß (0..1) verbraucht ein Schnitt über die ganze Höhe.
+  /// Kürzere Schnitte verbrauchen anteilig weniger.
+  final double wearPerFullCut;
+
+  /// Preis für einen neuen Spieß in Euro.
+  final double newSpitCost;
+
+  /// Zufriedenheitsverlust für einen zu rohen Dürüm (Prozentpunkte,
+  /// wird bei sehr rohem Fleisch bis zu doppelt so hoch).
+  final double rawPenalty;
+
+  /// Zufriedenheitsgewinn für einen Schnitt über die ganze Höhe
+  /// (Prozentpunkte; kurze Schnitte geben einen Abzug).
+  final double lengthBonus;
+
+  /// Extra-Zufriedenheit für richtig durchgebratenes Fleisch.
+  final double wellDoneBonus;
+
   GameConfig copyWith({
     int? cols,
     int? rows,
@@ -49,6 +79,12 @@ class GameConfig {
     double? minCutFrac,
     double? minDone,
     int? yieldPerCut,
+    double? basePrice,
+    double? wearPerFullCut,
+    double? newSpitCost,
+    double? rawPenalty,
+    double? lengthBonus,
+    double? wellDoneBonus,
   }) {
     return GameConfig(
       cols: cols ?? this.cols,
@@ -59,6 +95,12 @@ class GameConfig {
       minCutFrac: minCutFrac ?? this.minCutFrac,
       minDone: minDone ?? this.minDone,
       yieldPerCut: yieldPerCut ?? this.yieldPerCut,
+      basePrice: basePrice ?? this.basePrice,
+      wearPerFullCut: wearPerFullCut ?? this.wearPerFullCut,
+      newSpitCost: newSpitCost ?? this.newSpitCost,
+      rawPenalty: rawPenalty ?? this.rawPenalty,
+      lengthBonus: lengthBonus ?? this.lengthBonus,
+      wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,
     );
   }
 }

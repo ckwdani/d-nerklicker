@@ -126,9 +126,11 @@ class GamePainter extends CustomPainter {
 
     final crusts = <Rect>[];
     final crustAlpha = <double>[];
-    for (var k = 0; k < rows; k++) {
+    // Leerer Spieß: nur noch die Stange.
+    final meatRows = s.spitEmpty ? 0 : rows;
+    for (var k = 0; k < meatRows; k++) {
       final y0 = g.rowY(k, rows), y1 = g.rowY(k + 1, rows);
-      final r0 = g.radiusAt(y0), r1 = g.radiusAt(y1);
+      final r0 = s.spitRadiusAt(y0), r1 = s.spitRadiusAt(y1);
       for (var j = 0; j < n; j++) {
         var a = wrapAngle(j * step + s.rot);
         var b = a + step;
@@ -178,8 +180,8 @@ class GamePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..color = const Color.fromRGBO(70, 35, 15, .22);
-    for (var k = 3; k < rows; k += 4) {
-      final y1 = g.rowY(k + 1, rows), r1 = g.radiusAt(y1);
+    for (var k = 3; k < meatRows; k += 4) {
+      final y1 = g.rowY(k + 1, rows), r1 = s.spitRadiusAt(y1);
       c.drawArc(
         Rect.fromCenter(
           center: Offset(cx, y1),
@@ -212,7 +214,17 @@ class GamePainter extends CustomPainter {
     }
 
     // Oberseite und obere Platte
-    _ellipse(c, cx, g.top, g.rt, g.rt * t, p..color = const Color(0xFF7A4A26));
+    final rTop = g.rt * s.meatScale;
+    if (rTop > 0) {
+      _ellipse(
+        c,
+        cx,
+        g.top,
+        rTop,
+        rTop * t,
+        p..color = const Color(0xFF7A4A26),
+      );
+    }
     _ellipse(
       c,
       cx,

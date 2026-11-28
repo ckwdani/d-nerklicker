@@ -3,22 +3,46 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SaveData {
-  const SaveData({this.doener = 0, this.total = 0, this.owned = const {}});
+  const SaveData({
+    this.doener = 0,
+    this.total = 0,
+    this.owned = const {},
+    this.money = 0,
+    this.satisfaction = startSatisfaction,
+    this.meatLeft = 1,
+  });
+
+  static const double startSatisfaction = 70;
 
   final int doener;
   final int total;
   final Set<String> owned;
 
+  /// Kasse in Euro.
+  final double money;
+
+  /// Kundenzufriedenheit 0..100.
+  final double satisfaction;
+
+  /// Restfleisch am Spieß 0..1.
+  final double meatLeft;
+
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
     'owned': owned.toList(),
+    'money': money,
+    'satisfaction': satisfaction,
+    'meatLeft': meatLeft,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) => SaveData(
     doener: (j['doener'] as num?)?.toInt() ?? 0,
     total: (j['total'] as num?)?.toInt() ?? 0,
     owned: {...?(j['owned'] as List?)?.whereType<String>()},
+    money: (j['money'] as num?)?.toDouble() ?? 0,
+    satisfaction: (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
+    meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
   );
 }
 

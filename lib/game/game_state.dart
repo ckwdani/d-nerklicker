@@ -130,8 +130,11 @@ class FloatText {
 /// Ein Dürüm: wartet, bis die Späne in der Schale liegen, wird daraus
 /// gerollt und fliegt dann zum Zähler.
 class Flyer {
-  Flyer(this.x, this.y, this.startAt);
+  Flyer(this.x, this.y, this.startAt, this.price);
   final double x, y;
+
+  /// Verkaufserlös, der beim Ankommen am Zähler in die Kasse geht.
+  final double price;
 
   /// Zeitpunkt, ab dem der Dürüm losfliegt.
   final double startAt;
@@ -169,6 +172,9 @@ class GameState {
     this.doener = 0,
     this.total = 0,
     Set<String>? owned,
+    this.money = 0,
+    this.satisfaction = 70,
+    this.meatLeft = 1,
   }) : rng = random ?? math.Random(),
        owned = owned ?? {} {
     shownDoener = doener;
@@ -182,6 +188,24 @@ class GameState {
 
   int doener;
   int total;
+
+  /// Kasse in Euro. Steigt, wenn ein Dürüm am Zähler verkauft wird.
+  double money;
+
+  /// Kundenzufriedenheit 0..100. Höher = mehr Geld pro Dürüm.
+  double satisfaction;
+
+  /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
+  double meatLeft;
+
+  /// Ist der Spieß leer? Dann muss ein neuer gekauft werden.
+  bool get spitEmpty => meatLeft <= 0;
+
+  /// Radius-Faktor: Der Spieß wird mit jedem Schnitt dünner.
+  double get meatScale => spitEmpty ? 0 : 0.3 + 0.7 * meatLeft;
+
+  /// Radius des Fleisches auf Höhe y, abhängig vom Restfleisch.
+  double spitRadiusAt(double y) => layout!.radiusAt(y) * meatScale;
 
   /// Wert, den der Zähler gerade zeigt (springt erst hoch, wenn der Dürüm ankommt).
   int shownDoener = 0;
@@ -220,6 +244,9 @@ class GameState {
   /// Wird nach jedem gültigen Schnitt aufgerufen (zum Speichern).
   void Function()? onScored;
 
+  /// Wird aufgerufen, wenn sich Speicherwürdiges ändert (Geld, Spieß, ...).
+  void Function()? onChanged;
+
   /// Wird aufgerufen, wenn ein Dürüm am Zähler ankommt.
   void Function()? onFlyerArrived;
 
@@ -249,6 +276,9 @@ class GameState {
   void reset() {
     doener = 0;
     total = 0;
+    money = 0;
+    satisfaction = 70;
+    meatLeft = 1;
     shownDoener = 0;
     done.fillRange(0, done.length, 1);
     flyers.clear();
@@ -353,9 +383,20 @@ class GameState {
       if (time < flyers[i].startAt) continue;
       flyers[i].t += dt * 1.6;
       if (flyers[i].t >= 1) {
-        flyers.removeAt(i);
+        final f = flyers.removeAt(i);
+        money += f.price;
+        final at = counterTarget ?? Offset(layout?.cx ?? 0, 40);
+        floats.add(
+          FloatText(
+            '+${formatEuro(f.price)}',
+            at.dx,
+            at.dy + 70,
+            const Color(0xFF9BE37A),
+          ),
+        );
         shownDoener = doener;
         onFlyerArrived?.call();
+        onChanged?.call();
       }
     }
   }
@@ -420,12 +461,12 @@ class GameState {
   /// Welches Segment liegt unter diesem Bildschirmpunkt?
   CellHit? hit(Offset pt) {
     final l = layout;
-    if (l == null) return null;
+    if (l == null || spitEmpty) return null;
     final x = pt.dx, y = pt.dy;
     if (y < l.top || y > l.bot + l.rb * l.t) return null;
     final h = l.bot - l.top;
     var k = ((y - l.top) / h * rows).floor().clamp(0, rows - 1);
-    final r = l.radiusAt(l.rowY(k, rows) + 1);
+    final r = spitRadiusAt(l.rowY(k, rows) + 1);
     final dx = x - l.cx;
     if (dx.abs() > r * 0.98) return null;
     final ph = math.asin(dx / r);
@@ -542,13 +583,25 @@ class GameState {
     final avg = s.cells.values.reduce((a, b) => a + b) / s.cells.length;
     final frac = s.rows.length / rows;
     final x = s.last.dx, y = s.last.dy;
+    // Jeder Schnitt nutzt den Spieß ab, längere Schnitte mehr.
+    meatLeft = math.max(0.0, meatLeft - config.wearPerFullCut * frac);
     if (frac < config.minCutFrac) {
       floats.add(FloatText('Länger ziehen!', x, y, const Color(0xFFFFF1C9)));
+      onChanged?.call();
       return CutResult.tooShort;
     }
-    if (avg < config.minDone) {
+    // Jeder Schnitt ist ein Dürüm. Wie zufrieden der Kunde ist, hängt an
+    // der Fleischmenge (Schnittlänge) und daran, ob das Fleisch durch ist.
+    final raw = avg < config.minDone;
+    satisfaction = (satisfaction + satisfactionChange(frac, avg)).clamp(
+      0.0,
+      100.0,
+    );
+    final price = salePrice(frac);
+    if (raw) {
       floats.add(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
-      return CutResult.tooRaw;
+    } else if (frac > 0.85) {
+      floats.add(FloatText('Viel Fleisch!', x, y, const Color(0xFFB8F08F)));
     }
     doener += config.yieldPerCut;
     total += config.yieldPerCut;
@@ -569,7 +622,7 @@ class GameState {
       if (sh.strokeId == s.id) sh.collectAt = collectAt;
     }
     final fx = l?.cx ?? x, fy = (l?.trayY ?? y) - 14;
-    flyers.add(Flyer(fx, fy, collectAt + collectDuration));
+    flyers.add(Flyer(fx, fy, collectAt + collectDuration, price));
     floats.add(
       FloatText(
         '+${config.yieldPerCut}',
@@ -579,7 +632,43 @@ class GameState {
       ),
     );
     onScored?.call();
-    return CutResult.scored;
+    onChanged?.call();
+    return raw ? CutResult.tooRaw : CutResult.scored;
+  }
+
+  // ---------- Economy ----------
+
+  /// Änderung der Kundenzufriedenheit für einen Dürüm.
+  /// [frac]: Anteil der Spießhöhe, den der Schnitt abdeckt (Fleischmenge).
+  /// [avg]: mittlerer Garzustand des geschnittenen Fleisches.
+  double satisfactionChange(double frac, double avg) {
+    // Volle Länge: +lengthBonus, Mindestlänge: leichter Abzug.
+    var d = config.lengthBonus * (frac - 0.6) / 0.4;
+    if (avg < config.minDone) {
+      // Je roher, desto schlimmer (bis doppelter Abzug).
+      d -= config.rawPenalty * (1 + (config.minDone - avg) / config.minDone);
+    } else if (avg > 0.9) {
+      d += config.wellDoneBonus;
+    }
+    return d;
+  }
+
+  /// Erlös für einen Dürüm: Grundpreis mal Portion mal Zufriedenheit.
+  /// Portion: 0,6× bis 1,2× je nach Schnittlänge.
+  /// Zufriedenheit: 0,4× bei 0 % bis 1,6× bei 100 %.
+  double salePrice(double frac) {
+    final portion = 0.6 + 0.6 * frac.clamp(0.0, 1.0);
+    final mood = 0.4 + 1.2 * satisfaction / 100;
+    return (config.basePrice * portion * mood * 100).roundToDouble() / 100;
+  }
+
+  /// Neuen Spieß kaufen. Reicht das Geld nicht, geht die ganze Kasse drauf,
+  /// damit man nie festhängt.
+  void buyNewSpit() {
+    money = math.max(0.0, money - config.newSpitCost);
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    onChanged?.call();
   }
 
   // ---------- Fliege ----------
@@ -597,6 +686,21 @@ class GameState {
           math.cos(t * 4.1) * 20,
     );
   }
+}
+
+/// Euro-Betrag im deutschen Format, z. B. 12,50 €.
+String formatEuro(double v) {
+  final cents = (v * 100).round();
+  final neg = cents < 0;
+  final abs = cents.abs();
+  final euros = (abs ~/ 100).toString();
+  final b = StringBuffer(neg ? '-' : '');
+  for (var i = 0; i < euros.length; i++) {
+    if (i > 0 && (euros.length - i) % 3 == 0) b.write('.');
+    b.write(euros[i]);
+  }
+  b.write(',${(abs % 100).toString().padLeft(2, '0')} €');
+  return b.toString();
 }
 
 /// Wie [meatColor], aber direkt als ARGB-Zahl (schneller fürs Dreiecksnetz).
