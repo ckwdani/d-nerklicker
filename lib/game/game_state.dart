@@ -173,7 +173,7 @@ class GameState {
     this.total = 0,
     Set<String>? owned,
     this.money = 0,
-    this.satisfaction = 70,
+    this.satisfaction = 0,
     this.meatLeft = 1,
   }) : rng = random ?? math.Random(),
        owned = owned ?? {} {
@@ -192,8 +192,13 @@ class GameState {
   /// Kasse in Euro. Steigt, wenn ein Dürüm am Zähler verkauft wird.
   double money;
 
-  /// Kundenzufriedenheit 0..100. Höher = mehr Geld pro Dürüm.
+  /// Verdiente Kundenzufriedenheit 0..100 (Schnitte und Garzustand).
+  /// Für Preis und Anzeige zählt [effectiveSatisfaction].
   double satisfaction;
+
+  /// Zufriedenheit inklusive Upgrade-Bonus, 0..100.
+  double get effectiveSatisfaction =>
+      (satisfaction + config.satisfactionBonus).clamp(0.0, 100.0);
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
@@ -277,7 +282,7 @@ class GameState {
     doener = 0;
     total = 0;
     money = 0;
-    satisfaction = 70;
+    satisfaction = 0;
     meatLeft = 1;
     shownDoener = 0;
     done.fillRange(0, done.length, 1);
@@ -597,7 +602,8 @@ class GameState {
       0.0,
       100.0,
     );
-    final price = salePrice(frac);
+    // Der Preis hängt nur an der Zufriedenheit nach diesem Dürüm.
+    final price = salePrice();
     if (raw) {
       floats.add(FloatText('Zu roh!', x, y, const Color(0xFFFF9A8A)));
     } else if (frac > 0.85) {
@@ -650,16 +656,17 @@ class GameState {
     } else if (avg > 0.9) {
       d += config.wellDoneBonus;
     }
-    return d;
+    // Upgrades können positive Effekte verstärken.
+    return d > 0 ? d * config.satisfactionGain : d;
   }
 
-  /// Erlös für einen Dürüm: Grundpreis mal Portion mal Zufriedenheit.
-  /// Portion: 0,6× bis 1,2× je nach Schnittlänge.
-  /// Zufriedenheit: 0,4× bei 0 % bis 1,6× bei 100 %.
-  double salePrice(double frac) {
-    final portion = 0.6 + 0.6 * frac.clamp(0.0, 1.0);
-    final mood = 0.4 + 1.2 * satisfaction / 100;
-    return (config.basePrice * portion * mood * 100).roundToDouble() / 100;
+  /// Erlös für einen Dürüm. Hängt nur an der aktuellen Zufriedenheit:
+  /// 0 % = Grundpreis (3 €), 100 % = Grundpreis + Bonus (6,50 €).
+  double salePrice() {
+    final p =
+        config.basePrice +
+        config.maxSatisfactionBonus * effectiveSatisfaction / 100;
+    return (p * 100).roundToDouble() / 100;
   }
 
   /// Neuen Spieß kaufen. Reicht das Geld nicht, geht die ganze Kasse drauf,

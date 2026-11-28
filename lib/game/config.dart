@@ -14,7 +14,10 @@ class GameConfig {
     this.minCutFrac = 0.35,
     this.minDone = 0.55,
     this.yieldPerCut = 1,
-    this.basePrice = 6.5,
+    this.basePrice = 3,
+    this.maxSatisfactionBonus = 3.5,
+    this.satisfactionBonus = 0,
+    this.satisfactionGain = 1,
     this.wearPerFullCut = 0.012,
     this.newSpitCost = 120,
     this.rawPenalty = 8,
@@ -48,9 +51,22 @@ class GameConfig {
 
   // ---------- Economy ----------
 
-  /// Grundpreis eines Dürüm in Euro. Der echte Erlös hängt an Portion und
-  /// Kundenzufriedenheit, siehe [GameState.salePrice].
+  /// Preis eines Dürüm in Euro bei 0 % Kundenzufriedenheit.
+  /// Der Erlös hängt nur an der aktuellen Zufriedenheit, siehe
+  /// [GameState.salePrice]. Schnitt und Rohheit wirken nur auf die
+  /// Zufriedenheit, nie direkt auf den Preis.
   final double basePrice;
+
+  /// So viel Euro kommen bei 100 % Zufriedenheit oben drauf
+  /// (Standard: 3 € + 3,50 € = 6,50 €, wie auf der Menütafel).
+  final double maxSatisfactionBonus;
+
+  /// Feste Zufriedenheit in Prozentpunkten, die Upgrades dazugeben
+  /// (z. B. bessere Soße +10). Wird zur verdienten Zufriedenheit addiert.
+  final double satisfactionBonus;
+
+  /// Faktor für positive Zufriedenheitsänderungen (Upgrades: z. B. 1,5).
+  final double satisfactionGain;
 
   /// So viel vom Spieß (0..1) verbraucht ein Schnitt über die ganze Höhe.
   /// Kürzere Schnitte verbrauchen anteilig weniger.
@@ -80,6 +96,9 @@ class GameConfig {
     double? minDone,
     int? yieldPerCut,
     double? basePrice,
+    double? maxSatisfactionBonus,
+    double? satisfactionBonus,
+    double? satisfactionGain,
     double? wearPerFullCut,
     double? newSpitCost,
     double? rawPenalty,
@@ -96,6 +115,9 @@ class GameConfig {
       minDone: minDone ?? this.minDone,
       yieldPerCut: yieldPerCut ?? this.yieldPerCut,
       basePrice: basePrice ?? this.basePrice,
+      maxSatisfactionBonus: maxSatisfactionBonus ?? this.maxSatisfactionBonus,
+      satisfactionBonus: satisfactionBonus ?? this.satisfactionBonus,
+      satisfactionGain: satisfactionGain ?? this.satisfactionGain,
       wearPerFullCut: wearPerFullCut ?? this.wearPerFullCut,
       newSpitCost: newSpitCost ?? this.newSpitCost,
       rawPenalty: rawPenalty ?? this.rawPenalty,
@@ -128,6 +150,12 @@ class Upgrade {
 ///   name: 'Stärkerer Grill',
 ///   cost: 50,
 ///   apply: (c) => c.copyWith(cookRate: c.cookRate * 1.5),
+/// ),
+/// Upgrade(
+///   id: 'sosse',
+///   name: 'Hausgemachte Knoblauchsoße',
+///   cost: 80,
+///   apply: (c) => c.copyWith(satisfactionBonus: c.satisfactionBonus + 10),
 /// ),
 /// ```
 ///

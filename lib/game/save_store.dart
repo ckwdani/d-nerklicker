@@ -12,7 +12,7 @@ class SaveData {
     this.meatLeft = 1,
   });
 
-  static const double startSatisfaction = 70;
+  static const double startSatisfaction = 0;
 
   final int doener;
   final int total;

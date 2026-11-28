@@ -324,7 +324,7 @@ class _GameScreenState extends State<GameScreen>
     return ValueListenableBuilder<int>(
       valueListenable: _stats,
       builder: (context, _, _) {
-        final sat = _game.satisfaction;
+        final sat = _game.effectiveSatisfaction;
         final satColor = Color.lerp(
           const Color(0xFFE5533D),
           const Color(0xFF7BD35A),

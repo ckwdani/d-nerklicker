@@ -163,14 +163,26 @@ void main() {
     expect(g.satisfactionChange(1, 0.1), lessThan(0));
   });
 
-  test('Erlös steigt mit Zufriedenheit und Portion', () {
+  test('Erlös hängt nur an der Zufriedenheit: 3 € am Anfang', () {
     final g = newGame();
-    g.satisfaction = 20;
-    final low = g.salePrice(1);
-    g.satisfaction = 90;
-    final high = g.salePrice(1);
-    expect(high, greaterThan(low));
-    expect(g.salePrice(0.4), lessThan(high));
+    expect(g.satisfaction, 0);
+    expect(g.salePrice(), 3);
+    g.satisfaction = 100;
+    expect(g.salePrice(), 6.5);
+  });
+
+  test('Upgrade-Bonus hebt die Zufriedenheit und damit den Preis', () {
+    final g = newGame();
+    g.applyConfig(g.config.copyWith(satisfactionBonus: 20));
+    expect(g.effectiveSatisfaction, 20);
+    expect(g.salePrice(), 3.7);
+  });
+
+  test('Preis kommt nur aus der Zufriedenheit nach dem Schnitt', () {
+    final g = newGame();
+    g.satisfaction = 50;
+    swipe(g, 0.05, 0.95);
+    expect(g.flyers.single.price, g.salePrice());
   });
 
   test('Dürüm wird beim Ankommen verkauft', () {
