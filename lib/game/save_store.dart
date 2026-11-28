@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:characters/characters.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SaveData {
@@ -11,9 +12,16 @@ class SaveData {
     this.satisfaction = startSatisfaction,
     this.meatLeft = 1,
     this.stock = 0,
+    this.playerName = '',
   });
 
   static const double startSatisfaction = 0;
+  static const int maxPlayerNameLength = 12;
+
+  static String normalizePlayerName(String value) =>
+      value.trim().characters.take(maxPlayerNameLength).toString().trim();
+
+  final String playerName;
 
   final int doener;
   final int total;
@@ -41,6 +49,7 @@ class SaveData {
     'satisfaction': satisfaction,
     'meatLeft': meatLeft,
     'stock': stock,
+    'playerName': playerName,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) => SaveData(
@@ -58,6 +67,9 @@ class SaveData {
     satisfaction: (j['satisfaction'] as num?)?.toDouble() ?? startSatisfaction,
     meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
     stock: (j['stock'] as num?)?.toInt() ?? 0,
+    playerName: normalizePlayerName(
+      j['playerName'] is String ? j['playerName'] as String : '',
+    ),
   );
 }
 

@@ -1,7 +1,10 @@
+import 'package:doenerklicker/game/config.dart';
 import 'package:doenerklicker/game/game_painter.dart';
 import 'package:doenerklicker/game/game_state.dart';
 import 'package:doenerklicker/game/knife_cursor.dart';
+import 'package:doenerklicker/game/player_name_prompt.dart';
 import 'package:doenerklicker/game/save_store.dart';
+import 'package:doenerklicker/game/shop_ui.dart';
 import 'package:doenerklicker/main.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -9,11 +12,28 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Future<SaveStore> _pumpGame(
+  WidgetTester tester, {
+  SaveData data = const SaveData(playerName: 'Test'),
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final store = await SaveStore.open();
+  await store.save(data);
+  await tester.pumpWidget(DoenerklickerApp(store: store));
+  return store;
+}
+
+Finder get _knifeImage => find.descendant(
+  of: find.byType(KnifeCursor),
+  matching: find.byType(Image, skipOffstage: false),
+  skipOffstage: false,
+);
+
 void main() {
   testWidgets('Oben stehen Zufriedenheit, Kasse und verfügbare Dürüm', (
     tester,
   ) async {
-    await tester.pumpWidget(const DoenerklickerApp());
+    await _pumpGame(tester);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Zufriedenheit'), findsOneWidget);
     expect(find.text('Kasse'), findsOneWidget);
@@ -32,7 +52,15 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final store = await SaveStore.open();
-    await store.save(const SaveData(doener: 5, total: 9, money: 15, stock: 2));
+    await store.save(
+      const SaveData(
+        playerName: 'Test',
+        doener: 5,
+        total: 9,
+        money: 15,
+        stock: 2,
+      ),
+    );
     await tester.pumpWidget(DoenerklickerApp(store: store));
     final money = find.byKey(const ValueKey('money'));
     expect(
@@ -56,7 +84,7 @@ void main() {
   testWidgets('A kebab earns cash only when a customer buys it', (
     tester,
   ) async {
-    await tester.pumpWidget(const DoenerklickerApp());
+    await _pumpGame(tester);
     final game =
         tester
                 .widget<CustomPaint>(
@@ -98,7 +126,7 @@ void main() {
   testWidgets('Sound control offers to enable playback before it has started', (
     tester,
   ) async {
-    await tester.pumpWidget(const DoenerklickerApp());
+    await _pumpGame(tester);
     expect(find.byTooltip('Ton einschalten'), findsOneWidget);
     // No audio backend exists in widget tests. A failed enable must not show
     // a misleading playing icon or turn the user's next attempt into a mute.
@@ -113,13 +141,11 @@ void main() {
     ) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(const DoenerklickerApp());
+      await _pumpGame(tester);
       final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
       final zone = ShopLayout.fromSize(size).skewerZone;
       expect(tester.getRect(find.byKey(const ValueKey('skewer-zone'))), zone);
-      final sprite = tester.widget<Image>(
-        find.byType(Image, skipOffstage: false),
-      );
+      final sprite = tester.widget<Image>(_knifeImage);
       expect((sprite.image as AssetImage).assetName, 'example art/knife.png');
       expect(cursor.position.value, isNull);
 
@@ -193,12 +219,10 @@ void main() {
       ) async {
         await tester.binding.setSurfaceSize(size);
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(const DoenerklickerApp());
+        await _pumpGame(tester);
         final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
         final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
-        final sprite = tester.widget<Image>(
-          find.byType(Image, skipOffstage: false),
-        );
+        final sprite = tester.widget<Image>(_knifeImage);
         expect((sprite.image as AssetImage).assetName, 'example art/knife.png');
         expect(cursor.position.value, isNull);
 
@@ -251,7 +275,7 @@ void main() {
   testWidgets('A second finger cannot move or dismiss the active knife', (
     tester,
   ) async {
-    await tester.pumpWidget(const DoenerklickerApp());
+    await _pumpGame(tester);
     final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
     final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
     final first = await tester.startGesture(zone.center, pointer: 1);
@@ -276,7 +300,7 @@ void main() {
   testWidgets('Mouse hover does not replace an active touch knife', (
     tester,
   ) async {
-    await tester.pumpWidget(const DoenerklickerApp());
+    await _pumpGame(tester);
     final zone = tester.getRect(find.byKey(const ValueKey('skewer-zone')));
     final cursor = tester.widget<KnifeCursor>(find.byType(KnifeCursor));
     final mouse = await tester.createGesture(
@@ -309,17 +333,131 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(const DoenerklickerApp());
+    await _pumpGame(tester);
     await tester.pump(const Duration(milliseconds: 100));
     final card = find.byKey(const ValueKey('upgrade-messer'));
-    // Zu: die Karte liegt rechts außerhalb des Bildschirms.
-    expect(tester.getRect(card).left, greaterThanOrEqualTo(390));
+    expect(card, findsNothing);
     await tester.tap(find.byKey(const ValueKey('upgrade-tab')));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 20));
     }
+    await tester.scrollUntilVisible(
+      card,
+      100,
+      scrollable: find.descendant(
+        of: find.byType(ShopUpgradeBoard),
+        matching: find.byType(Scrollable),
+      ),
+    );
     final rect = tester.getRect(card);
     expect(rect.right, lessThanOrEqualTo(390));
     expect(rect.left, greaterThan(0));
+    await tester.tap(find.byTooltip('Upgrades schließen'));
+    await tester.pump();
+    expect(card, findsNothing);
   });
+
+  testWidgets(
+    'A first launch requires a name, saves it and personalizes the sign',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await SaveStore.open();
+      await tester.pumpWidget(DoenerklickerApp(store: store));
+      expect(find.byType(PlayerNamePrompt), findsOneWidget);
+      final painter =
+          tester
+                  .widget<CustomPaint>(
+                    find.byWidgetPredicate(
+                      (w) => w is CustomPaint && w.painter is GamePainter,
+                    ),
+                  )
+                  .painter!
+              as GamePainter;
+      final time = painter.state.time;
+      await tester.pump(const Duration(seconds: 1));
+      expect(painter.state.time, time, reason: 'Onboarding pauses the game');
+      await tester.enterText(find.byType(EditableText), '  Moritz  ');
+      await tester.pump();
+      await tester.tap(find.text('Laden eröffnen'));
+      await tester.pump();
+      expect(find.byType(PlayerNamePrompt), findsNothing);
+      expect(find.text("MORITZ'S"), findsOneWidget);
+      expect(find.textContaining('Beste Döner'), findsOneWidget);
+      expect(store.load().playerName, 'Moritz');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(DoenerklickerApp(store: store));
+      expect(find.byType(PlayerNamePrompt), findsNothing);
+      expect(find.text("MORITZ'S"), findsOneWidget);
+    },
+  );
+
+  testWidgets('Additional upgrade definitions appear without new UI code', (
+    tester,
+  ) async {
+    final extra = Upgrade(
+      id: 'sosse',
+      name: 'Bessere Soße',
+      description: 'Neue Spezialsoße.',
+      baseCost: 10,
+      costGrowth: 2,
+      apply: (config, level) => config.copyWith(satisfactionBonus: level * 5),
+      effect: (config) => '+${config.satisfactionBonus.toInt()} Zufriedenheit',
+    );
+    upgrades.add(extra);
+    addTearDown(() => upgrades.remove(extra));
+    await tester.binding.setSurfaceSize(const Size(1448, 1086));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _pumpGame(
+      tester,
+      data: const SaveData(playerName: 'Ali', money: 100),
+    );
+    final purchase = find.byKey(const ValueKey('buy-sosse'));
+    await tester.scrollUntilVisible(
+      purchase,
+      150,
+      scrollable: find.descendant(
+        of: find.byType(ShopUpgradeBoard),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(purchase);
+    await tester.pump();
+    expect(store.load().levels['sosse'], 1);
+    expect(store.load().money, 90);
+  });
+
+  for (final size in [
+    const Size(1448, 1086),
+    const Size(390, 844),
+    const Size(320, 568),
+  ]) {
+    testWidgets(
+      'Photographic shop UI fits $size and retains the player name on reset',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final store = await _pumpGame(
+          tester,
+          data: const SaveData(playerName: 'Maximilian12', money: 100),
+        );
+        await tester.pump();
+        expect(find.text("MAXIMILIAN12'S"), findsOneWidget);
+        expect(find.textContaining('Beste Döner'), findsOneWidget);
+        if (size.width >= 900) {
+          expect(find.byKey(const ValueKey('upgrade-drehung')), findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('buy-drehung')));
+          await tester.pump();
+          expect(store.load().levels['drehung'], 1);
+        }
+        await tester.tap(find.text('Neu starten'));
+        await tester.pump();
+        await tester.tap(find.text('Wirklich?'));
+        await tester.pump();
+        expect(store.load().playerName, 'Maximilian12');
+        expect(find.byType(PlayerNamePrompt), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
