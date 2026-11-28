@@ -4,6 +4,9 @@ abstract final class UpgradePanelStrings {
   static const newlyUnlocked = 'Neu freigeschaltet';
   static const proTitle = 'Profi-Upgrades';
   static const proUnlockHint = 'Mit Farmland kommen die Profi-Upgrades.';
+  static const chainTitle = 'Restaurant-Kette';
+  static const chainUnlockHint =
+      'Ist die Bude zum Döner-Palast renoviert, kommen weitere Restaurants.';
   static const purchased = 'Gekauft';
   static const allPurchased = 'Alles gekauft';
   static const cutterTitle = 'Upgrades für den Gerät';
@@ -16,6 +19,8 @@ abstract final class UpgradePanelStrings {
   static const categoryNew = 'Neu im Angebot';
   static const categoryPro = 'Profi';
   static const categoryFarm = 'Farm';
+  static const categoryChain = 'Filialen';
+  static const chainCondition = 'Nach dem Döner-Palast';
   static const comingSoon = 'DEMNÄCHST';
   static const proCondition = 'Mit Farmland';
   static const maxed = 'Max';

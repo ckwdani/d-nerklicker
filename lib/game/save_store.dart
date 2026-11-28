@@ -16,6 +16,8 @@ class SaveData {
     this.farmTimer = 0,
     this.farmVisited = false,
     this.spits = 0,
+    this.restaurants = const {},
+    this.mapVisited = false,
     this.gateSpits = 0,
   });
 
@@ -51,6 +53,12 @@ class SaveData {
   /// Eingesammelte Dönerspieße auf Lager.
   final int spits;
 
+  /// Gekaufte Filialen: Standort-ID → Sekunden im Besitz.
+  final Map<String, double> restaurants;
+
+  /// Wurde die Restaurantkarte schon einmal geöffnet?
+  final bool mapVisited;
+
   /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
   final int gateSpits;
 
@@ -66,6 +74,8 @@ class SaveData {
     'farmTimer': farmTimer,
     'farmVisited': farmVisited,
     'spits': spits,
+    'restaurants': restaurants,
+    'mapVisited': mapVisited,
     'gateSpits': gateSpits,
   };
 
@@ -110,6 +120,12 @@ class SaveData {
       farmAnimals: (j['farmAnimals'] as num?)?.toInt(),
       farmTimer: (j['farmTimer'] as num?)?.toDouble() ?? 0,
       spits: (j['spits'] as num?)?.toInt() ?? 0,
+      restaurants: {
+        for (final e in ((j['restaurants'] as Map?) ?? const {}).entries)
+          if (e.key is String && e.value is num)
+            e.key as String: (e.value as num).toDouble(),
+      },
+      mapVisited: j['mapVisited'] as bool? ?? (levels['franchise'] ?? 0) > 0,
       // Fertige Spieße der Farm von vor dem Tor liegen jetzt am Tor.
       gateSpits: math.max(
         0,

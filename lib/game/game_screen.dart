@@ -12,7 +12,10 @@ import 'config.dart';
 import 'game_audio.dart';
 import 'game_painter.dart';
 import '../strings/farm_button.dart';
+import '../strings/restaurant_map.dart';
+import 'alu_sign.dart';
 import 'farm_view.dart';
+import 'restaurant_map.dart';
 import 'game_state.dart';
 import 'genetics_lab.dart';
 import 'knife_cursor.dart';
@@ -52,6 +55,8 @@ class _GameScreenState extends State<GameScreen>
   bool _upgradesOpen = false;
   bool _farmOpen = false;
   late bool _farmVisited;
+  bool _mapOpen = false;
+  late bool _mapVisited;
   bool _subsOpen = false;
 
   /// Upgrade, dessen Beschreibung auf dem Aushang aufgeklappt ist.
@@ -66,6 +71,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _farmVisited = save.farmVisited;
+    _mapVisited = save.mapVisited;
     _game = GameState(
       config: buildConfig(save.levels),
       doener: save.doener,
@@ -78,6 +84,7 @@ class _GameScreenState extends State<GameScreen>
       farmAnimals: save.farmAnimals,
       farmTimer: save.farmTimer,
       spits: save.spits,
+      restaurants: save.restaurants,
       gateSpits: save.gateSpits,
     );
     _hintVisible = _game.total == 0;
@@ -113,6 +120,8 @@ class _GameScreenState extends State<GameScreen>
         farmTimer: _game.farmTimer,
         farmVisited: _farmVisited,
         spits: _game.spits,
+        restaurants: Map.of(_game.restaurants),
+        mapVisited: _mapVisited,
         gateSpits: _game.gate.pending(_game.config),
       ),
     );
@@ -146,6 +155,8 @@ class _GameScreenState extends State<GameScreen>
     _resetTimer?.cancel();
     _farmVisited = false;
     _farmOpen = false;
+    _mapVisited = false;
+    _mapOpen = false;
     _game.reset();
     _stats.value++;
     _save();
@@ -297,6 +308,16 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               _farmPanel(constraints.biggest),
+              // Klick in die Bude neben der Karte schließt sie.
+              if (_mapOpen && hasChain(_game.levels))
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('map-close-area'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (_) => setState(() => _mapOpen = false),
+                  ),
+                ),
+              _mapPanel(constraints.biggest),
               SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,
@@ -343,6 +364,7 @@ class _GameScreenState extends State<GameScreen>
               ),
               _newSpitOverlay(),
               _farmButton(constraints.biggest),
+              _mapButton(constraints.biggest),
               _upgradePanel(constraints.biggest),
               Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
@@ -773,7 +795,9 @@ class _GameScreenState extends State<GameScreen>
         child: ValueListenableBuilder<int>(
           valueListenable: _stats,
           builder: (context, _, _) {
-            if (!hasFarmland(_game.levels)) return const SizedBox.shrink();
+            if (!hasFarmland(_game.levels) || _showMap) {
+              return const SizedBox.shrink();
+            }
             final highlight = !_farmVisited;
             final ready = !_farmOpen && _game.gateHasSpits;
             final label = _farmOpen
@@ -834,6 +858,7 @@ class _GameScreenState extends State<GameScreen>
                       setState(() {
                         _farmOpen = !_farmOpen;
                         _farmVisited = true;
+                        _mapOpen = false;
                       });
                       if (highlight) _save();
                     },
@@ -932,6 +957,111 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  // ---------- Restaurantkarte ----------
+
+  /// Ist die Restaurantkarte gerade offen?
+  bool get _showMap => _mapOpen && hasChain(_game.levels);
+
+  /// Stadtplan als Overlay, fährt wie die Wiese von links herein.
+  Widget _mapPanel(Size size) {
+    // Die Karte braucht Platz: auf breiten Bildschirmen bis zur Leiste.
+    final wide = size.width >= 720;
+    final width = wide ? size.width - 310 : _farmWidth(size);
+    final open = _showMap;
+    return AnimatedPositioned(
+      key: const ValueKey('map-panel'),
+      duration: _reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      top: 0,
+      bottom: 0,
+      left: open ? 0 : -width - 24,
+      width: width,
+      child: IgnorePointer(
+        ignoring: !open,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(22)),
+            border: Border(
+              right: BorderSide(color: Color(0xFF8C8F88), width: 4),
+            ),
+            boxShadow: [BoxShadow(color: Color(0x99000000), blurRadius: 24)],
+          ),
+          child: SafeArea(
+            right: false,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _stats,
+              builder: (context, _, _) => RestaurantMap(
+                game: _game,
+                frame: _frame,
+                insets: wide
+                    ? const EdgeInsets.fromLTRB(10, 96, 10, 84)
+                    : const EdgeInsets.fromLTRB(10, 220, 10, 84),
+                legendInset: wide ? 250 : 0,
+                onBuy: (id) {
+                  if (_game.buySite(id)) HapticFeedback.mediumImpact();
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Zweites Schild unter „Farms“: öffnet die Restaurantkarte. Ist die
+  /// Karte offen, rückt es an die Stelle des Farm-Schilds.
+  Widget _mapButton(Size size) {
+    final wide = size.width >= 720;
+    final top = wide ? 104.0 : 92.0;
+    return ValueListenableBuilder<int>(
+      valueListenable: _stats,
+      builder: (context, _, _) {
+        final show = hasChain(_game.levels) && !_showFarmUpgrades;
+        final highlight = !_mapVisited;
+        return AnimatedPositioned(
+          duration: _reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          left: 12,
+          top: _showMap ? top : top + 128,
+          child: SafeArea(
+            child: !show
+                ? const SizedBox.shrink()
+                : AluSign(
+                    key: const ValueKey('map-button'),
+                    width: (size.width - 40).clamp(0.0, 220.0),
+                    header: RestaurantMapText.signHeader,
+                    label: _showMap
+                        ? RestaurantMapText.back
+                        : highlight
+                        ? RestaurantMapText.signLabelNew
+                        : RestaurantMapText.signLabel,
+                    action: _showMap
+                        ? RestaurantMapText.signClose
+                        : RestaurantMapText.signAction,
+                    icon: _showMap ? Icons.storefront : Icons.map,
+                    semanticsLabel: _showMap
+                        ? RestaurantMapText.back
+                        : RestaurantMapText.open,
+                    highlight: highlight,
+                    onPressed: () {
+                      setState(() {
+                        _mapOpen = !_mapOpen;
+                        _mapVisited = true;
+                        _farmOpen = false;
+                      });
+                      if (highlight) _save();
+                    },
+                  ),
+          ),
+        );
+      },
+    );
+  }
+
   /// Upgrades, die die Leiste gerade zeigt: auf der Wiese nur Farm-Upgrades.
   bool get _showFarmUpgrades => _farmOpen && hasFarmland(_game.levels);
 
@@ -977,11 +1107,14 @@ class _GameScreenState extends State<GameScreen>
           final affordable =
               (_showFarmUpgrades
                       ? farmUpgrades
+                      : _showMap
+                      ? chainUpgrades
                       : [
                           ...upgrades,
                           ...tierTwoUpgrades,
                           ...profiUpgrades,
                           ...cutterUpgrades,
+                          ...chainUpgrades,
                         ])
                   .any(_game.canBuyUpgrade);
           return AluTab(
@@ -1038,6 +1171,21 @@ class _GameScreenState extends State<GameScreen>
               ),
             );
           }
+          if (_showMap) {
+            return MenuBoard(
+              title: UpgradePanelStrings.chainTitle,
+              body: ListView(
+                padding: const EdgeInsets.only(bottom: 12),
+                children: [
+                  BoardCategory(
+                    title: UpgradePanelStrings.categoryChain,
+                    note: UpgradePanelStrings.articles(chainUpgrades.length),
+                  ),
+                  ...rows(chainUpgrades),
+                ],
+              ),
+            );
+          }
           return MenuBoard(
             key: const ValueKey('upgrade-list'),
             title: UpgradePanelStrings.title,
@@ -1064,6 +1212,22 @@ class _GameScreenState extends State<GameScreen>
                       tone: BoardCategoryTone.green,
                     ),
                     ...rows(profiUpgrades),
+                    if (chainUnlocked(_game.levels)) ...[
+                      const BoardCategory(
+                        key: ValueKey('chain-tier'),
+                        title: UpgradePanelStrings.categoryChain,
+                        note: UpgradePanelStrings.chainTitle,
+                      ),
+                      ...rows(chainUpgrades),
+                    ] else ...[
+                      const BoardCategory(
+                        title: UpgradePanelStrings.categoryChain,
+                        tone: BoardCategoryTone.locked,
+                      ),
+                      const LockedCategory(
+                        condition: UpgradePanelStrings.chainCondition,
+                      ),
+                    ],
                   ] else ...[
                     const BoardCategory(
                       title: UpgradePanelStrings.categoryPro,
@@ -1240,6 +1404,9 @@ class _GameScreenState extends State<GameScreen>
     'dichte' => Icons.compress,
     'renovierung' => Icons.format_paint,
     'einkaeufer' => Icons.shopping_cart,
+    'franchise' => Icons.map,
+    'filialleiter' => Icons.badge,
+    'marketing' => Icons.campaign,
     _ => Icons.upgrade,
   };
 

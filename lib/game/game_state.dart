@@ -194,9 +194,14 @@ class GameState {
     this.farmTimer = 0,
     this.spits = 0,
     int gateSpits = 0,
+    Map<String, double>? restaurants,
     HerdConfig herdConfig = herdConfig,
   }) : rng = random ?? math.Random(),
-       levels = levels ?? {} {
+       levels = levels ?? {},
+       restaurants = {
+         for (final e in (restaurants ?? const <String, double>{}).entries)
+           if (siteById(e.key) != null) e.key: math.max(0.0, e.value),
+       } {
     herd = Herd(config: herdConfig, random: rng);
     // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
     // Startherde.
@@ -294,6 +299,14 @@ class GameState {
 
   /// Übergang bis zu den Geburten: Zeit bis zum nächsten neuen Tier.
   double farmArrivalTimer = 0;
+
+  /// Gekaufte Filialen der Restaurantkarte: Standort-ID → Sekunden im Besitz.
+  final Map<String, double> restaurants;
+
+  /// Noch nicht ausgezahlter Filialgewinn (wird je
+  /// [branchPayoutInterval] in die Kasse gebucht).
+  double _branchPending = 0;
+  double _branchTimer = 0;
 
   /// Eingesammelte Dönerspieße auf Lager. Ersetzen einen leeren Spieß gratis.
   int spits;
@@ -711,6 +724,61 @@ class GameState {
     return true;
   }
 
+  // ---------- Restaurant-Kette ----------
+
+  bool ownsSite(String id) => restaurants.containsKey(id);
+
+  /// Gewinn pro Sekunde der Filiale [site] gerade jetzt.
+  double siteIncome(RestaurantSite site, {double? age}) => site.incomeAt(
+    age ?? restaurants[site.id] ?? 0,
+    incomeFactor: config.branchIncomeFactor,
+    rampFactor: config.branchRampFactor,
+  );
+
+  /// Summe aller Filialen in Euro pro Sekunde (kann negativ sein).
+  double get branchIncome {
+    var sum = 0.0;
+    for (final e in restaurants.entries) {
+      final site = siteById(e.key);
+      if (site != null) sum += siteIncome(site, age: e.value);
+    }
+    return sum;
+  }
+
+  bool canBuySite(RestaurantSite site) =>
+      config.chainOwned && !ownsSite(site.id) && money >= site.cost;
+
+  /// Filiale kaufen. Gibt false zurück, wenn das nicht geht.
+  bool buySite(String id) {
+    final site = siteById(id);
+    if (site == null || !canBuySite(site)) return false;
+    money -= site.cost;
+    restaurants[id] = 0;
+    onChanged?.call();
+    return true;
+  }
+
+  void _updateBranches(double dt) {
+    if (restaurants.isEmpty || !config.chainOwned) return;
+    for (final id in restaurants.keys.toList()) {
+      final site = siteById(id)!;
+      final age = restaurants[id]!;
+      // Mittelwert über den Schritt, damit die Anlaufkurve exakt aufgeht.
+      _branchPending +=
+          (siteIncome(site, age: age) + siteIncome(site, age: age + dt)) /
+          2 *
+          dt;
+      restaurants[id] = age + dt;
+    }
+    _branchTimer += dt;
+    if (_branchTimer < branchPayoutInterval) return;
+    _branchTimer = 0;
+    // Verluste können die Kasse leeren, aber nie ins Minus drücken.
+    money = math.max(0.0, money + _branchPending);
+    _branchPending = 0;
+    onChanged?.call();
+  }
+
   void reset() {
     doener = 0;
     total = 0;
@@ -728,6 +796,9 @@ class GameState {
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
     levels.clear();
+    restaurants.clear();
+    _branchPending = 0;
+    _branchTimer = 0;
     farmTimer = 0;
     gate.clear();
     herd.clear();
@@ -749,6 +820,7 @@ class GameState {
     _updateEffects(dt);
     _updateSales(dt);
     _updateFarm(dt);
+    _updateBranches(dt);
     _updateCutter(dt);
     _updateSpitVisual(dt);
     _updateBuyer();

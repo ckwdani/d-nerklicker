@@ -633,7 +633,13 @@ class MenuRow extends StatelessWidget {
           spacing: 5,
           runSpacing: 1,
           children: [
-            if (pips) _Pips(level: level, max: max),
+            // Bei schmaler Zeile (großes Preisschild) schrumpfen die Kästchen.
+            if (pips)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: _Pips(level: level, max: max),
+              ),
             if (max != 1)
               Text(
                 max != null
