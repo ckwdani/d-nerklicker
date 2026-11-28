@@ -18,6 +18,9 @@ class GamePainter extends CustomPainter {
 
   final GameState state;
   final ui.Picture? background;
+
+  Float32List _pos = Float32List(0);
+  Int32List _col = Int32List(0);
   final bool reduceMotion;
 
   @override
@@ -105,15 +108,20 @@ class GamePainter extends CustomPainter {
         vn[j * (rows + 1) + k] = nz / c;
       }
     }
-    final pos = <double>[];
-    final col = <int>[];
+    // Puffer wiederverwenden, damit pro Frame kaum Speicher anfällt.
+    final cap = n * rows * 6;
+    if (_col.length < cap) {
+      _pos = Float32List(cap * 2);
+      _col = Int32List(cap);
+    }
+    final pos = _pos, col = _col;
+    var vc = 0;
     void corner(int j, int k, double ang, double r, double y) {
       final vi = (j % n) * (rows + 1) + k;
-      pos
-        ..add(cx + r * math.sin(ang))
-        ..add(y + r * t * math.cos(ang));
-      final light = 0.5 + 0.5 * math.cos(ang);
-      col.add(meatColor(vd[vi], vn[vi], light).toARGB32());
+      pos[vc * 2] = cx + r * math.sin(ang);
+      pos[vc * 2 + 1] = y + r * t * math.cos(ang);
+      col[vc] = meatArgb(vd[vi], vn[vi], 0.5 + 0.5 * math.cos(ang));
+      vc++;
     }
 
     final crusts = <Rect>[];
@@ -149,11 +157,11 @@ class GamePainter extends CustomPainter {
         }
       }
     }
-    if (pos.isNotEmpty) {
+    if (vc > 0) {
       final v = ui.Vertices.raw(
         ui.VertexMode.triangles,
-        Float32List.fromList(pos),
-        colors: Int32List.fromList(col),
+        Float32List.sublistView(pos, 0, vc * 2),
+        colors: Int32List.sublistView(col, 0, vc),
       );
       c.drawVertices(v, BlendMode.dst, Paint());
       v.dispose();
@@ -170,7 +178,7 @@ class GamePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..color = const Color.fromRGBO(70, 35, 15, .22);
-    for (var k = 2; k < rows; k += 3) {
+    for (var k = 3; k < rows; k += 4) {
       final y1 = g.rowY(k + 1, rows), r1 = g.radiusAt(y1);
       c.drawArc(
         Rect.fromCenter(

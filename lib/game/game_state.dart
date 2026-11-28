@@ -98,6 +98,9 @@ class Shaving {
   /// Zeit seit der Landung in der Schale.
   double restTime = 0;
 
+  /// Lage, in die sich der Span nach der Landung sanft dreht.
+  double restRot = 0;
+
   /// Ab diesem Zeitpunkt wird der Span zum Dürüm eingesammelt.
   double? collectAt;
 
@@ -310,13 +313,18 @@ class GameState {
       }
       if (!p.landed) {
         p.vy += gravity * dt;
+        // Etwas Luftwiderstand, damit die Lappen weich fallen.
+        final drag = math.pow(0.25, dt).toDouble();
+        p.vx *= drag;
+        p.vr *= math.pow(0.5, dt).toDouble();
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vr * dt;
         if (l != null) _tryLand(p, l);
       } else {
-        // Liegt: Drehung beruhigt sich, Span bleibt kurz liegen.
+        // Liegt: Drehung beruhigt sich sanft, Span bleibt kurz liegen.
         p.restTime += dt;
+        p.rot += (p.restRot - p.rot) * (1 - math.pow(0.0001, dt));
         if (p.collectAt == null && p.restTime > restDuration) {
           p.alpha = 1 - (p.restTime - restDuration) / fadeDuration;
           if (p.alpha <= 0) {
@@ -371,8 +379,10 @@ class GameState {
     p.landed = true;
     p.vx = p.vy = p.vr = 0;
     // Flach hinlegen, aber nicht ganz gerade.
-    p.rot = (p.rot % math.pi) > math.pi / 2 ? math.pi : 0;
-    p.rot += (rng.nextDouble() - 0.5) * 0.6;
+    final r = p.rot % tau;
+    final flat = (r / math.pi).round() * math.pi;
+    p.rot = r;
+    p.restRot = flat + (rng.nextDouble() - 0.5) * 0.6;
     if (inTray) {
       final b = _bucket(p.x, l);
       pile[b] = math.min(22.0, pile[b] + 2.2);
@@ -461,8 +471,10 @@ class GameState {
       count++;
     }
     if (count == 0) return;
-    // Ein Span pro angeschnittener Zeile, er löst sich genau am Messer.
-    _spawnShaving(p, sum / count, count, s.id);
+    // Etwa jede zweite Zeile gibt einen Span, er löst sich genau am Messer.
+    if (rng.nextDouble() < 0.6) {
+      _spawnShaving(p, sum / count, math.min(count, 4), s.id);
+    }
   }
 
   void _spawnShaving(Offset p, double cooked, int width, int strokeId) {
@@ -577,6 +589,15 @@ class GameState {
           math.cos(t * 4.1) * 20,
     );
   }
+}
+
+/// Wie [meatColor], aber direkt als ARGB-Zahl (schneller fürs Dreiecksnetz).
+int meatArgb(double d, double n, double light) {
+  final f = light * (1 + 0.07 * n);
+  final r = ((214 + (160 - 214) * d) * f).clamp(0, 255).toInt();
+  final g = ((128 + (92 - 128) * d) * f).clamp(0, 255).toInt();
+  final b = ((124 + (44 - 124) * d) * f).clamp(0, 255).toInt();
+  return (0xFF << 24 | r << 16 | g << 8 | b).toSigned(32);
 }
 
 /// Rohes Rosa bis Goldbraun, mit Licht und Rauschen.
