@@ -17,8 +17,8 @@ class GameConfig {
     this.basePrice = 3,
     this.pricePerSatisfaction = 0.0225,
     this.maxSatisfaction = 200,
-    this.saleInterval = 6,
-    this.saleSpeedPerSatisfaction = 0.025,
+    this.saleInterval = 2,
+    this.saleSpeedPerSatisfaction = 0.035,
     this.shortCutPenalty = 1,
     this.satisfactionBonus = 0,
     this.satisfactionGain = 1,
@@ -76,7 +76,7 @@ class GameConfig {
 
   /// Wie stark Zufriedenheit den Verkauf beschleunigt:
   /// Abstand = saleInterval / (1 + Zufriedenheit × Wert).
-  /// Standard: 0 → 6 s, 40 → 3 s, 200 → 1 s.
+  /// Standard: 0 → 2 s, 200 → 0,25 s (4 pro Sekunde).
   final double saleSpeedPerSatisfaction;
 
   /// Zufriedenheitsverlust für einen zu kurzen Schnitt („Länger ziehen!“).

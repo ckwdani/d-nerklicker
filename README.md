@@ -8,7 +8,7 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 - Ein gültiger Schnitt ergibt einen Dürüm, der zum Zähler fliegt.
 - Geschnittene Stellen sind roh und braten erst nach etwa 1 bis 2 Umdrehungen wieder durch.
   Schneidest du zu rohes Fleisch, gibt es „Zu roh!“, bei zu kurzen Schnitten „Länger ziehen!“.
-- Jeder Schnitt ist ein Dürüm. Fertige Dürüm warten auf der Theke, Kunden kaufen sie nacheinander: bei 0 Zufriedenheit alle 6 s, bei 200 jede Sekunde. Der Erlös hängt nur an der aktuellen Kundenzufriedenheit und steigt mit ihr immer weiter: 3 € bei 0 (Start), 7,50 € bei 200.
+- Jeder Schnitt ist ein Dürüm. Fertige Dürüm warten auf der Theke, Kunden kaufen sie nacheinander: bei 0 Zufriedenheit alle 2 s, bei 200 vier pro Sekunde. Der Erlös hängt nur an der aktuellen Kundenzufriedenheit und steigt mit ihr immer weiter: 3 € bei 0 (Start), 7,50 € bei 200.
 - Kundenzufriedenheit ist eine offene Zahl ab 0. Am Anfang treiben Schnitte sie bis 200, Upgrades heben die Grenze. Lange Schnitte und gut durchgebratenes Fleisch heben sie, rohes Fleisch und zu kurze Schnitte senken sie. Später sollen Upgrades sie steigern (`maxSatisfaction`, `satisfactionBonus`, `satisfactionGain` in `GameConfig`).
 - Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).

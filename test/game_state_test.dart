@@ -199,9 +199,9 @@ void main() {
 
   test('Verkauf ist schneller, je zufriedener die Kunden sind', () {
     final g = newGame();
-    expect(g.saleIntervalNow(), 6);
+    expect(g.saleIntervalNow(), 2);
     g.satisfaction = 200;
-    expect(g.saleIntervalNow(), closeTo(1, 1e-9));
+    expect(g.saleIntervalNow(), closeTo(0.25, 1e-9));
   });
 
   test('Dürüm wartet auf der Theke und wird nach Wartezeit verkauft', () {
