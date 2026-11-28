@@ -28,7 +28,6 @@ class _GameScreenState extends State<GameScreen>
   late final GameState _game;
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
-  final _shown = ValueNotifier<int>(0);
   final _pop = ValueNotifier<bool>(false);
   final _stats = ValueNotifier<int>(0);
   final _knifePosition = ValueNotifier<Offset?>(null);
@@ -60,7 +59,6 @@ class _GameScreenState extends State<GameScreen>
       meatLeft: save.meatLeft,
       stock: save.stock,
     );
-    _shown.value = _game.shownDoener;
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
       _save();
@@ -71,7 +69,6 @@ class _GameScreenState extends State<GameScreen>
       HapticFeedback.lightImpact();
     };
     _game.onFlyerArrived = () {
-      _shown.value = _game.shownDoener;
       _pop.value = true;
       Future.delayed(
         const Duration(milliseconds: 90),
@@ -120,7 +117,6 @@ class _GameScreenState extends State<GameScreen>
     }
     _resetTimer?.cancel();
     _game.reset();
-    _shown.value = 0;
     _stats.value++;
     _save();
     setState(() {
@@ -135,7 +131,6 @@ class _GameScreenState extends State<GameScreen>
     _resetTimer?.cancel();
     _bg?.dispose();
     _frame.dispose();
-    _shown.dispose();
     _pop.dispose();
     _stats.dispose();
     _knifePosition.dispose();
@@ -225,7 +220,18 @@ class _GameScreenState extends State<GameScreen>
                   alignment: Alignment.topCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: IgnorePointer(child: _counter()),
+                    child: IgnorePointer(
+                      // Auf schmalen Bildschirmen verkleinern statt abschneiden.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth - 24,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _counter(),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -237,7 +243,7 @@ class _GameScreenState extends State<GameScreen>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IgnorePointer(child: _statsRow()),
+                        _statsRow(),
                         // Hinweis blendet aus und gibt dann den Platz frei.
                         AnimatedSize(
                           duration: const Duration(milliseconds: 400),
@@ -253,15 +259,6 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
-              SafeArea(
-                child: Align(
-                  alignment: Alignment.topRight,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: _resetButton(),
-                  ),
-                ),
-              ),
               _newSpitOverlay(),
               Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
@@ -271,111 +268,167 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  /// Oben: Kundenzufriedenheit, Kasse und verfügbare Dürüm auf der Theke.
   Widget _counter() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: _pop,
-      builder: (context, pop, child) => AnimatedScale(
-        scale: pop ? 1.12 : 1,
-        duration: const Duration(milliseconds: 80),
-        child: child,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xE61B1512),
+        border: Border.all(color: const Color(0xFFF0A23A), width: 2),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x88000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
-      child: Container(
-        key: _counterKey,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0xE61B1512),
-          border: Border.all(color: const Color(0xFFF0A23A), width: 2),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x88000000),
-              blurRadius: 20,
-              offset: Offset(0, 6),
+      child: ValueListenableBuilder<int>(
+        valueListenable: _stats,
+        builder: (context, _, _) {
+          final sat = _game.effectiveSatisfaction;
+          final cap =
+              _game.config.maxSatisfaction + _game.config.satisfactionBonus;
+          final rel = cap > 0 ? (sat / cap).clamp(0.0, 1.0) : 0.0;
+          final satColor = Color.lerp(
+            const Color(0xFFE5533D),
+            const Color(0xFF7BD35A),
+            rel,
+          )!;
+          final satIcon = rel >= 0.66
+              ? Icons.sentiment_very_satisfied
+              : rel >= 0.33
+              ? Icons.sentiment_neutral
+              : Icons.sentiment_very_dissatisfied;
+          return IntrinsicHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _topStat(
+                  key: const ValueKey('satisfaction'),
+                  icon: satIcon,
+                  iconColor: satColor,
+                  value: _oneDecimal(sat),
+                  label: 'Zufriedenheit / ${_oneDecimal(cap)}',
+                  bar: rel,
+                  barColor: satColor,
+                ),
+                _divider(),
+                _topStat(
+                  key: const ValueKey('money'),
+                  icon: Icons.euro,
+                  iconColor: const Color(0xFFFFD38A),
+                  value: formatEuro(_game.money).replaceAll(' €', ''),
+                  label: 'Kasse',
+                ),
+                _divider(),
+                // Verfügbare Dürüm: hierhin fliegen die fertigen Dürüm,
+                // der Balken zeigt die Zeit bis zum nächsten Kunden.
+                ValueListenableBuilder<bool>(
+                  valueListenable: _pop,
+                  builder: (context, pop, child) => AnimatedScale(
+                    scale: pop ? 1.15 : 1,
+                    duration: const Duration(milliseconds: 80),
+                    child: child,
+                  ),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _frame,
+                    builder: (context, _, _) => _topStat(
+                      key: _counterKey,
+                      icon: Icons.storefront,
+                      iconColor: const Color(0xFFE9C98F),
+                      value: _nf.format(_game.stock),
+                      label: 'Dürüm da',
+                      bar: _game.stock > 0
+                          ? _game.saleProgress / _game.saleIntervalNow()
+                          : 0,
+                      barColor: const Color(0xFFE9C98F),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: ValueListenableBuilder<int>(
-          valueListenable: _shown,
-          builder: (context, n, _) => Row(
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _divider() => Container(
+    width: 1,
+    margin: const EdgeInsets.symmetric(vertical: 4),
+    color: const Color(0xFF4A3E36),
+  );
+
+  Widget _topStat({
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required String value,
+    required String label,
+    double? bar,
+    Color? barColor,
+  }) {
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
             children: [
+              Icon(icon, size: 20, color: iconColor),
+              const SizedBox(width: 5),
               Text(
-                _nf.format(n),
+                value,
                 style: const TextStyle(
-                  fontSize: 44,
-                  height: 1.05,
+                  fontSize: 24,
+                  height: 1.1,
                   fontWeight: FontWeight.w900,
                   color: Color(0xFFFFD38A),
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                'Dürüm',
-                style: const TextStyle(fontSize: 16, color: Color(0xFFF3E6D6)),
-              ),
             ],
           ),
-        ),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: Color(0xFFCDBFAF)),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 70,
+            height: 3,
+            child: bar == null
+                ? null
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: bar.clamp(0.0, 1.0),
+                      backgroundColor: const Color(0xFF3A302A),
+                      color: barColor,
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
 
-  /// Kasse, Kundenzufriedenheit und Restfleisch am Spieß.
+  /// Unten: Restfleisch am Spieß und Neustart.
   Widget _statsRow() {
     return ValueListenableBuilder<int>(
       valueListenable: _stats,
-      builder: (context, _, _) {
-        final sat = _game.effectiveSatisfaction;
-        final cap =
-            _game.config.maxSatisfaction + _game.config.satisfactionBonus;
-        final rel = cap > 0 ? (sat / cap).clamp(0.0, 1.0) : 0.0;
-        final satColor = Color.lerp(
-          const Color(0xFFE5533D),
-          const Color(0xFF7BD35A),
-          rel,
-        )!;
-        final satIcon = rel >= 0.66
-            ? Icons.sentiment_very_satisfied
-            : rel >= 0.33
-            ? Icons.sentiment_neutral
-            : Icons.sentiment_very_dissatisfied;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            _chip(
-              key: const ValueKey('money'),
-              icon: Icons.euro,
-              iconColor: const Color(0xFFFFD38A),
-              label: formatEuro(_game.money),
-            ),
-            _chip(
-              key: const ValueKey('satisfaction'),
-              icon: satIcon,
-              iconColor: satColor,
-              label: '${_oneDecimal(sat)} / ${_oneDecimal(cap)}',
-              bar: rel,
-              barColor: satColor,
-            ),
-            // Fertige Dürüm auf der Theke, Balken bis zum nächsten Kunden.
-            ValueListenableBuilder<int>(
-              valueListenable: _frame,
-              builder: (context, _, _) => _chip(
-                key: const ValueKey('stock'),
-                icon: Icons.storefront,
-                iconColor: const Color(0xFFE9C98F),
-                label: 'Theke ${_game.stock}',
-                bar: _game.stock > 0
-                    ? _game.saleProgress / _game.saleIntervalNow()
-                    : 0,
-                barColor: const Color(0xFFE9C98F),
-              ),
-            ),
-            _chip(
+      builder: (context, _, _) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          IgnorePointer(
+            child: _chip(
               key: const ValueKey('meat'),
               icon: Icons.kebab_dining,
               iconColor: const Color(0xFFC98A4B),
@@ -383,9 +436,10 @@ class _GameScreenState extends State<GameScreen>
               bar: _game.meatLeft,
               barColor: const Color(0xFFC98A4B),
             ),
-          ],
-        );
-      },
+          ),
+          _resetButton(),
+        ],
+      ),
     );
   }
 
