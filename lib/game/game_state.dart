@@ -62,6 +62,14 @@ class ShopLayout {
   double get trayRight => cx + rt * 1.1;
   double get trayY => counter - 26;
 
+  /// Grey grill housing and its skewer interaction zone.
+  Rect get skewerZone => Rect.fromLTWH(
+    cx - rt * 1.35,
+    top - rt * 0.5,
+    rt * 2.7,
+    (bot - top) + rt * 0.9,
+  );
+
   double rowY(int k, int rows) => top + (bot - top) * k / rows;
   double radiusAt(double y) => rt + (rb - rt) * (y - top) / (bot - top);
 }

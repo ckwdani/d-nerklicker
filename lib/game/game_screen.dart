@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'config.dart';
 import 'game_painter.dart';
 import 'game_state.dart';
+import 'knife_cursor.dart';
 import 'save_store.dart';
 import 'shop_background.dart';
 
@@ -28,6 +30,7 @@ class _GameScreenState extends State<GameScreen>
   final _frame = ValueNotifier<int>(0);
   final _shown = ValueNotifier<int>(0);
   final _pop = ValueNotifier<bool>(false);
+  final _knifePosition = ValueNotifier<Offset?>(null);
   final _counterKey = GlobalKey();
   final _stackKey = GlobalKey();
 
@@ -117,6 +120,7 @@ class _GameScreenState extends State<GameScreen>
     _frame.dispose();
     _shown.dispose();
     _pop.dispose();
+    _knifePosition.dispose();
     super.dispose();
   }
 
@@ -136,41 +140,66 @@ class _GameScreenState extends State<GameScreen>
       body: LayoutBuilder(
         builder: (context, constraints) {
           _ensureLayout(constraints.biggest);
+          final skewerZone = _game.layout!.skewerZone;
           return Stack(
             key: _stackKey,
             children: [
               Positioned.fill(
-                child: Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (e) {
-                    if (_pointer != null) return;
-                    _pointer = e.pointer;
-                    _game.startCut(e.localPosition);
-                  },
-                  onPointerMove: (e) {
-                    if (e.pointer == _pointer) _game.moveCut(e.localPosition);
-                  },
-                  onPointerUp: (e) {
-                    if (e.pointer != _pointer) return;
-                    _pointer = null;
-                    _game.endCut();
-                  },
-                  onPointerCancel: (e) {
-                    if (e.pointer != _pointer) return;
-                    _pointer = null;
-                    _game.endCut();
-                  },
-                  child: Semantics(
-                    label: 'Dönerspieß. Nach unten ziehen, um zu schneiden.',
-                    child: CustomPaint(
-                      painter: GamePainter(
-                        state: _game,
-                        background: _bg,
-                        reduceMotion: _reduceMotion,
-                        repaint: _frame,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.basic,
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) {
+                      if (_pointer != null) return;
+                      _pointer = e.pointer;
+                      _game.startCut(e.localPosition);
+                    },
+                    onPointerMove: (e) {
+                      if (e.kind == PointerDeviceKind.mouse) {
+                        _knifePosition.value =
+                            skewerZone.contains(e.localPosition)
+                            ? e.localPosition
+                            : null;
+                      }
+                      if (e.pointer == _pointer) _game.moveCut(e.localPosition);
+                    },
+                    onPointerUp: (e) {
+                      if (e.pointer != _pointer) return;
+                      _pointer = null;
+                      _game.endCut();
+                    },
+                    onPointerCancel: (e) {
+                      if (e.pointer != _pointer) return;
+                      _pointer = null;
+                      _game.endCut();
+                    },
+                    child: Semantics(
+                      label: 'Dönerspieß. Nach unten ziehen, um zu schneiden.',
+                      child: CustomPaint(
+                        painter: GamePainter(
+                          state: _game,
+                          background: _bg,
+                          reduceMotion: _reduceMotion,
+                          repaint: _frame,
+                        ),
                       ),
                     ),
                   ),
+                ),
+              ),
+              Positioned.fromRect(
+                rect: skewerZone,
+                child: MouseRegion(
+                  key: const ValueKey('skewer-zone'),
+                  cursor: SystemMouseCursors.none,
+                  opaque: false,
+                  hitTestBehavior: HitTestBehavior.translucent,
+                  onEnter: (e) => _knifePosition.value =
+                      e.localPosition + skewerZone.topLeft,
+                  onHover: (e) => _knifePosition.value =
+                      e.localPosition + skewerZone.topLeft,
+                  onExit: (_) => _knifePosition.value = null,
+                  child: const SizedBox.expand(),
                 ),
               ),
               SafeArea(
@@ -206,6 +235,7 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
+              Positioned.fill(child: KnifeCursor(position: _knifePosition)),
             ],
           );
         },
