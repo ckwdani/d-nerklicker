@@ -17,13 +17,14 @@ Ein Klicker-Spiel rund um einen Dönerspieß, gebaut mit Flutter (Android, iOS, 
 - Der Spieß nutzt sich ab und wird dünner, lange Schnitte verbrauchen mehr. Ist er leer, kostet ein neuer Spieß Geld (reicht die Kasse nicht, geht sie ganz drauf).
 - Upgrades rechts (auf dem Handy als Schublade): Schnellere Drehung (+20 % je Stufe), Besseres Heating (+30 % Hitze je Stufe), Besseres Messer (+1 Dürüm pro Schnitt je Stufe, Stufe 6 ist golden und lässt das Messer stattdessen in beide Richtungen schneiden). Die Stufen sind offen, jede kostet mehr (×2,2 bzw. ×2,3). Sind alle drei auf Stufe 5, wird „Bessere Zutaten“ freigeschaltet: 6 Stufen (Salat, Tomaten, Gurken, Knoblauch-, Scharfe und Kräutersauce), jede steht danach vorn in der Zutatenbar, gibt fest +10 Zufriedenheit und macht jeden Schnitt um 10 % zufriedenstellender. Preis 400 €, ×1,8 je Stufe. Ebenfalls dann frei: „Farmland“ (1.500 €). Danach öffnet der Farms-Knopf links oben eine Wiese, die von links hereinfährt (der Spieß bleibt am Rand sichtbar). Jede Farm lässt alle 3 min einen Dönerspieß wachsen, den man antippt; Spieße auf Lager ersetzen einen leeren Spieß gratis. Auf der Wiese zeigt die Upgrade-Leiste nur „Weitere Farm“ (500 €, ×1,6, max. 12 Farms) und „Bessere Farmen“ (300 €, ×2, je Stufe +25 % Tempo). Das Messer macht den Schnitt je Stufe 4 % breiter und nutzt den Spieß um die Hälfte des Zusatzertrags stärker ab. Wechselt das Messer die Richtung (ab 6 px), endet der Schnitt und ein neuer beginnt. Ein Klick in die Bude neben der Wiese schließt sie. Alle Werte stehen in `lib/game/config.dart`.
 - Der Spielstand wird lokal gespeichert (SharedPreferences, im Web localStorage).
+- Mit Farmland werden die Profi-Upgrades freigeschaltet: Der Gerät schneidet automatisch, seine Unter-Upgrades lassen sich aufklappen. Premium, Fleischdichte, Renovierungen und Einkäufer bleiben mit der fotografischen Oberfläche nutzbar. Renovierungen verändern Wände und Theke, ohne die Fotoszene oder das persönliche Ladenschild zu ersetzen. Der Farm-Aushang markiert neues Farmland bis zum ersten Besuch; auch dieser Zustand wird gespeichert.
 - Die Oberfläche nutzt fotografische Ausschnitte des bereitgestellten Mockups, einzeln zusammengesetzt mit funktionierenden Schildern, Zählern und Knöpfen. Das Fleisch bleibt ein dynamisches Raster mit Fototextur; Garen, Schneiden und Verschleiß funktionieren weiter. Maus, Touch und Stift nutzen im Grillbereich dasselbe Messersprite aus `example art/knife.png`.
 
 ## Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
-| `lib/game/config.dart` | Alle Spielwerte und die erweiterbare Upgrade-Liste |
+| `lib/game/config.dart` + `lib/game/config/` | Spielwerte und Upgrades, aufgeteilt nach Basis-, Start-, Stufe-2-, Farm- und Profi-Bereichen |
 | `lib/game/game_state.dart` | Spiellogik ohne Widgets: Garen, Treffer, Schneiden, Effekte |
 | `lib/game/game_painter.dart` | Zeichnet Spieß, Fleischspäne, Messerspur, Dürüm-Animation, Fliege |
 | `lib/game/shop_background.dart` | Schmuddelige Dönerbude als einmal gezeichnetes Bild |

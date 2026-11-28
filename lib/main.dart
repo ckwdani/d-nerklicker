@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/game_screen.dart';
 import 'game/save_store.dart';
+import 'strings/shop.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +21,7 @@ class DoenerklickerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Dönerklicker',
+      title: ShopText.appTitle,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,

@@ -6,6 +6,7 @@ import 'package:doenerklicker/game/player_name_prompt.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:doenerklicker/game/shop_ui.dart';
 import 'package:doenerklicker/main.dart';
+import 'package:doenerklicker/strings/farm_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -45,7 +46,7 @@ Future<void> _revealPurchase(WidgetTester tester, String id) async {
     find.byKey(ValueKey('buy-$id')),
     150,
     scrollable: find.descendant(
-      of: find.byType(ShopUpgradeBoard),
+      of: find.byKey(const ValueKey('upgrade-list')),
       matching: find.byType(Scrollable),
     ),
   );
@@ -68,6 +69,190 @@ void main() {
       expect(tester.getCenter(find.byKey(ValueKey(key))).dy, lessThan(150));
     }
     expect(tester.getCenter(find.text('Dürüm da')).dy, lessThan(150));
+  });
+
+  testWidgets('Farm discovery survives reload until first open and resets', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dispatcher = tester.platformDispatcher;
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    final store = await _pumpGame(
+      tester,
+      data: const SaveData(
+        playerName: 'Ali',
+        levels: {'drehung': 5, 'heizung': 5, 'messer': 5},
+        money: 2000,
+      ),
+    );
+    Future<void> reload() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(DoenerklickerApp(store: store));
+    }
+
+    final button = find.byKey(const ValueKey('farm-button'));
+    final panel = find.byKey(const ValueKey('farm-panel'));
+    expect(button, findsOneWidget);
+    expect(find.text(FarmButtonText.newlyUnlocked), findsNothing);
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
+    expect(store.load().farmVisited, isFalse);
+
+    await _revealPurchase(tester, 'farmland');
+    await tester.tap(find.byKey(const ValueKey('buy-farmland')));
+    await tester.pump();
+    expect(store.load().levels['farmland'], 1);
+    expect(store.load().farmVisited, isFalse);
+    expect(find.text(FarmButtonText.newlyUnlocked), findsOneWidget);
+    await reload();
+    expect(find.text(FarmButtonText.newlyUnlocked), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.text(FarmButtonText.newlyUnlocked))
+          .semanticsLabel,
+      FarmButtonText.discover,
+    );
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(104));
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(panel).left, 0);
+    expect(store.load().farmVisited, isTrue);
+    expect(store.load().playerName, 'Ali');
+    await tester.tap(button);
+    await tester.pump();
+    expect(find.text(FarmButtonText.farms), findsOneWidget);
+    await reload();
+    expect(find.text(FarmButtonText.newlyUnlocked), findsNothing);
+    expect(find.text(FarmButtonText.farms), findsOneWidget);
+    await tester.tap(find.text('Neu starten'));
+    await tester.pump();
+    await tester.tap(find.text('Wirklich?'));
+    await tester.pump();
+    expect(button, findsOneWidget);
+    expect(store.load().levels['farmland'], isNull);
+    expect(store.load().farmVisited, isFalse);
+    expect(store.load().playerName, 'Ali');
+    expect(find.byType(PlayerNamePrompt), findsNothing);
+    expect(find.text(FarmButtonText.signAction), findsNothing);
+  });
+
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    testWidgets('Owned farm sign remains visible and at least 104px at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpGame(
+        tester,
+        data: const SaveData(playerName: 'Ali', levels: {'farmland': 1}),
+      );
+      final sign = find.byKey(const ValueKey('farm-button'));
+      expect(sign, findsOneWidget);
+      final rect = tester.getRect(sign);
+      expect(rect.height, greaterThanOrEqualTo(104));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(size.width));
+      expect(rect.bottom, lessThanOrEqualTo(size.height));
+      expect(find.text(FarmButtonText.signAction), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Photo cutter card expands nested upgrades and saves purchases', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _pumpGame(
+      tester,
+      data: const SaveData(
+        playerName: 'Ali',
+        levels: {
+          'drehung': 5,
+          'heizung': 5,
+          'messer': 5,
+          'farmland': 1,
+          'premium': 1,
+        },
+        money: 10000,
+      ),
+    );
+    final nested = find.byKey(const ValueKey('subs-schneider'));
+    await _revealPurchase(tester, 'schneider');
+    expect(nested, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('buy-schneider')));
+    await tester.pump();
+    expect(store.load().levels['schneider'], 1);
+    expect(_gamePainter(tester).state.config.cutterOwned, isTrue);
+    await tester.scrollUntilVisible(
+      nested,
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('upgrade-list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.ensureVisible(nested);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('upgrade-schneider_tempo')), findsNothing);
+    await tester.tap(nested);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const ValueKey('upgrade-schneider_tempo')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('besser der Spieß durchgegart'), findsOneWidget);
+    await _revealPurchase(tester, 'schneider_tempo');
+    final previousInterval = _gamePainter(tester).state.config.cutterInterval;
+    await tester.tap(find.byKey(const ValueKey('buy-schneider_tempo')));
+    await tester.pump();
+    expect(store.load().levels['schneider_tempo'], 1);
+    expect(
+      _gamePainter(tester).state.config.cutterInterval,
+      lessThan(previousInterval),
+    );
+    await _revealPurchase(tester, 'premium');
+    final levelName = find.byKey(const ValueKey('level-name-premium'));
+    expect(tester.widget<Text>(levelName).data, premiumNames[1]);
+    await tester.tap(find.byKey(const ValueKey('buy-premium')));
+    await tester.pump();
+    expect(store.load().levels['premium'], 2);
+    expect(tester.widget<Text>(levelName).data, premiumNames[2]);
+    expect(store.load().playerName, 'Ali');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Renovation purchase invalidates the cached photo background', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1448, 1086));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = await _pumpGame(
+      tester,
+      data: const SaveData(
+        playerName: 'Ali',
+        money: 10000,
+        levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'farmland': 1},
+      ),
+    );
+    await _revealPurchase(tester, 'renovierung');
+    final previousBackground = _gamePainter(tester).background;
+    await tester.tap(find.byKey(const ValueKey('buy-renovierung')));
+    await tester.pump();
+    expect(store.load().levels['renovierung'], 1);
+    expect(_gamePainter(tester).state.config.renovation, 1);
+    final renovatedBackground = _gamePainter(tester).background;
+    expect(renovatedBackground, isNotNull);
+    expect(renovatedBackground, isNot(same(previousBackground)));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_gamePainter(tester).background, same(renovatedBackground));
   });
 
   testWidgets('Saved cash is displayed and reset clears the earnings', (

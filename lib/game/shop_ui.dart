@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../strings/upgrade_panel.dart';
 import 'config.dart';
 import 'game_state.dart';
 
@@ -452,7 +453,8 @@ class ShopUpgradeBoard extends StatelessWidget {
     final level = game.levelOf(upgrade.id);
     final maxed = upgrade.isMaxed(level);
     final golden = !maxed && upgrade.goldenLevel == level + 1;
-    final hint = maxed ? null : upgrade.nextHint?.call(level + 1);
+    final hint = maxed ? null : upgrade.hintFor(level + 1);
+    final levelName = upgrade.levelName(level);
     final now = upgrade.effect(game.config);
     final next = upgrade.effect(
       buildConfig({...game.levels, upgrade.id: level + 1}),
@@ -503,6 +505,14 @@ class ShopUpgradeBoard extends StatelessWidget {
                           'farmland' => Icons.grass,
                           'farm' => Icons.agriculture,
                           'farmbesser' => Icons.speed,
+                          'schneider' => Icons.precision_manufacturing,
+                          'schneider_qualitaet' => Icons.verified,
+                          'schneider_tempo' => Icons.speed,
+                          'schneider_messer' => Icons.content_cut,
+                          'premium' => Icons.workspace_premium,
+                          'dichte' => Icons.compress,
+                          'renovierung' => Icons.format_paint,
+                          'einkaeufer' => Icons.shopping_cart,
                           _ => Icons.upgrade,
                         },
                         size: 44,
@@ -539,7 +549,7 @@ class ShopUpgradeBoard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'Stufe $level',
+                            UpgradePanelStrings.level(level),
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -550,6 +560,16 @@ class ShopUpgradeBoard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 5),
+                    if (levelName != null)
+                      Text(
+                        levelName,
+                        key: ValueKey('level-name-${upgrade.id}'),
+                        style: const TextStyle(
+                          color: shopBlue,
+                          fontWeight: FontWeight.w800,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
                     Text(
                       upgrade.description,
                       style: const TextStyle(
@@ -560,7 +580,7 @@ class ShopUpgradeBoard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      maxed ? now : '$now → $next',
+                      maxed ? now : UpgradePanelStrings.effectChange(now, next),
                       style: const TextStyle(
                         fontSize: 12,
                         height: 1.1,
@@ -585,8 +605,17 @@ class ShopUpgradeBoard extends StatelessWidget {
                     ShopButton(
                       key: ValueKey('buy-${upgrade.id}'),
                       label: maxed
-                          ? 'Alles gekauft'
-                          : 'Stufe ${level + 1} · ${formatEuro(upgrade.nextCost(level))}',
+                          ? (upgrade.maxLevel == 1
+                                ? UpgradePanelStrings.purchased
+                                : UpgradePanelStrings.allPurchased)
+                          : upgrade.maxLevel == 1
+                          ? UpgradePanelStrings.buy(
+                              formatEuro(upgrade.nextCost(level)),
+                            )
+                          : UpgradePanelStrings.buyLevel(
+                              level + 1,
+                              formatEuro(upgrade.nextCost(level)),
+                            ),
                       onPressed: game.canBuyUpgrade(upgrade)
                           ? () => onBuy(upgrade.id)
                           : null,
@@ -623,7 +652,9 @@ class ShopUpgradeBoard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    farmMode ? 'Farm-Upgrades' : 'Upgrades',
+                    farmMode
+                        ? UpgradePanelStrings.farmTitle
+                        : UpgradePanelStrings.title,
                     style: TextStyle(
                       fontSize: farmMode ? 28 : 40,
                       height: 1,
@@ -643,10 +674,11 @@ class ShopUpgradeBoard extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ColoredBox(
+            child: Material(
               color: shopRed,
               child: LayoutBuilder(
                 builder: (context, constraints) => ListView(
+                  key: const ValueKey('upgrade-list'),
                   padding: const EdgeInsets.only(top: 5),
                   children: [
                     for (final upgrade
@@ -656,7 +688,20 @@ class ShopUpgradeBoard extends StatelessWidget {
                                 ...upgrades,
                                 if (nextTierUnlocked(game.levels))
                                   ...tierTwoUpgrades,
-                              ])
+                                if (hasFarmland(game.levels)) ...profiUpgrades,
+                              ]) ...[
+                      if (upgrade == profiUpgrades.first)
+                        const Padding(
+                          key: ValueKey('profi-tier'),
+                          padding: EdgeInsets.all(10),
+                          child: Text(
+                            UpgradePanelStrings.proTitle,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       _card(
                         upgrade,
                         minHeight: ((constraints.maxHeight - 5) / 3 - 4).clamp(
@@ -664,6 +709,28 @@ class ShopUpgradeBoard extends StatelessWidget {
                           double.infinity,
                         ),
                       ),
+                      if (game.levelOf(upgrade.id) > 0 &&
+                          cutterUpgrades.any((sub) => sub.parent == upgrade.id))
+                        ExpansionTile(
+                          key: ValueKey('subs-${upgrade.id}'),
+                          title: const Text(
+                            UpgradePanelStrings.cutterTitle,
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: Text(
+                                UpgradePanelStrings.cutterHint,
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            for (final sub in cutterUpgrades)
+                              if (sub.parent == upgrade.id)
+                                _card(sub, minHeight: 128),
+                          ],
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -674,8 +741,10 @@ class ShopUpgradeBoard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
               child: Text(
                 nextTierUnlocked(game.levels)
-                    ? 'Neu freigeschaltet'
-                    : 'Neue Upgrades gibt es, wenn alle auf Stufe $nextTierUnlockLevel sind.',
+                    ? (hasFarmland(game.levels)
+                          ? UpgradePanelStrings.newlyUnlocked
+                          : UpgradePanelStrings.proUnlockHint)
+                    : UpgradePanelStrings.tierUnlockHint(nextTierUnlockLevel),
                 key: nextTierUnlocked(game.levels)
                     ? const ValueKey('next-tier')
                     : null,
