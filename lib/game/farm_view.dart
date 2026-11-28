@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../strings/farm.dart';
 import 'game_state.dart';
 
 /// Die Wiese mit den Farms. Jede Farm lässt einen Dönerspieß wachsen,
@@ -60,9 +61,7 @@ class FarmMeadow extends StatelessWidget {
         : (game.config.farmInterval * (1 - progress)).ceil();
     return Semantics(
       button: true,
-      label: ready > 0
-          ? 'Farm ${i + 1}: $ready Spieß fertig, antippen zum Einsammeln'
-          : 'Farm ${i + 1}: wächst noch',
+      label: FarmText.status(i + 1, ready),
       child: GestureDetector(
         key: ValueKey('farm-$i'),
         behavior: HitTestBehavior.opaque,
@@ -96,7 +95,7 @@ class FarmMeadow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  ready > 0 ? 'Abholen!' : _clock(left!),
+                  ready > 0 ? FarmText.collect : FarmText.countdown(left!),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -113,9 +112,6 @@ class FarmMeadow extends StatelessWidget {
       ),
     );
   }
-
-  static String _clock(int s) =>
-      '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
 /// Kleiner deterministischer Zufall, damit die Wiese immer gleich aussieht.
