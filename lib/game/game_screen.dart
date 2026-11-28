@@ -260,6 +260,15 @@ class _GameScreenState extends State<GameScreen>
                   child: const SizedBox.expand(),
                 ),
               ),
+              // Klick in die Bude neben der Wiese schließt sie.
+              if (_farmOpen && hasFarmland(_game.levels))
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('farm-close-area'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (_) => setState(() => _farmOpen = false),
+                  ),
+                ),
               _farmPanel(constraints.biggest),
               SafeArea(
                 child: Align(

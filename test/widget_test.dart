@@ -351,5 +351,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('farm-0')));
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.textContaining('1 auf Lager'), findsOneWidget);
+    // Klick daneben in die Bude schließt die Wiese.
+    await tester.tapAt(const Offset(800, 400));
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
   });
 }

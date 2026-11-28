@@ -118,64 +118,251 @@ class FarmMeadow extends StatelessWidget {
       '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// Kleiner deterministischer Zufall, damit die Wiese immer gleich aussieht.
+class _Rng {
+  _Rng(this.seed);
+  int seed;
+  double next() {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  }
+}
+
 class _MeadowPainter extends CustomPainter {
   const _MeadowPainter();
 
   @override
   void paint(Canvas c, Size size) {
     final w = size.width, h = size.height;
-    // Himmel oben, Wiese darunter.
+    final r = _Rng(11);
+    final horizon = h * 0.26;
+
+    // Himmel mit Sonne und Wolken
+    final sky = Rect.fromLTWH(0, 0, w, horizon);
     c.drawRect(
-      Rect.fromLTWH(0, 0, w, h * 0.22),
+      sky,
       Paint()
-        ..shader = LinearGradient(
+        ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: const [Color(0xFF8CC8F0), Color(0xFFCDE9F7)],
-        ).createShader(Rect.fromLTWH(0, 0, w, h * 0.22)),
+          colors: [Color(0xFF6FB6EA), Color(0xFFD6EEF8)],
+        ).createShader(sky),
     );
-    // Hügel am Horizont
-    final hills = Path()..moveTo(0, h * 0.22);
-    for (var x = 0.0; x <= w; x += 8) {
-      hills.lineTo(x, h * 0.2 - math.sin(x / w * math.pi * 3) * h * 0.03);
+    final sun = Offset(w * 0.78, horizon * 0.42);
+    c.drawCircle(
+      sun,
+      horizon * 0.5,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x88FFF3B0), Color(0x00FFF3B0)],
+        ).createShader(Rect.fromCircle(center: sun, radius: horizon * 0.5)),
+    );
+    c.drawCircle(sun, horizon * 0.13, Paint()..color = const Color(0xFFFFE98A));
+    for (final (cx, cy, k) in [
+      (0.18, 0.35, 1.0),
+      (0.52, 0.22, 0.8),
+      (0.9, 0.7, 0.6),
+    ]) {
+      _cloud(c, Offset(w * cx, horizon * cy), horizon * 0.12 * k);
     }
-    hills
+
+    // Hügel: hinten bläulich, vorn grüner, mit ein paar Bäumen
+    _hill(
+      c,
+      w,
+      horizon - h * 0.05,
+      h * 0.035,
+      2.2,
+      0.4,
+      const Color(0xFF8DB98A),
+      h,
+    );
+    final mid = _hill(
+      c,
+      w,
+      horizon - h * 0.015,
+      h * 0.03,
+      3.1,
+      1.3,
+      const Color(0xFF6CA350),
+      h,
+    );
+    for (var i = 0; i < 7; i++) {
+      final x = r.next() * w;
+      final y = mid(x) + 2;
+      final t = 6 + r.next() * 6;
+      c.drawRect(
+        Rect.fromLTWH(x - 1.2, y - t * 0.6, 2.4, t * 0.6),
+        Paint()..color = const Color(0xFF5B3A22),
+      );
+      c.drawCircle(
+        Offset(x, y - t * 0.9),
+        t * 0.55,
+        Paint()..color = const Color(0xFF3F7A2E),
+      );
+      c.drawCircle(
+        Offset(x - t * 0.15, y - t * 1.05),
+        t * 0.3,
+        Paint()..color = const Color(0xFF58953F),
+      );
+    }
+
+    // Wiese
+    final meadow = Rect.fromLTWH(0, horizon, w, h - horizon);
+    c.drawRect(
+      meadow,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF86BE55), Color(0xFF5E9A36), Color(0xFF4C842B)],
+        ).createShader(meadow),
+    );
+    // Gemähte Streifen
+    final stripe = Paint()..color = const Color(0x0FFFFFFF);
+    for (var k = 0; k < 8; k += 2) {
+      final y0 = horizon + (h - horizon) * k / 8;
+      c.drawRect(Rect.fromLTWH(0, y0, w, (h - horizon) / 8), stripe);
+    }
+
+    // Feldweg, der sich zum Horizont schlängelt
+    final path = Path();
+    const steps = 24;
+    final left = <Offset>[], right = <Offset>[];
+    for (var i = 0; i <= steps; i++) {
+      final t = i / steps;
+      final y = horizon + (h - horizon) * t;
+      final x = w * (0.5 + 0.22 * math.sin(t * math.pi * 1.6 + 0.6));
+      final half = 3 + t * t * w * 0.09;
+      left.add(Offset(x - half, y));
+      right.add(Offset(x + half, y));
+    }
+    path.moveTo(left.first.dx, left.first.dy);
+    for (final o in left.skip(1)) {
+      path.lineTo(o.dx, o.dy);
+    }
+    for (final o in right.reversed) {
+      path.lineTo(o.dx, o.dy);
+    }
+    path.close();
+    c.drawPath(path, Paint()..color = const Color(0xFFC9A877));
+    c.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = const Color(0xFF9C7E52),
+    );
+    final pebble = Paint()..color = const Color(0x339C7E52);
+    for (var i = 0; i < 40; i++) {
+      final t = r.next();
+      final k = (t * steps).floor().clamp(0, steps - 1);
+      final a = Offset.lerp(left[k], right[k], r.next())!;
+      c.drawCircle(a, 1 + t * 1.5, pebble);
+    }
+
+    // Zaun am Horizont
+    final wood = Paint()
+      ..color = const Color(0xFF8A5E36)
+      ..strokeWidth = 2.5;
+    final fy = horizon + 4;
+    c.drawLine(Offset(0, fy + 3), Offset(w, fy + 3), wood);
+    c.drawLine(Offset(0, fy + 9), Offset(w, fy + 9), wood);
+    for (var x = 6.0; x < w; x += 26) {
+      c.drawRect(
+        Rect.fromLTWH(x, fy - 2, 3.5, 16),
+        Paint()..color = const Color(0xFF6F4A2A),
+      );
+    }
+
+    // Grasbüschel in verschiedenen Grüntönen
+    const greens = [Color(0xFF3F7424), Color(0xFF4E8A2E), Color(0xFF6DA845)];
+    final blade = Paint()
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 220; i++) {
+      final y = horizon + 20 + r.next() * (h - horizon - 20);
+      final x = r.next() * w;
+      final k = 0.6 + (y - horizon) / (h - horizon) * 0.8;
+      blade.color = greens[(r.next() * 3).floor()];
+      for (final dx in [-3.0, 0.0, 3.0]) {
+        c.drawLine(
+          Offset(x, y),
+          Offset(x + dx * k, y - (6 + r.next() * 4) * k),
+          blade,
+        );
+      }
+    }
+
+    // Blumen
+    const petals = [Color(0xFFFFFFFF), Color(0xFFFFE27A), Color(0xFFF7A8C8)];
+    for (var i = 0; i < 46; i++) {
+      final y = horizon + 24 + r.next() * (h - horizon - 24);
+      final x = r.next() * w;
+      final k = 0.7 + (y - horizon) / (h - horizon) * 0.7;
+      final col = petals[(r.next() * 3).floor()];
+      final pp = Paint()..color = col;
+      for (var a = 0; a < 5; a++) {
+        final ang = a * math.pi * 2 / 5;
+        c.drawCircle(
+          Offset(x + math.cos(ang) * 2.2 * k, y + math.sin(ang) * 2.2 * k),
+          1.6 * k,
+          pp,
+        );
+      }
+      c.drawCircle(
+        Offset(x, y),
+        1.2 * k,
+        Paint()..color = const Color(0xFFE8A020),
+      );
+    }
+  }
+
+  void _cloud(Canvas c, Offset o, double s) {
+    final p = Paint()..color = const Color(0xE6FFFFFF);
+    c.drawCircle(o, s, p);
+    c.drawCircle(o + Offset(s * 0.9, s * 0.2), s * 0.8, p);
+    c.drawCircle(o + Offset(-s * 0.9, s * 0.25), s * 0.7, p);
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(o.dx - s * 1.5, o.dy, o.dx + s * 1.6, o.dy + s * 0.9),
+        Radius.circular(s * 0.45),
+      ),
+      p,
+    );
+  }
+
+  /// Zeichnet einen Hügelzug und gibt seine Höhe je x zurück.
+  double Function(double) _hill(
+    Canvas c,
+    double w,
+    double base,
+    double amp,
+    double waves,
+    double phase,
+    Color color,
+    double h,
+  ) {
+    double y(double x) =>
+        base - math.sin(x / w * math.pi * waves + phase) * amp;
+    final path = Path()..moveTo(0, y(0));
+    for (var x = 0.0; x <= w; x += 6) {
+      path.lineTo(x, y(x));
+    }
+    path
       ..lineTo(w, h)
       ..lineTo(0, h)
       ..close();
-    c.drawPath(hills, Paint()..color = const Color(0xFF6FA548));
-    c.drawRect(
-      Rect.fromLTWH(0, h * 0.24, w, h * 0.76),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: const [Color(0xFF79B24E), Color(0xFF4F8A2E)],
-        ).createShader(Rect.fromLTWH(0, h * 0.24, w, h * 0.76)),
-    );
-    // Grasbüschel, fest verteilt
-    final grass = Paint()
-      ..color = const Color(0xFF3F7424)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    var seed = 11;
-    double next() {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    }
-
-    for (var i = 0; i < 160; i++) {
-      final x = next() * w, y = h * 0.25 + next() * h * 0.75;
-      c.drawLine(Offset(x, y), Offset(x - 3, y - 7), grass);
-      c.drawLine(Offset(x, y), Offset(x + 3, y - 8), grass);
-    }
+    c.drawPath(path, Paint()..color = color);
+    return y;
   }
 
   @override
   bool shouldRepaint(_MeadowPainter old) => false;
 }
 
-/// Eine Farm: kleine Scheune und ein Acker, auf dem ein Spieß wächst.
+/// Eine Farm: Scheune mit Heuballen und ein eingezäunter Acker, auf dem ein
+/// Dönerspieß wächst.
 class _FarmPainter extends CustomPainter {
   _FarmPainter({
     required this.progress,
@@ -189,91 +376,294 @@ class _FarmPainter extends CustomPainter {
 
   @override
   void paint(Canvas c, Size s) {
-    final p = Paint();
-    // Acker
-    final field = RRect.fromRectAndRadius(
-      Rect.fromLTWH(4, s.height * 0.45, s.width - 8, s.height * 0.5),
-      const Radius.circular(10),
-    );
-    c.drawRRect(field, p..color = const Color(0xFF7A5230));
-    p
-      ..color = const Color(0xFF5E3D22)
-      ..strokeWidth = 3;
-    for (var k = 1; k < 4; k++) {
-      final y = field.top + field.height * k / 4;
-      c.drawLine(Offset(field.left + 8, y), Offset(field.right - 8, y), p);
-    }
-    // Scheune links hinten
-    final bx = 8.0, by = s.height * 0.12, bw = s.width * 0.34;
-    final bh = s.height * 0.36;
-    c.drawPath(
-      Path()
-        ..moveTo(bx - 3, by + bh * 0.35)
-        ..lineTo(bx + bw / 2, by)
-        ..lineTo(bx + bw + 3, by + bh * 0.35)
-        ..close(),
-      Paint()..color = const Color(0xFF5A2A20),
-    );
-    c.drawRect(
-      Rect.fromLTWH(bx, by + bh * 0.33, bw, bh * 0.67),
-      Paint()..color = const Color(0xFFB23A2A),
-    );
-    c.drawRect(
-      Rect.fromLTWH(bx + bw * 0.32, by + bh * 0.6, bw * 0.36, bh * 0.4),
-      Paint()..color = const Color(0xFFF3E6D6),
+    final w = s.width, h = s.height;
+
+    // Schatten unter dem Acker
+    c.drawOval(
+      Rect.fromLTWH(2, h * 0.78, w - 4, h * 0.2),
+      Paint()..color = const Color(0x33000000),
     );
 
-    // Wachsender Spieß auf dem Acker
-    final cx = s.width * 0.66, base = field.top + field.height * 0.62;
-    final grow = Curves.easeOut.transform(progress.clamp(0.0, 1.0));
-    final bounce = ready ? math.sin(time * 6).abs() * 4 : 0.0;
-    final hgt = 16 + grow * (s.height * 0.62);
-    final top = base - hgt - bounce;
-    final rt = 7 + grow * 13, rb = 4 + grow * 7;
-    if (ready) {
-      c.drawCircle(
-        Offset(cx, top + hgt * 0.5),
-        hgt * 0.62,
-        Paint()
-          ..shader =
-              RadialGradient(
-                colors: const [Color(0x99FFD34D), Color(0x00FFD34D)],
-              ).createShader(
-                Rect.fromCircle(
-                  center: Offset(cx, top + hgt * 0.5),
-                  radius: hgt * 0.62,
-                ),
-              ),
+    // Acker, leicht perspektivisch
+    final top = h * 0.46, bottom = h * 0.9;
+    final field = Path()
+      ..moveTo(w * 0.1, top)
+      ..lineTo(w * 0.9, top)
+      ..lineTo(w * 0.97, bottom)
+      ..lineTo(w * 0.03, bottom)
+      ..close();
+    c.drawPath(
+      field,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF8A5C34), Color(0xFF6B4426)],
+        ).createShader(Rect.fromLTRB(0, top, w, bottom)),
+    );
+    // Furchen mit hellem Kamm und kleinen Keimlingen
+    final ridge = Paint()
+      ..color = const Color(0xFF9E6D40)
+      ..strokeWidth = 2;
+    final furrow = Paint()
+      ..color = const Color(0xFF4F311A)
+      ..strokeWidth = 1.5;
+    final sprout = Paint()
+      ..color = const Color(0xFF7CC04A)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    for (var k = 1; k <= 4; k++) {
+      final t = k / 5;
+      final y = top + (bottom - top) * t;
+      final inset = w * (0.1 - 0.07 * t) + 4;
+      c.drawLine(Offset(inset, y - 1.5), Offset(w - inset, y - 1.5), ridge);
+      c.drawLine(Offset(inset, y + 1), Offset(w - inset, y + 1), furrow);
+      for (var x = inset + 5; x < w * 0.5; x += 9) {
+        c.drawLine(Offset(x, y - 2), Offset(x - 2, y - 5), sprout);
+        c.drawLine(Offset(x, y - 2), Offset(x + 2, y - 5), sprout);
+      }
+    }
+    // Zaun vorn
+    final rail = Paint()
+      ..color = const Color(0xFFB98A55)
+      ..strokeWidth = 2;
+    c.drawLine(
+      Offset(w * 0.03, bottom - 3),
+      Offset(w * 0.97, bottom - 3),
+      rail,
+    );
+    for (var x = w * 0.05; x < w * 0.97; x += w * 0.15) {
+      c.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x - 1.5, bottom - 9, 3, 10),
+          const Radius.circular(1),
+        ),
+        Paint()..color = const Color(0xFF8A5E36),
       );
     }
+
+    _barn(c, w * 0.05, h * 0.08, w * 0.36, h * 0.44);
+    _hayBale(c, Offset(w * 0.46, h * 0.47), w * 0.07);
+    _spit(c, Offset(w * 0.7, h * 0.74), h);
+  }
+
+  void _barn(Canvas c, double x, double y, double bw, double bh) {
+    final wallTop = y + bh * 0.38;
+    final wall = Rect.fromLTWH(x, wallTop, bw, y + bh - wallTop);
+    c.drawRect(wall, Paint()..color = const Color(0xFFB8402E));
+    // Bretter
+    final plank = Paint()
+      ..color = const Color(0x33000000)
+      ..strokeWidth = 1;
+    for (var px = x + bw / 6; px < x + bw; px += bw / 6) {
+      c.drawLine(Offset(px, wallTop), Offset(px, wall.bottom), plank);
+    }
+    // Dach mit Schatten
+    final roof = Path()
+      ..moveTo(x - 3, wallTop + 1)
+      ..lineTo(x + bw / 2, y)
+      ..lineTo(x + bw + 3, wallTop + 1)
+      ..close();
+    c.drawPath(roof, Paint()..color = const Color(0xFF6B2E22));
+    c.drawPath(
+      Path()
+        ..moveTo(x + bw / 2, y)
+        ..lineTo(x + bw + 3, wallTop + 1)
+        ..lineTo(x + bw / 2, wallTop + 1)
+        ..close(),
+      Paint()..color = const Color(0x33000000),
+    );
+    c.drawPath(
+      roof,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0xFFF3E6D6),
+    );
+    // Heuboden-Fenster
+    final win = Rect.fromCenter(
+      center: Offset(x + bw / 2, wallTop - bh * 0.1),
+      width: bw * 0.2,
+      height: bh * 0.13,
+    );
+    c.drawRect(win, Paint()..color = const Color(0xFF3A2016));
+    // Tor mit weißem X
+    final door = Rect.fromLTWH(
+      x + bw * 0.28,
+      wall.top + wall.height * 0.3,
+      bw * 0.44,
+      wall.height * 0.7,
+    );
+    c.drawRect(door, Paint()..color = const Color(0xFF8E2F22));
+    final trim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = const Color(0xFFF3E6D6);
+    c.drawRect(door, trim);
+    c.drawLine(door.topLeft, door.bottomRight, trim);
+    c.drawLine(door.topRight, door.bottomLeft, trim);
+    c.drawRect(wall, trim..strokeWidth = 1.2);
+  }
+
+  void _hayBale(Canvas c, Offset o, double r) {
+    c.drawOval(
+      Rect.fromCenter(
+        center: o + Offset(0, r * 0.9),
+        width: r * 2.4,
+        height: r * 0.6,
+      ),
+      Paint()..color = const Color(0x33000000),
+    );
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: o, width: r * 2.2, height: r * 1.7),
+        Radius.circular(r * 0.4),
+      ),
+      Paint()..color = const Color(0xFFE2B84E),
+    );
+    final band = Paint()
+      ..color = const Color(0xFFB88A2A)
+      ..strokeWidth = 1.2;
+    c.drawLine(
+      o + Offset(-r * 0.4, -r * 0.85),
+      o + Offset(-r * 0.4, r * 0.85),
+      band,
+    );
+    c.drawLine(
+      o + Offset(r * 0.4, -r * 0.85),
+      o + Offset(r * 0.4, r * 0.85),
+      band,
+    );
+  }
+
+  /// Der Spieß steckt im Acker und wächst mit [progress].
+  void _spit(Canvas c, Offset base, double h) {
+    final grow = Curves.easeOut.transform(progress.clamp(0.0, 1.0));
+    final bounce = ready ? math.sin(time * 6).abs() * 3 : 0.0;
+    final hgt = 10 + grow * h * 0.56;
+    final b = base.translate(0, -bounce);
+    final topY = b.dy - hgt;
+    final rt = 5 + grow * 11, rb = 3 + grow * 6;
+    final cx = b.dx;
+
+    if (ready) {
+      final glowC = Offset(cx, topY + hgt * 0.5);
+      c.drawCircle(
+        glowC,
+        hgt * 0.7,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xAAFFD34D), Color(0x00FFD34D)],
+          ).createShader(Rect.fromCircle(center: glowC, radius: hgt * 0.7)),
+      );
+    }
+    // Erdhügel
+    c.drawOval(
+      Rect.fromCenter(
+        center: base + const Offset(0, 1),
+        width: rb * 3.4,
+        height: 6,
+      ),
+      Paint()..color = const Color(0xFF5A3A1E),
+    );
     // Stange
     c.drawLine(
-      Offset(cx, top - 6),
-      Offset(cx, base - bounce + 4),
+      Offset(cx, topY - 6),
+      Offset(cx, b.dy + 2),
       Paint()
-        ..color = const Color(0xFFB5BBC0)
-        ..strokeWidth = 2.5,
+        ..color = const Color(0xFFC4CACF)
+        ..strokeWidth = 2,
     );
+    // Fleisch mit runder Schattierung
     final meat = Path()
-      ..moveTo(cx - rt, top)
-      ..lineTo(cx + rt, top)
-      ..lineTo(cx + rb, base - bounce)
-      ..lineTo(cx - rb, base - bounce)
+      ..moveTo(cx - rt, topY)
+      ..lineTo(cx + rt, topY)
+      ..lineTo(cx + rb, b.dy)
+      ..lineTo(cx - rb, b.dy)
       ..close();
-    final cooked = Color.lerp(
-      const Color(0xFFE0A08A),
-      const Color(0xFF9A5A2C),
+    final light = Color.lerp(
+      const Color(0xFFF0B49C),
+      const Color(0xFFC07A40),
       grow,
     )!;
-    c.drawPath(meat, Paint()..color = cooked);
+    final dark = Color.lerp(
+      const Color(0xFFC07862),
+      const Color(0xFF7A4220),
+      grow,
+    )!;
+    c.drawPath(
+      meat,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [dark, light, light, dark],
+          stops: const [0, 0.35, 0.55, 1],
+        ).createShader(Rect.fromLTRB(cx - rt, topY, cx + rt, b.dy)),
+    );
     final ring = Paint()
       ..color = const Color(0x553A1E0C)
-      ..strokeWidth = 1.2;
+      ..strokeWidth = 1;
     for (var k = 1; k < 6; k++) {
       final t = k / 6;
-      final y = top + (base - bounce - top) * t;
+      final y = topY + (b.dy - topY) * t;
       final r = rt + (rb - rt) * t;
-      c.drawLine(Offset(cx - r, y), Offset(cx + r, y), ring);
+      c.drawArc(
+        Rect.fromCenter(center: Offset(cx, y), width: r * 2, height: 3),
+        0,
+        math.pi,
+        false,
+        ring..style = PaintingStyle.stroke,
+      );
+    }
+    // Deckel oben
+    c.drawOval(
+      Rect.fromCenter(
+        center: Offset(cx, topY),
+        width: rt * 2,
+        height: 4 + grow * 2,
+      ),
+      Paint()..color = dark,
+    );
+    // Kleine Blätter am Fuß, solange er noch jung ist
+    if (grow < 0.6) {
+      final leaf = Paint()..color = const Color(0xFF6DB33F);
+      c.drawOval(
+        Rect.fromCenter(center: b + Offset(-rb - 3, -2), width: 7, height: 3.5),
+        leaf,
+      );
+      c.drawOval(
+        Rect.fromCenter(center: b + Offset(rb + 3, -3), width: 7, height: 3.5),
+        leaf,
+      );
+    }
+    // Funkeln, wenn er fertig ist
+    if (ready) {
+      final star = Paint()..color = const Color(0xFFFFF4C2);
+      for (var k = 0; k < 3; k++) {
+        final a = time * 2 + k * 2.1;
+        final o = Offset(
+          cx + math.cos(a) * (rt + 6),
+          topY + hgt * (0.2 + 0.3 * k) + math.sin(a) * 3,
+        );
+        final sz = 1.5 + (math.sin(time * 5 + k) + 1);
+        c.drawPath(
+          Path()
+            ..moveTo(o.dx, o.dy - sz * 2)
+            ..lineTo(o.dx + sz * 0.5, o.dy)
+            ..lineTo(o.dx, o.dy + sz * 2)
+            ..lineTo(o.dx - sz * 0.5, o.dy)
+            ..close(),
+          star,
+        );
+        c.drawPath(
+          Path()
+            ..moveTo(o.dx - sz * 2, o.dy)
+            ..lineTo(o.dx, o.dy + sz * 0.5)
+            ..lineTo(o.dx + sz * 2, o.dy)
+            ..lineTo(o.dx, o.dy - sz * 0.5)
+            ..close(),
+          star,
+        );
+      }
     }
   }
 

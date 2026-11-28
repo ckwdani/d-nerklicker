@@ -161,6 +161,9 @@ class _Stroke {
   _Stroke(this.last, this.id);
   Offset last;
   final int id;
+
+  /// Ziehrichtung: 1 = nach unten, -1 = nach oben, 0 = noch offen.
+  int dir = 0;
   final Map<int, double> cells = {};
   final Set<int> rows = {};
 }
@@ -593,12 +596,28 @@ class GameState {
   }
 
   void moveCut(Offset p) {
-    final s = _stroke;
+    var s = _stroke;
     if (s == null) return;
     trail.add(TrailPoint(p, time));
+    final dy = p.dy - s.last.dy;
+    if (dy == 0) {
+      s.last = Offset(p.dx, s.last.dy);
+      return;
+    }
+    final dir = dy > 0 ? 1 : -1;
+    if (s.dir != 0 && dir != s.dir) {
+      // Kleines Zittern zurück zählt nicht als Richtungswechsel.
+      if (dy.abs() < config.reverseThreshold) return;
+      // Richtungswechsel: Der Schnitt ist fertig, ab dem Wendepunkt
+      // beginnt ein neuer.
+      final turn = s.last;
+      endCut();
+      s = _stroke = _Stroke(turn, ++_strokeCount);
+    }
+    s.dir = dir;
     // Nur die Abwärtsbewegung schneidet, mit dem goldenen Messer beide.
-    if (p.dy > s.last.dy || (config.cutBothWays && p.dy < s.last.dy)) {
-      final steps = ((p.dy - s.last.dy).abs() / 3).ceil();
+    if (dir > 0 || config.cutBothWays) {
+      final steps = (dy.abs() / 3).ceil();
       for (var i = 1; i <= steps; i++) {
         _cutAt(Offset.lerp(s.last, p, i / steps)!, s);
       }

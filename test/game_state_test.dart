@@ -317,6 +317,38 @@ void main() {
     expect(golden.doener, 6);
   });
 
+  test('Richtungswechsel beendet den Schnitt und startet einen neuen', () {
+    final g = newGame()..applyConfig(buildConfig(const {'messer': 6}));
+    final l = g.layout!;
+    final h = l.bot - l.top;
+    var scored = 0;
+    g.onScored = () => scored++;
+    g.startCut(Offset(l.cx, l.top + h * 0.05));
+    for (var f = 0.05; f <= 0.95; f += 0.02) {
+      g.moveCut(Offset(l.cx + 30, l.top + h * f));
+    }
+    // Zurück nach oben, etwas versetzt: ein zweiter Schnitt.
+    for (var f = 0.95; f >= 0.05; f -= 0.02) {
+      g.moveCut(Offset(l.cx - 30, l.top + h * f));
+    }
+    expect(scored, 1);
+    g.endCut();
+    expect(scored, 2);
+  });
+
+  test('kleines Zittern zurück bricht den Schnitt nicht ab', () {
+    final g = newGame();
+    final l = g.layout!;
+    final h = l.bot - l.top;
+    g.startCut(Offset(l.cx, l.top + h * 0.05));
+    for (var f = 0.05; f <= 0.95; f += 0.02) {
+      g.moveCut(Offset(l.cx, l.top + h * f));
+      g.moveCut(Offset(l.cx, l.top + h * f - 2));
+    }
+    expect(g.endCut(), CutResult.scored);
+    expect(g.doener, 1);
+  });
+
   test('Bessere Zutaten erst nach Stufe 5 überall, je Stufe +10', () {
     final g = newGame();
     g.money = 1e9;
@@ -328,10 +360,15 @@ void main() {
     expect(g.buyUpgrade('zutaten'), isTrue);
     expect(g.config.ingredients, 1);
     expect(g.effectiveSatisfaction, before + ingredientSatisfaction);
+    expect(
+      g.config.satisfactionGain,
+      closeTo(1 + ingredientGainPerLevel, 1e-12),
+    );
     for (var i = 1; i < ingredientNames.length; i++) {
       expect(g.buyUpgrade('zutaten'), isTrue);
     }
     expect(g.config.ingredients, ingredientNames.length);
+    expect(g.config.satisfactionGain, closeTo(1.6, 1e-12));
     expect(g.buyUpgrade('zutaten'), isFalse);
     expect(ingredientNames.take(3), ['Salat', 'Tomaten', 'Gurken']);
     expect(upgradeById('zutaten')!.nextHint!(2), 'Nächste Zutat: Tomaten');

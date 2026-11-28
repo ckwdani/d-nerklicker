@@ -28,6 +28,7 @@ class GameConfig {
     this.wellDoneBonus = 0.3,
     this.cutBothWays = false,
     this.ingredients = 0,
+    this.reverseThreshold = 6,
     this.knifeWearShare = 0.5,
     this.knifeWidthPerLevel = 0.04,
     this.farmCount = 0,
@@ -121,6 +122,10 @@ class GameConfig {
 
   // ---------- Messer ----------
 
+  /// Ab so vielen Pixeln in die Gegenrichtung zählt eine Bewegung als
+  /// Richtungswechsel. Dann endet der Schnitt und ein neuer beginnt.
+  final double reverseThreshold;
+
   /// Besseres Messer nutzt den Spieß stärker ab, und zwar um diesen Anteil
   /// des Zusatzertrags: 0,5 = halb so viel. Beispiel: 2 statt 1 Dürüm pro
   /// Schnitt (+100 %) → +50 % Abnutzung.
@@ -170,6 +175,7 @@ class GameConfig {
     double? wellDoneBonus,
     bool? cutBothWays,
     int? ingredients,
+    double? reverseThreshold,
     double? knifeWearShare,
     double? knifeWidthPerLevel,
     int? farmCount,
@@ -202,6 +208,7 @@ class GameConfig {
       wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,
       cutBothWays: cutBothWays ?? this.cutBothWays,
       ingredients: ingredients ?? this.ingredients,
+      reverseThreshold: reverseThreshold ?? this.reverseThreshold,
       knifeWearShare: knifeWearShare ?? this.knifeWearShare,
       knifeWidthPerLevel: knifeWidthPerLevel ?? this.knifeWidthPerLevel,
       farmCount: farmCount ?? this.farmCount,
@@ -343,6 +350,10 @@ const List<String> ingredientNames = [
 /// Fester Zufriedenheitsbonus je Zutaten-Stufe.
 const double ingredientSatisfaction = 10;
 
+/// Zusätzlicher Faktor je Zutaten-Stufe auf die Zufriedenheit, die ein
+/// Schnitt bringt (0,1 = +10 % je Stufe, also ×1,6 bei allen 6 Zutaten).
+const double ingredientGainPerLevel = 0.1;
+
 /// Upgrades, die freigeschaltet werden, wenn alle Start-Upgrades auf
 /// [nextTierUnlockLevel] sind.
 final List<Upgrade> tierTwoUpgrades = [
@@ -357,10 +368,11 @@ final List<Upgrade> tierTwoUpgrades = [
     apply: (c, l) => c.copyWith(
       ingredients: l,
       satisfactionBonus: c.satisfactionBonus + ingredientSatisfaction * l,
+      satisfactionGain: c.satisfactionGain * (1 + ingredientGainPerLevel * l),
     ),
     effect: (c) =>
-        '+${c.ingredients * ingredientSatisfaction.round()} '
-        'Zufriedenheit',
+        '+${c.ingredients * ingredientSatisfaction.round()} Zufriedenheit, '
+        '×${_de(1 + ingredientGainPerLevel * c.ingredients, 1)} pro Schnitt',
     nextHint: (l) => l <= ingredientNames.length
         ? 'Nächste Zutat: ${ingredientNames[l - 1]}'
         : null,
