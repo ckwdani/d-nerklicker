@@ -303,4 +303,23 @@ void main() {
     await tester.pump();
     expect(cursor.position.value, isNull);
   });
+
+  testWidgets('Upgrade-Leiste rechts lässt sich auf dem Handy aufklappen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const DoenerklickerApp());
+    await tester.pump(const Duration(milliseconds: 100));
+    final card = find.byKey(const ValueKey('upgrade-messer'));
+    // Zu: die Karte liegt rechts außerhalb des Bildschirms.
+    expect(tester.getRect(card).left, greaterThanOrEqualTo(390));
+    await tester.tap(find.byKey(const ValueKey('upgrade-tab')));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    final rect = tester.getRect(card);
+    expect(rect.right, lessThanOrEqualTo(390));
+    expect(rect.left, greaterThan(0));
+  });
 }

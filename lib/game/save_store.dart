@@ -6,7 +6,7 @@ class SaveData {
   const SaveData({
     this.doener = 0,
     this.total = 0,
-    this.owned = const {},
+    this.levels = const {},
     this.money = 0,
     this.satisfaction = startSatisfaction,
     this.meatLeft = 1,
@@ -17,12 +17,14 @@ class SaveData {
 
   final int doener;
   final int total;
-  final Set<String> owned;
+
+  /// Upgrade-Stufen je Upgrade-ID.
+  final Map<String, int> levels;
 
   /// Kasse in Euro.
   final double money;
 
-  /// Kundenzufriedenheit 0..100.
+  /// Kundenzufriedenheit (offene Zahl ab 0).
   final double satisfaction;
 
   /// Restfleisch am Spieß 0..1.
@@ -34,7 +36,7 @@ class SaveData {
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
-    'owned': owned.toList(),
+    'levels': levels,
     'money': money,
     'satisfaction': satisfaction,
     'meatLeft': meatLeft,
@@ -44,7 +46,11 @@ class SaveData {
   factory SaveData.fromJson(Map<String, dynamic> j) => SaveData(
     doener: (j['doener'] as num?)?.toInt() ?? 0,
     total: (j['total'] as num?)?.toInt() ?? 0,
-    owned: {...?(j['owned'] as List?)?.whereType<String>()},
+    levels: {
+      for (final e in ((j['levels'] as Map?) ?? const {}).entries)
+        if (e.key is String && e.value is num)
+          e.key as String: (e.value as num).toInt(),
+    },
     // Only pre-economy saves lack money; unsold stock must not become cash.
     money: j.containsKey('money')
         ? (j['money'] as num?)?.toDouble() ?? 0
