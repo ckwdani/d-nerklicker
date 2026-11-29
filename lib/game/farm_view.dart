@@ -129,6 +129,18 @@ class FarmMeadow extends StatelessWidget {
                                 : const Color(0xE61B1512),
                             const Color(0xFFF3E6D6),
                           ),
+                          if (c.truckLevel > 0)
+                            _chip(
+                              FarmText.trucks(
+                                game.farmWarehouse,
+                                c.truckSpitsPerSecond,
+                                c.truckCostPerSecond,
+                                running: game.money > 0,
+                              ),
+                              const Color(0xE61B1512),
+                              const Color(0xFFFFD38A),
+                              icon: Icons.local_shipping,
+                            ),
                         ],
                       ),
                       SizedBox(
@@ -155,20 +167,33 @@ class FarmMeadow extends StatelessWidget {
     );
   }
 
-  Widget _chip(String text, Color bg, Color fg) => Container(
+  Widget _chip(String text, Color bg, Color fg, {IconData? icon}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(
       color: bg,
       borderRadius: BorderRadius.circular(10),
     ),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w800,
-        color: fg,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -506,7 +531,9 @@ class FarmScenePainter extends CustomPainter {
     if (w <= 0 || h <= 0) return;
 
     // ---- Behausungen ----
-    final n = math.max(1, housings);
+    // TODO: Bei voller Zeichenfläche weitere Stufen durch komplexere
+    // Gebäude darstellen statt zusätzliche Mini-Gebäude zu zeichnen.
+    final n = housings.clamp(1, 12);
     final cols = columnsFor(n);
     final rows = (n / cols).ceil();
     final areaH = h * 0.5;

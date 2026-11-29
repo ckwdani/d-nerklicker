@@ -1,4 +1,13 @@
 abstract final class FarmText {
+  static String trucks(
+    int waiting,
+    double rate,
+    double cost, {
+    required bool running,
+  }) => running
+      ? '$waiting warten · ${rate.toStringAsFixed(0)}/s · ${cost.toStringAsFixed(2)} €/s'
+      : '$waiting warten · Trucks stehen: kein Spielgeld';
+
   /// Namen der Optikstufen, Index = `GameConfig.farmIndustryStage`.
   static const List<String> industryStageNames = [
     'Bauernhof',

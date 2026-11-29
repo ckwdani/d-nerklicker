@@ -7,7 +7,7 @@ import 'package:doenerklicker/strings/farm_button.dart';
 import 'package:doenerklicker/strings/upgrade_panel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -453,6 +453,29 @@ void main() {
     expect(tester.getSize(sign).height, greaterThanOrEqualTo(104));
     expect(tester.getRect(sign).right, lessThan(390));
     expect(find.text(FarmButtonText.signAction), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Truck-Status und Upgrade erscheinen auf der Farm', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final store = await SaveStore.open();
+    await store.save(
+      const SaveData(
+        levels: {'farmland': 1, 'farm_trucks': 1},
+        farmWarehouse: 3,
+        money: 100,
+      ),
+    );
+    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.tap(find.byKey(const ValueKey('farm-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byIcon(Icons.local_shipping), findsOneWidget);
+    expect(find.textContaining('3 warten'), findsOneWidget);
+    expect(find.byKey(const ValueKey('upgrade-farm_trucks')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

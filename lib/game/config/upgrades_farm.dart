@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../strings/upgrades_farm.dart';
 import 'game_config.dart';
 import 'upgrades_animals.dart';
@@ -23,7 +25,6 @@ final List<Upgrade> farmUpgrades = [
     description: FarmUpgradeText.housingDescription,
     baseCost: housingCost,
     costGrowth: housingCostGrowth,
-    maxLevel: baseConfig.maxHousingLevel,
     apply: (c, l) => c.copyWith(housingLevel: c.housingLevel + l),
     effect: (c) =>
         FarmUpgradeText.housing(c.housingCount, c.farmAnimalCapacity),
@@ -36,9 +37,22 @@ final List<Upgrade> farmUpgrades = [
     costGrowth: farmSpeedCostGrowth,
     apply: (c, l) => c.copyWith(
       farmSpeedLevel: c.farmSpeedLevel + l,
-      farmInterval: c.farmInterval / (1 + c.farmSpeedPerLevel * l),
+      farmInterval: math.max(
+        1e-9,
+        c.farmInterval / math.pow(1 + c.farmSpeedPerLevel, l),
+      ),
     ),
     effect: (c) => FarmUpgradeText.interval(c.farmInterval),
+  ),
+  Upgrade(
+    id: 'farm_trucks',
+    name: FarmUpgradeText.truckName,
+    description: FarmUpgradeText.truckDescription,
+    baseCost: 1200,
+    costGrowth: 2,
+    apply: (c, l) => c.copyWith(truckLevel: l),
+    effect: (c) =>
+        FarmUpgradeText.truckRate(c.truckSpitsPerSecond, c.truckCostPerSecond),
   ),
   animalUpgrade,
 ];

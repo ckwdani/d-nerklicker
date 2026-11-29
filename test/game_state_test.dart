@@ -758,14 +758,16 @@ void main() {
     expect(g.satisfactionChange(1, 0.1), lessThan(0));
   });
 
-  test('Preis: 3 € bei 0, 7,50 € bei 200, danach weiter steigend', () {
+  test('Preis steigt mit Zufriedenheit ohne Obergrenze', () {
     final g = newGame();
     expect(g.satisfaction, 0);
-    expect(g.salePrice(), 3);
+    final base = g.salePrice();
+    expect(base, g.config.basePrice);
     g.satisfaction = 200;
-    expect(g.salePrice(), 7.5);
+    final priceAt200 = g.salePrice();
+    expect(priceAt200, greaterThan(base));
     g.satisfaction = 400;
-    expect(g.salePrice(), 12);
+    expect(g.salePrice(), closeTo(2 * priceAt200 - base, 0.01));
   });
 
   test('Zufriedenheit steigt langsam und auch über 200 hinaus', () {
@@ -799,9 +801,15 @@ void main() {
 
   test('Verkauf ist schneller, je zufriedener die Kunden sind', () {
     final g = newGame();
-    expect(g.saleIntervalNow(), 2);
+    expect(g.saleIntervalNow(), g.config.saleInterval);
     g.satisfaction = 200;
-    expect(g.saleIntervalNow(), closeTo(0.25, 1e-9));
+    expect(
+      g.saleIntervalNow(),
+      closeTo(
+        g.config.saleInterval / (1 + 200 * g.config.saleSpeedPerSatisfaction),
+        1e-9,
+      ),
+    );
   });
 
   test('Dürüm wartet auf der Theke und wird nach Wartezeit verkauft', () {
@@ -832,7 +840,14 @@ void main() {
     g.satisfaction = 20;
     g.applyConfig(g.config.copyWith(satisfactionBonus: 3));
     expect(g.effectiveSatisfaction, 23);
-    expect(g.salePrice(), 3.52);
+    expect(
+      g.salePrice(),
+      closeTo(
+        g.config.basePrice +
+            g.effectiveSatisfaction * g.config.pricePerSatisfaction,
+        0.01,
+      ),
+    );
   });
 
   test('Spieß nutzt sich ab, längere Schnitte stärker', () {
@@ -1070,6 +1085,13 @@ void main() {
       final g = profi()..satisfaction = 0;
       final before = g.salePrice();
       g.buyUpgrade(animalUpgradeId);
+      expect(
+        g.salePrice(),
+        before,
+        reason: 'ohne Farmfleisch kein Qualitätsbonus',
+      );
+      g.spits = 1;
+      g.update(0.01);
       expect(g.salePrice(), greaterThan(before * 1.2));
     });
 

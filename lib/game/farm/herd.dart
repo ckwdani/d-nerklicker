@@ -72,9 +72,11 @@ class Heart {
 }
 
 class _Love {
-  _Love(this.a, this.b, this.timer);
+  _Love(this.a, this.b, this.timer, this.extraBirths, this.pending);
   final Animal a, b;
   double timer;
+  final int extraBirths;
+  final int pending;
 }
 
 class Herd {
@@ -96,13 +98,19 @@ class Herd {
   /// Platz in den Behausungen. Mehr Tiere werden nicht geboren.
   int capacity = 0;
 
+  /// Faktor für die Liebeschance bei einer Kollision (maximal 100 %).
+  double loveChanceMultiplier = 1;
+
+  /// Zusätzliche Jungtiere pro neuer Liebeskollision.
+  int extraBirths = 0;
+
   /// Alle bisher geborenen Jungtiere.
   int births = 0;
 
   int get count => animals.length;
 
   /// Jungtiere, die gerade unterwegs sind (Paar mit Herzen).
-  int get _pending => _loves.length * config.minBirths;
+  int get _pending => _loves.fold(0, (sum, love) => sum + love.pending);
 
   /// Freie Plätze in den Behausungen.
   int get freeSpace => math.max(0, capacity - count);
@@ -239,7 +247,9 @@ class Herd {
         if (d2 >= min * min) continue;
         final key = _pairKey(a, b);
         if (_bumps.containsKey(key)) continue;
-        if (_canLove(a, b) && rng.nextDouble() < c.loveChance) {
+        if (_canLove(a, b) &&
+            rng.nextDouble() <
+                (c.loveChance * loveChanceMultiplier).clamp(0, 1)) {
           _fallInLove(a, b);
         } else {
           _bump(a, b, dx, dy, math.sqrt(d2), min);
@@ -287,12 +297,14 @@ class Herd {
 
   void _fallInLove(Animal a, Animal b) {
     final c = config;
+    final bonus = math.max(0, extraBirths);
+    final pending = math.min(c.minBirths + bonus, capacity - count - _pending);
     a.inLove = b.inLove = c.heartDelay;
     a.idle = b.idle = 0;
     // Einander zuwenden.
     a.heading = math.atan2(b.y - a.y, b.x - a.x);
     b.heading = a.heading + math.pi;
-    _loves.add(_Love(a, b, c.heartDelay));
+    _loves.add(_Love(a, b, c.heartDelay, bonus, pending));
     final mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     for (var k = 0; k < c.heartCount; k++) {
       hearts.add(
@@ -317,8 +329,12 @@ class Herd {
       _loves.remove(l);
       final parentsHere = animals.contains(l.a) && animals.contains(l.b);
       final wanted =
-          c.minBirths + rng.nextInt(math.max(1, c.maxBirths - c.minBirths + 1));
-      final n = parentsHere ? math.min(wanted, freeSpace) : 0;
+          c.minBirths +
+          rng.nextInt(math.max(1, c.maxBirths - c.minBirths + 1)) +
+          l.extraBirths;
+      final n = parentsHere
+          ? math.min(wanted, math.max(0, freeSpace - _pending))
+          : 0;
       final mx = (l.a.x + l.b.x) / 2, my = (l.a.y + l.b.y) / 2;
       for (var k = 0; k < n; k++) {
         final ang = rng.nextDouble() * math.pi * 2;

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'config/genetics.dart';
+
 class SaveData {
   const SaveData({
     this.doener = 0,
@@ -20,6 +22,14 @@ class SaveData {
     this.mapVisited = false,
     this.cutterMeatLeft = 1,
     this.gateSpits = 0,
+    this.researchedTraits = const [],
+    this.activeCross,
+    this.farmWarehouse = 0,
+    this.truckProgress = 0,
+    this.farmMeatActive = false,
+    this.cutterFarmMeatActive = false,
+    this.farmSupplyLost = false,
+    this.farmQualityPenalty = 0,
   });
 
   static const double startSatisfaction = 0;
@@ -66,6 +76,14 @@ class SaveData {
   /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
   final int gateSpits;
 
+  /// Erforschte Genmerkmale und aktuell eingesetzte Zuchtlinie.
+  final List<String> researchedTraits;
+  final GeneCross? activeCross;
+  final int farmWarehouse;
+  final double truckProgress;
+  final bool farmMeatActive, cutterFarmMeatActive, farmSupplyLost;
+  final double farmQualityPenalty;
+
   Map<String, Object> toJson() => {
     'doener': doener,
     'total': total,
@@ -82,6 +100,14 @@ class SaveData {
     'mapVisited': mapVisited,
     'cutterMeatLeft': cutterMeatLeft,
     'gateSpits': gateSpits,
+    'researchedTraits': researchedTraits,
+    'activeCross': ?activeCross?.toJson(),
+    'farmWarehouse': farmWarehouse,
+    'truckProgress': truckProgress,
+    'farmMeatActive': farmMeatActive,
+    'cutterFarmMeatActive': cutterFarmMeatActive,
+    'farmSupplyLost': farmSupplyLost,
+    'farmQualityPenalty': farmQualityPenalty,
   };
 
   factory SaveData.fromJson(Map<String, dynamic> j) {
@@ -140,6 +166,17 @@ class SaveData {
         0,
         ((j['gateSpits'] ?? j['farmSpits']) as num?)?.toInt() ?? oldReady,
       ),
+      researchedTraits: [
+        for (final id in (j['researchedTraits'] as List?) ?? const [])
+          if (id is String && geneTraits.any((t) => t.id == id)) id,
+      ],
+      activeCross: GeneCross.fromJson(j['activeCross']),
+      farmWarehouse: math.max(0, (j['farmWarehouse'] as num?)?.toInt() ?? 0),
+      truckProgress: (j['truckProgress'] as num?)?.toDouble() ?? 0,
+      farmMeatActive: j['farmMeatActive'] == true,
+      cutterFarmMeatActive: j['cutterFarmMeatActive'] == true,
+      farmSupplyLost: j['farmSupplyLost'] == true,
+      farmQualityPenalty: (j['farmQualityPenalty'] as num?)?.toDouble() ?? 0,
     );
   }
 }
