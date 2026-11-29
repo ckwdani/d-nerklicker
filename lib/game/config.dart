@@ -13,6 +13,8 @@
 ///   Restaurantkarte (ab fertig renovierter Bude)
 library;
 
+// NOTE: THIS VERSION IS THE MAIN IDEA WHEN merging branches. Those are the main visual ideas. Take some inspirations from others. But do not change the main visuals.
+
 import 'dart:math' as math;
 
 import 'config/game_config.dart';
