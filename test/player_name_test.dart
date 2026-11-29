@@ -36,7 +36,8 @@ void main() {
         satisfaction: 8.5,
         meatLeft: .4,
         stock: 2,
-        farms: [12.5, 180],
+        farmTimer: 12.5,
+        gateSpits: 1,
         spits: 3,
       );
       await store.save(data);

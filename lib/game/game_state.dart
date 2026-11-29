@@ -4,6 +4,9 @@ import 'dart:ui';
 
 import '../strings/feedback.dart';
 import 'config.dart';
+import 'config/herd_config.dart';
+import 'farm/herd.dart';
+import 'farm_gate.dart';
 
 export '../strings/money.dart' show formatEuro;
 
@@ -26,10 +29,11 @@ class ShopLayout {
     this.rt,
     this.rb,
     this.t,
-    this.counter,
-  );
+    this.counter, {
+    this.withCutter = false,
+  });
 
-  factory ShopLayout.fromSize(Size s) {
+  factory ShopLayout.fromSize(Size s, {bool withCutter = false}) {
     final wide = s.width >= 900;
     final header = wide
         ? (s.height * 0.195).clamp(110.0, 215.0)
@@ -46,15 +50,19 @@ class ShopLayout {
     final rt = math.min(stage.width * 0.19, stage.height * 0.24);
     return ShopLayout._(
       s,
-      stage.left + stage.width * 0.60,
+      stage.left + stage.width * (withCutter && !wide ? 0.64 : 0.60),
       stage.top + stage.height * 0.17,
       stage.top + stage.height * 0.74,
       rt,
       rt * 0.6842,
       0.10,
       stage.top + stage.height * 0.85 + 26,
+      withCutter: withCutter,
     );
   }
+
+  /// Steht hinten der Spieß des Geräts?
+  final bool withCutter;
 
   final Size size;
 
@@ -113,6 +121,121 @@ class ShopLayout {
 
   double rowY(int k, int rows) => top + (bot - top) * k / rows;
   double radiusAt(double y) => rt + (rb - rt) * (y - top) / (bot - top);
+
+  /// Lage des hinteren Spießes, den nur der Gerät bedient: kleiner, höher
+  /// (auf einer Wandkonsole) und links neben dem Hauptgrill.
+  late final ShopLayout backSpit = _backSpit();
+
+  ShopLayout _backSpit() {
+    final m = skewerZone.left;
+    var rt2 = rt * ((m - 44) / (2.3 * rt)).clamp(0.30, 0.55);
+    final gap = (0.12 * m).clamp(4.0, 56.0);
+    var cx2 = m - 1.15 * rt2 - gap;
+    // Schiene des Geräts darf nicht aus dem Bild ragen.
+    double rail(double cx, double r) =>
+        cx - 1.15 * r - 16 * (r / 60).clamp(0.55, 1.0);
+    double minRail(double r) => 17 * (r / 60).clamp(0.55, 1.0) + 6;
+    final short = minRail(rt2) - rail(cx2, rt2);
+    if (short > 0) {
+      final shift = math.min(short, gap - 4);
+      cx2 += shift;
+      while (rt2 > 8 && rail(cx2, rt2) < minRail(rt2)) {
+        rt2 *= 0.95;
+      }
+    }
+    final top2 = size.height * 0.35, bot2 = size.height * 0.60;
+    final caseBottom = bot2 + 0.55 * rt2;
+    final scale = (rt2 / 60).clamp(0.55, 1.0);
+    return ShopLayout._(
+      size,
+      cx2,
+      top2,
+      bot2,
+      rt2,
+      rt2 * 0.58,
+      t,
+      // trayY (= counter - 26) liegt auf dem Boden des hinteren Gehäuses.
+      caseBottom - 18 * scale + 26,
+    );
+  }
+
+  /// Gehäuse des hinteren Grills (enger als [skewerZone]).
+  Rect get backCase => Rect.fromLTRB(
+    cx - 1.15 * rt,
+    top - 0.5 * rt,
+    cx + 1.15 * rt,
+    bot + 0.55 * rt,
+  );
+
+  /// Skalierung der festen Pixelmaße des Geräts am hinteren Spieß.
+  double get cutterScale => (rt / 60).clamp(0.55, 1.0);
+
+  /// Schiene des Geräts links neben dem hinteren Gehäuse.
+  double get cutterRailX => backCase.left - 16 * cutterScale;
+}
+
+/// Zweiter Spieß im Hintergrund: Nur der Gerät schneidet hier, er nutzt
+/// sich ab und braucht dann einen neuen Spieß vom Lager oder aus dem Kauf.
+class CutterSpit {
+  CutterSpit({this.meatLeft = 1}) {
+    _startVisual(meatLeft);
+  }
+
+  /// Restfleisch: 1 = voll, 0 = leer.
+  double meatLeft;
+
+  /// Garzustand und Farbrauschen je Segment, wie beim Hauptspieß.
+  Float32List done = Float32List(0), noise = Float32List(0);
+
+  /// Eigene Drehung, leicht versetzt zum Hauptspieß.
+  double rot = math.pi * 0.7;
+
+  bool get empty => meatLeft <= 0;
+
+  double _shown = 0, _wearPerSecond = 0;
+  bool _pending = false;
+
+  /// Sichtbarer Radius-Faktor, der Abnutzung weich hinterherläuft.
+  double get shownMeatScale => _shown <= 0 ? 0 : 0.3 + 0.7 * _shown;
+
+  void _startVisual(double fill) {
+    _shown = fill;
+    _wearPerSecond = fill / GameState._minSpitSeconds;
+    _pending = false;
+  }
+
+  void build(int cols, int rows, math.Random rng) {
+    final n = cols * rows;
+    done = Float32List(n)..fillRange(0, n, 1);
+    final rowNoise = List.generate(rows, (_) => rng.nextDouble() * 2 - 1);
+    noise = Float32List(n);
+    for (var id = 0; id < n; id++) {
+      noise[id] =
+          rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
+    }
+  }
+
+  void refill() {
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    if (_shown <= 0) {
+      _startVisual(1);
+    } else {
+      _pending = true;
+    }
+  }
+
+  void reset() {
+    meatLeft = 1;
+    done.fillRange(0, done.length, 1);
+    _startVisual(1);
+  }
+
+  void updateVisual(double dt) {
+    final target = _pending ? 0.0 : meatLeft;
+    _shown = math.max(target, _shown - dt * _wearPerSecond);
+    if (_pending && _shown <= 0) _startVisual(empty ? 0 : 1);
+  }
 }
 
 /// Ein abgeschnittener Fleischspan: gekräuselte, unregelmäßige Form.
@@ -230,15 +353,66 @@ class GameState {
     this.satisfaction = 0,
     this.meatLeft = 1,
     this.stock = 0,
-    List<double>? farms,
+    int? farmAnimals,
+    this.farmTimer = 0,
     this.spits = 0,
+    double cutterMeatLeft = 1,
+    int gateSpits = 0,
+    int farmWarehouse = 0,
+    double truckProgress = 0,
+    bool farmMeatActive = false,
+    bool cutterFarmMeatActive = false,
+    bool farmSupplyLost = false,
+    double farmQualityPenalty = 0,
+    Map<String, double>? restaurants,
+    HerdConfig herdConfig = herdConfig,
+    Iterable<String> researchedTraits = const [],
+    GeneCross? activeCross,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
-       farms = [...?farms] {
+       researchedTraits = {
+         for (final id in researchedTraits)
+           if (geneTraits.any((t) => t.id == id)) id,
+       },
+       activeCross = activeCross,
+       _baseHerdConfig = herdConfig,
+       restaurants = {
+         for (final e in (restaurants ?? const <String, double>{}).entries)
+           if (siteById(e.key) != null) e.key: math.max(0.0, e.value),
+       },
+       cutterSpit = CutterSpit(meatLeft: cutterMeatLeft) {
+    _farmPopulation = math.max(0, farmAnimals ?? config.farmStartAnimals);
+    this.farmWarehouse = math.max(0, farmWarehouse);
+    this.truckProgress = truckProgress.clamp(0.0, 1.0);
+    _farmMeatActive = farmMeatActive;
+    _cutterFarmMeatActive = cutterFarmMeatActive;
+    _farmSupplyLost = farmSupplyLost;
+    _farmQualityPenalty = math.max(0.0, farmQualityPenalty);
+    if (!geneticsUnlocked(this.levels) ||
+        activeCross == null ||
+        !activeCross.traits.every(this.researchedTraits.contains) ||
+        ![activeCross.parentA, activeCross.parentB].every(
+          (id) =>
+              geneSpecies.take(config.animalTier + 1).any((s) => s.id == id),
+        )) {
+      this.activeCross = null;
+    }
+    config = _withGenes(config);
+    herd = Herd(config: herdConfig, random: rng);
+    _syncGeneHerd();
+    // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
+    // Startherde.
+    if (config.farmOwned) {
+      _farmPopulation = math.min(_farmPopulation, config.farmAnimalCapacity);
+      herd.capacity = math.min(config.farmAnimalCapacity, _drawnHerdLimit);
+      herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
+    }
     shownDoener = doener;
     _startSpitVisual(meatLeft);
     _buildGrid();
-    _syncFarms();
+    _syncFarm();
+    if (config.farmOwned) gate.restore(gateSpits);
+    _farmSupplyWasActive = farmQualityAvailable || farmSupplyLost;
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -247,6 +421,103 @@ class GameState {
 
   /// Gekaufte Upgrade-Stufen je Upgrade-ID.
   final Map<String, int> levels;
+
+  final Set<String> researchedTraits;
+  GeneCross? activeCross;
+  final HerdConfig _baseHerdConfig;
+
+  /// Erforschung wirkt unmittelbar; die aktive Zuchtlinie verstärkt nur
+  /// ihre ausgewählten Merkmale. Die Chimäre verdoppelt beide Wirkungen.
+  int geneStrength(String id) {
+    if (!geneticsUnlocked(levels) || !researchedTraits.contains(id)) return 0;
+    final rank = 1 + (activeCross?.traits.contains(id) == true ? 1 : 0);
+    if (id == 'chimaere') return rank;
+    return rank * (researchedTraits.contains('chimaere') ? 2 : 1);
+  }
+
+  bool canResearchTrait(String id) {
+    if (!geneticsUnlocked(levels) || researchedTraits.contains(id)) {
+      return false;
+    }
+    final traits = geneTraits.where((t) => t.id == id);
+    if (traits.isEmpty) return false;
+    final trait = traits.first;
+    return money >= trait.cost &&
+        trait.requires.every(researchedTraits.contains);
+  }
+
+  bool researchTrait(String id) {
+    if (!canResearchTrait(id)) return false;
+    money -= geneTrait(id).cost;
+    researchedTraits.add(id);
+    applyConfig(_withGenes(buildConfig(levels)));
+    onChanged?.call();
+    return true;
+  }
+
+  bool canCrossGenes(String parentA, String parentB, List<String> traits) {
+    if (!geneticsUnlocked(levels) ||
+        traits.length > GeneticsConfig.crossTraitSlots ||
+        traits.toSet().length != traits.length ||
+        !traits.every(researchedTraits.contains) ||
+        money < GeneticsConfig.crossCost(traits.length)) {
+      return false;
+    }
+    final available = geneSpecies.take(config.animalTier + 1).map((s) => s.id);
+    if (!available.contains(parentA) || !available.contains(parentB)) {
+      return false;
+    }
+    final current = activeCross;
+    return current == null ||
+        current.parentA != parentA ||
+        current.parentB != parentB ||
+        !current.traits.toSet().containsAll(traits) ||
+        current.traits.length != traits.length;
+  }
+
+  bool crossGenes(String parentA, String parentB, List<String> traits) {
+    if (!canCrossGenes(parentA, parentB, traits)) return false;
+    money -= GeneticsConfig.crossCost(traits.length);
+    activeCross = GeneCross(
+      parentA,
+      parentB,
+      List<String>.unmodifiable(traits),
+    );
+    applyConfig(_withGenes(buildConfig(levels)));
+    onChanged?.call();
+    return true;
+  }
+
+  GameConfig _withGenes(GameConfig base) => base.copyWith(
+    satisfactionGain:
+        base.satisfactionGain * (1 + 0.1 * geneStrength('marmorierung')),
+    wearPerFullCut:
+        base.wearPerFullCut /
+        (1 +
+            0.2 * geneStrength('doppelmuskel') +
+            0.1 * geneStrength('vielfrass')),
+    minDone: base.minDone * (1 - 0.05 * geneStrength('saftdruesen')),
+    cutterRawChance:
+        base.cutterRawChance *
+        (1 - 0.1 * geneStrength('saftdruesen')).clamp(0.0, 1.0),
+    priceFactor: base.priceFactor * (1 + 0.25 * geneStrength('goldfett')),
+    gateWalkSeconds:
+        base.gateWalkSeconds *
+        (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
+    gateSpitsPerAnimal: base.gateSpitsPerAnimal + geneStrength('riesenwuchs'),
+    farmInterval: base.farmInterval / math.pow(2, geneStrength('zeitraffer')),
+  );
+
+  void _syncGeneHerd() {
+    herd.config = _baseHerdConfig.copyWith(
+      growTime:
+          _baseHerdConfig.growTime *
+          (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
+    );
+    herd.loveChanceMultiplier = 1 + 0.5 * geneStrength('kuschelgen');
+    herd.extraBirths =
+        geneStrength('zwillinge') + 2 * geneStrength('drillinge');
+  }
 
   int doener;
   int total;
@@ -259,11 +530,23 @@ class GameState {
   double satisfaction;
 
   /// Zufriedenheit inklusive Upgrade-Bonus.
-  double get effectiveSatisfaction =>
-      math.max(0.0, satisfaction + config.satisfactionBonus);
+  double get effectiveSatisfaction => math.max(
+    0.0,
+    satisfaction +
+        config.satisfactionBonus +
+        15 * geneStrength('saftdruesen') -
+        (farmQualityAvailable
+            ? _farmQualityPenalty
+            : config.animalTier * animalSatisfaction +
+                  15 * geneStrength('saftdruesen') +
+                  _farmQualityPenalty),
+  );
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
+
+  /// Hinterer Spieß für den Gerät (nur sichtbar und aktiv, wenn gekauft).
+  final CutterSpit cutterSpit;
 
   static const _minSpitSeconds = 0.5;
   double _shownMeat = 0, _shownWearPerSecond = 0;
@@ -278,7 +561,6 @@ class GameState {
   }
 
   void _refillSpit() {
-    _cutterShavings.clear();
     meatLeft = 1;
     done.fillRange(0, done.length, 1);
     if (_shownMeat <= 0) {
@@ -304,8 +586,68 @@ class GameState {
   /// Fortschritt bis zum nächsten Verkauf in Sekunden.
   double saleProgress = 0;
 
-  /// Fortschritt je Farm in Sekunden, siehe [farmReady].
-  final List<double> farms;
+  /// Die Tiere auf der Farm: sie laufen herum, stoßen zusammen und bekommen
+  /// Nachwuchs (siehe `farm/herd.dart`).
+  late final Herd herd;
+
+  /// Tierbestand; oberhalb des Zeichenlimits läuft die Produktion aggregiert.
+  int get farmAnimals => _farmPopulation;
+  static const _drawnHerdLimit = 24;
+  late int _farmPopulation;
+
+  /// Fertige Farmspieße, die auf einen Truck warten.
+  late int farmWarehouse;
+  late double truckProgress;
+  bool _farmMeatActive = false;
+  bool _cutterFarmMeatActive = false;
+  bool _farmSupplyLost = false;
+  bool _farmSupplyWasActive = false;
+  double _farmQualityPenalty = 0;
+
+  bool get farmMeatActive => _farmMeatActive;
+  bool get cutterFarmMeatActive => _cutterFarmMeatActive;
+  bool get farmSupplyLost => _farmSupplyLost;
+  double get farmQualityPenalty => _farmQualityPenalty;
+
+  bool get farmQualityAvailable =>
+      spits > 0 ||
+      (_farmMeatActive && !spitEmpty) ||
+      (_cutterFarmMeatActive && !cutterSpit.empty);
+
+  void _syncFarmQuality() {
+    if (config.animalTier == 0) return;
+    if (!farmQualityAvailable && _farmSupplyWasActive) {
+      _farmSupplyLost = true;
+    } else if (farmQualityAvailable && _farmSupplyLost) {
+      // Wiederhergestellte Versorgung stellt den Fleischbonus wieder her,
+      // kostet aber dauerhaft 10 % der zuvor erreichten Zufriedenheit.
+      final restored =
+          satisfaction +
+          config.satisfactionBonus +
+          15 * geneStrength('saftdruesen') -
+          _farmQualityPenalty;
+      _farmQualityPenalty += math.max(0.0, restored) * 0.1;
+      _farmSupplyLost = false;
+    }
+    _farmSupplyWasActive = farmQualityAvailable;
+  }
+
+  /// Fortschritt bis zum nächsten Tier, das ins Tor läuft, in Sekunden.
+  double farmTimer;
+
+  /// Das Tor auf der Wiese: Tiere laufen hinein, Spieße kommen heraus.
+  final FarmGate gate = FarmGate();
+
+  /// Übergang bis zu den Geburten: Zeit bis zum nächsten neuen Tier.
+  double farmArrivalTimer = 0;
+
+  /// Gekaufte Filialen der Restaurantkarte: Standort-ID → Sekunden im Besitz.
+  final Map<String, double> restaurants;
+
+  /// Noch nicht ausgezahlter Filialgewinn (wird je
+  /// [branchPayoutInterval] in die Kasse gebucht).
+  double _branchPending = 0;
+  double _branchTimer = 0;
 
   /// Eingesammelte Dönerspieße auf Lager. Ersetzen einen leeren Spieß gratis.
   int spits;
@@ -390,6 +732,7 @@ class GameState {
       noise[id] =
           rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
     }
+    cutterSpit.build(cols, rows, rng);
   }
 
   /// Neue Werte übernehmen (z. B. nach einem Upgrade-Kauf).
@@ -399,9 +742,11 @@ class GameState {
         config.cutterInterval > 0) {
       cutterTimer = cutterTimer / config.cutterInterval * c.cutterInterval;
     }
+    final farmBought = c.farmOwned && !config.farmOwned;
     config = c;
+    _syncGeneHerd();
     if (rebuild) _buildGrid();
-    _syncFarms();
+    _syncFarm(farmBought: farmBought);
   }
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -426,7 +771,7 @@ class GameState {
     Offset contact,
   })
   cutterPose({bool? reduceMotion, double? phase}) {
-    final g = layout!;
+    final g = cutterLayout!;
     final height = g.bot - g.top;
     final top = g.top + height * .1;
     final bottom = g.bot - height * .1;
@@ -434,11 +779,11 @@ class GameState {
         ? 0.0
         : phase ?? cutterMotionPhase;
     final y = top + (bottom - top) * (1 - math.cos(motionPhase * tau)) / 2;
-    final railX = math.max(g.stageBounds.left + 12, g.skewerZone.left - 18);
+    final railX = g.cutterRailX;
     final radius = (height * .065).clamp(12.0, 25.0);
-    final edge = shownMeatScale == 0
+    final edge = cutterSpit.shownMeatScale == 0
         ? railX + radius * 2
-        : g.cx - g.radiusAt(y) * shownMeatScale * .87;
+        : g.cx - g.radiusAt(y) * cutterSpit.shownMeatScale * .87;
     final centre = Offset(edge - radius, y);
     return (
       top: top,
@@ -451,9 +796,9 @@ class GameState {
   }
 
   List<int> _cutterCells({double? phase, double? rotation}) {
-    final g = layout;
+    final g = cutterLayout;
     final pose = g == null ? null : cutterPose(phase: phase);
-    final surfaceRotation = rotation ?? rot;
+    final surfaceRotation = rotation ?? cutterSpit.rot;
     final row = g == null
         ? rows ~/ 2
         : ((pose!.contact.dy - g.top) / (g.bot - g.top) * rows).floor();
@@ -461,7 +806,7 @@ class GameState {
         ? 1
         : math.max(
             1,
-            ((pose!.radius + g.rt * shownMeatScale * g.t) /
+            ((pose!.radius + g.rt * cutterSpit.shownMeatScale * g.t) /
                     (g.bot - g.top) *
                     rows)
                 .ceil(),
@@ -480,7 +825,7 @@ class GameState {
           r++
         ) {
           final rowY = g.rowY(r, rows);
-          final radius = g.radiusAt(rowY) * shownMeatScale;
+          final radius = g.radiusAt(rowY) * cutterSpit.shownMeatScale;
           final y = rowY + radius * g.t * cosine;
           final x = g.cx + radius * sine;
           final dx = x - pose!.centre.dx, dy = y - pose.centre.dy;
@@ -501,6 +846,9 @@ class GameState {
           ((col + offset) % cols) * rows + r,
     ];
   }
+
+  /// Lage des hinteren Spießes für den aktuellen Bildschirm.
+  ShopLayout? get cutterLayout => layout?.backSpit;
 
   /// Ergebnis eines automatischen Schnitts.
   CutResult? lastCutterResult;
@@ -536,7 +884,7 @@ class GameState {
   /// Wahrscheinlichkeiten (zu wenig, normal, viel) für einen Wurf, wenn das
   /// Fleisch gar ist. Zu wenig liegt beim Wurf ganz unten, viel ganz oben.
   ({double short, double normal, double big}) cutterOdds() {
-    final remaining = meatLeft.clamp(0.0, 1.0);
+    final remaining = cutterSpit.meatLeft.clamp(0.0, 1.0);
     final short =
         (config.cutterShortChance +
                 (1 - config.cutterShortChance) * (1 - remaining) * 0.5)
@@ -553,7 +901,7 @@ class GameState {
 
   void _updateCutter(double dt) {
     final interval = config.cutterInterval;
-    if (!config.cutterOwned || spitEmpty || interval <= 0) {
+    if (!config.cutterOwned || cutterSpit.empty || interval <= 0) {
       cutterTimer = 0;
       cutterMotionPhase = 0;
       _cutterShavings.clear();
@@ -578,18 +926,18 @@ class GameState {
         final fraction = step / steps;
         for (final cell in _cutterCells(
           phase: previousPhase + travel * fraction,
-          rotation: rot - config.rotSpeed * dt * (1 - fraction),
+          rotation: cutterSpit.rot - config.rotSpeed * dt * (1 - fraction),
         )) {
           // Preserve pre-shave quality once per cell for the eventual portion.
-          _cutterShavings.putIfAbsent(cell, () => done[cell]);
-          done[cell] = 0;
+          _cutterShavings.putIfAbsent(cell, () => cutterSpit.done[cell]);
+          cutterSpit.done[cell] = 0;
         }
       }
     }
     cutterTimer += dt;
     final tolerance = interval * 1e-9;
     if (cutterTimer + tolerance < interval) return;
-    while (cutterTimer + tolerance >= interval && !spitEmpty) {
+    while (cutterTimer + tolerance >= interval && !cutterSpit.empty) {
       cutterTimer -= interval;
       final feedback = time >= _cutterFeedbackAt;
       if (feedback) _cutterFeedbackAt = time + 0.25;
@@ -603,14 +951,14 @@ class GameState {
       );
       _cutterShavings.clear();
     }
-    cutterTimer = spitEmpty ? 0 : math.max(0.0, cutterTimer);
+    cutterTimer = cutterSpit.empty ? 0 : math.max(0.0, cutterTimer);
     onChanged?.call();
   }
 
   /// Ein automatischer Schnitt. [rawRoll] und [sizeRoll] (0..1) sind für
   /// Tests, sonst wird gewürfelt.
   CutResult autoCut({double? rawRoll, double? sizeRoll}) {
-    if (spitEmpty) return CutResult.missed;
+    if (cutterSpit.empty) return CutResult.missed;
     final result = _autoCut(
       rawRoll ?? rng.nextDouble(),
       sizeRoll ?? rng.nextDouble(),
@@ -626,12 +974,13 @@ class GameState {
     bool feedback, {
     ({double rawChance, double cookedMean})? sampledDoneness,
   }) {
-    final l = layout;
+    final l = cutterLayout;
     final contact = l == null ? Offset.zero : cutterPose().contact;
     final x = contact.dx, y = contact.dy;
     final cells = _cutterCells();
     final doneness =
-        sampledDoneness ?? _cutterDoneness(cells.map((cell) => done[cell]));
+        sampledDoneness ??
+        _cutterDoneness(cells.map((cell) => cutterSpit.done[cell]));
     CutResult result;
     PortionOutcome outcome;
     final odds = cutterOdds();
@@ -672,9 +1021,13 @@ class GameState {
       _cutterFlyer = flyer;
       flyers.add(flyer);
     }
-    meatLeft = math.max(0.0, meatLeft - config.wearPerFullCut * portion);
+    final spit = cutterSpit;
+    spit.meatLeft = math.max(
+      0.0,
+      spit.meatLeft - config.wearPerFullCut * config.cutterWearFactor * portion,
+    );
     for (final cell in cells) {
-      done[cell] = 0;
+      spit.done[cell] = 0;
     }
     if (feedback) _showFloat(FloatText(text, x, y, color));
     lastCutterResult = result;
@@ -686,60 +1039,289 @@ class GameState {
   // ---------- Einkäufer ----------
 
   void _updateBuyer() {
-    if (!config.autoRestock || !spitEmpty) return;
-    var restocked = useStoredSpit();
-    if (!restocked && money >= config.newSpitCost) {
-      buyNewSpit();
-      restocked = true;
+    if (!config.autoRestock) return;
+    // Erst der Hauptspieß, dann der Spieß des Geräts.
+    if (spitEmpty) {
+      var restocked = useStoredSpit();
+      if (!restocked && money >= config.newSpitCost) {
+        buyNewSpit();
+        restocked = true;
+      }
+      if (restocked) {
+        final l = layout;
+        _showFloat(
+          FloatText(
+            FeedbackText.restocked,
+            l?.cx ?? 0,
+            l?.top ?? 0,
+            const Color(0xFFB8F08F),
+          ),
+        );
+      }
     }
-    if (restocked) {
-      final l = layout;
-      _showFloat(
-        FloatText(
-          FeedbackText.restocked,
-          l?.cx ?? 0,
-          l?.top ?? 0,
-          const Color(0xFFB8F08F),
-        ),
-      );
+    if (config.cutterOwned && cutterSpit.empty) {
+      var restocked = useStoredCutterSpit();
+      if (!restocked && money >= config.newSpitCost) {
+        buyCutterSpit();
+        restocked = true;
+      }
+      if (restocked) {
+        final l = cutterLayout;
+        _showFloat(
+          FloatText(
+            FeedbackText.restocked,
+            l?.cx ?? 0,
+            l?.top ?? 0,
+            const Color(0xFFB8F08F),
+          ),
+        );
+      }
     }
   }
 
-  // ---------- Farms ----------
+  // ---------- Spieß des Geräts ----------
 
-  /// Liste der Farms an [GameConfig.farmCount] anpassen.
-  void _syncFarms() {
-    final n = config.farmCount.clamp(0, config.maxFarms);
-    while (farms.length < n) {
-      farms.add(0);
+  /// Braucht der Gerät einen neuen Spieß?
+  bool get cutterSpitEmpty => config.cutterOwned && cutterSpit.empty;
+
+  /// Leeren Spieß des Geräts durch einen Spieß vom Lager ersetzen.
+  bool useStoredCutterSpit() {
+    if (spits <= 0 || !cutterSpit.empty) return false;
+    spits--;
+    cutterSpit.refill();
+    _cutterShavings.clear();
+    _cutterFarmMeatActive = true;
+    _syncFarmQuality();
+    onChanged?.call();
+    return true;
+  }
+
+  /// Neuen Spieß für den Gerät kaufen. Wie beim Hauptspieß geht bei zu
+  /// wenig Geld die ganze Kasse drauf.
+  void buyCutterSpit() {
+    money = math.max(0.0, money - config.newSpitCost);
+    cutterSpit.refill();
+    _cutterShavings.clear();
+    _cutterFarmMeatActive = false;
+    _syncFarmQuality();
+    onChanged?.call();
+  }
+
+  // ---------- Farm ----------
+
+  /// Tierzahl an die Farm anpassen: beim Kauf die Startherde, danach nie
+  /// mehr als die Kapazität.
+  void _syncFarm({bool farmBought = false}) {
+    herd.capacity = config.farmOwned
+        ? math.min(config.farmAnimalCapacity, _drawnHerdLimit)
+        : 0;
+    if (!config.farmOwned) {
+      herd.clear();
+      _farmPopulation = 0;
+      farmTimer = 0;
+      farmWarehouse = 0;
+      gate.clear();
+      return;
     }
-    if (farms.length > n) farms.removeRange(n, farms.length);
-  }
-
-  void _updateFarms(double dt) {
-    final cap = config.farmInterval * config.farmCapacity;
-    for (var i = 0; i < farms.length; i++) {
-      farms[i] = math.min(cap, farms[i] + dt);
+    if (farmBought && _farmPopulation <= 0) {
+      _farmPopulation = config.farmStartAnimals;
     }
+    _farmPopulation = math.min(_farmPopulation, config.farmAnimalCapacity);
+    herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
   }
 
-  /// Fertige Spieße auf Farm [i].
-  int farmReady(int i) => (farms[i] / config.farmInterval + 1e-9).floor();
+  /// Freie Plätze für neue Tiere.
+  int get farmFreeSlots => math.max(0, config.farmAnimalCapacity - farmAnimals);
 
-  /// Fortschritt zum nächsten Spieß auf Farm [i] (0..1), 1 wenn sie voll ist.
-  double farmProgress(int i) {
-    if (farmReady(i) >= config.farmCapacity) return 1;
-    return (farms[i] % config.farmInterval) / config.farmInterval;
+  /// Neue Tiere auf die Farm setzen (z. B. Geburten). Gibt zurück, wie
+  /// viele Platz hatten.
+  int addFarmAnimals(int n) {
+    if (!config.farmOwned || n <= 0) return 0;
+    final added = math.min(n, farmFreeSlots);
+    _farmPopulation += added;
+    herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
+    if (added > 0) onChanged?.call();
+    return added;
   }
 
-  /// Farm anklicken: fertige Spieße einsammeln. Gibt die Anzahl zurück.
-  int collectFarm(int i) {
-    if (i < 0 || i >= farms.length) return 0;
-    final n = farmReady(i);
+  /// Tiere von der Farm nehmen (z. B. wenn sie ins Tor laufen). Gibt
+  /// zurück, wie viele es wirklich waren.
+  int removeFarmAnimals(int n) {
     if (n <= 0) return 0;
-    farms[i] -= n * config.farmInterval;
-    if (farms[i] < 0) farms[i] = 0;
+    final removed = math.min(n, _farmPopulation);
+    _farmPopulation -= removed;
+    herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
+    if (removed > 0) onChanged?.call();
+    return removed;
+  }
+
+  /// So viele Sekunden braucht die Farm mit der aktuellen Herde, bis ein
+  /// Tier ins Tor läuft. Unendlich ohne Tiere.
+  double get farmSpitInterval => farmAnimals <= 0
+      ? double.infinity
+      : math.max(
+          1e-9,
+          config.farmInterval * config.farmBaseAnimals / farmAnimals,
+        );
+
+  void _updateFarm(double dt) {
+    if (!config.farmOwned) return;
+    // Die Herde läuft herum, stößt zusammen und bekommt Nachwuchs.
+    herd.capacity = math.min(config.farmAnimalCapacity, _drawnHerdLimit);
+    final born = herd.births;
+    herd.update(dt);
+    if (herd.births != born) {
+      _farmPopulation += herd.births - born;
+      onChanged?.call();
+    }
+    if (_farmPopulation >= _drawnHerdLimit && farmFreeSlots > 0) {
+      // Große Herden wachsen rechnerisch: nur die ersten 24 Tiere laufen
+      // sichtbar herum, unabhängig von Zahl der Ausbaustufen.
+      _virtualBirths += dt * _farmPopulation / herd.config.growTime;
+      final grown = math.min(_virtualBirths.floor(), farmFreeSlots);
+      _virtualBirths -= grown;
+      _farmPopulation += grown;
+      if (grown > 0) onChanged?.call();
+    }
+    // Zu wenige Tiere, um sich zu vermehren: ab und zu kommt eins dazu.
+    final arrival = config.farmAnimalArrivalInterval;
+    if (arrival > 0 &&
+        farmFreeSlots > 0 &&
+        farmAnimals < config.farmStartAnimals) {
+      farmArrivalTimer += dt;
+      if (farmArrivalTimer >= arrival) {
+        farmArrivalTimer -= arrival;
+        addFarmAnimals(1);
+      }
+    } else {
+      farmArrivalTimer = 0;
+    }
+    // Nach einiger Zeit läuft ein Tier ins Tor, wenn am Ausgang noch Platz
+    // ist. Sonst wartet es, bis man Spieße einsammelt.
+    final interval = farmSpitInterval;
+    if (!interval.isInfinite &&
+        config.truckLevel > 0 &&
+        farmAnimals >= _drawnHerdLimit) {
+      farmTimer += dt;
+      final produced = math.min(
+        math.max(0, farmAnimals - config.farmStartAnimals),
+        (farmTimer / interval).floor(),
+      );
+      if (produced > 0) {
+        farmTimer -= produced * interval;
+        farmWarehouse += produced * config.gateSpitsPerAnimal;
+        // Bei industriellen Farmen wächst Nachwuchs aggregiert nach. Ohne
+        // freie Plätze (oder Zuchttiere) kann die Produktion nicht steigen.
+        _farmPopulation -= produced;
+        _virtualBirths += produced;
+        final grown = math.min(_virtualBirths.floor(), farmFreeSlots);
+        _virtualBirths -= grown;
+        _farmPopulation += grown;
+        herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
+        onChanged?.call();
+      }
+      farmTimer = math.min(farmTimer, interval);
+    } else if (!interval.isInfinite) {
+      farmTimer = math.min(interval, farmTimer + dt);
+      // Die letzten farmStartAnimals Tiere bleiben als Zuchttiere da.
+      if (farmTimer >= interval - 1e-9 &&
+          gate.hasRoom(config) &&
+          farmAnimals > config.farmStartAnimals) {
+        final a = herd.takeAnimal();
+        if (a != null) {
+          _farmPopulation--;
+          farmTimer = 0;
+          onChanged?.call();
+          // Das Tier läuft von seinem Platz im Gehege los.
+          gate.send(
+            fromX: penLeftFraction + penWidthFraction * a.x / herd.aspect,
+            fromY: 0,
+          );
+        }
+      }
+    }
+    final before = gate.output.length;
+    gate.update(dt, config);
+    if ((config.truckLevel > 0 || geneStrength('herdentrieb') > 0) &&
+        gate.output.isNotEmpty) {
+      final collected = gate.takeAll();
+      if (config.truckLevel > 0) {
+        farmWarehouse += collected;
+      } else {
+        spits += collected;
+        _syncFarmQuality();
+      }
+      onChanged?.call();
+    }
+    // Ein neuer Spieß am Tor: Farm-Knopf leuchtet, Spielstand speichern.
+    if (gate.output.length > before) onChanged?.call();
+    _updateTrucks(dt);
+  }
+
+  double _virtualBirths = 0;
+  double _truckSaveTimer = 0;
+
+  void _updateTrucks(double dt) {
+    if (config.truckLevel == 0 || dt <= 0) return;
+    final cost = config.truckCostPerSecond * dt;
+    if (money < cost) {
+      final hadMoney = money > 0;
+      money = 0;
+      truckProgress = 0;
+      if (hadMoney) onChanged?.call();
+      return;
+    }
+    money -= cost;
+    _truckSaveTimer += dt;
+    if (_truckSaveTimer >= 1) {
+      _truckSaveTimer = 0;
+      onChanged?.call();
+    }
+    truckProgress += dt * config.truckSpitsPerSecond;
+    final slots = truckProgress.floor();
+    final delivered = math.min(farmWarehouse, slots);
+    truckProgress -= slots;
+    if (delivered > 0) {
+      farmWarehouse -= delivered;
+      spits += delivered;
+      _syncFarmQuality();
+      onChanged?.call();
+    }
+  }
+
+  /// Fortschritt zum nächsten Tier fürs Tor (0..1), 0 ohne Tiere.
+  double get farmProgress {
+    final interval = farmSpitInterval;
+    if (interval.isInfinite) return 0;
+    return (farmTimer / interval).clamp(0.0, 1.0);
+  }
+
+  /// Wartet die Farm, weil der Ausgang am Tor voll ist?
+  bool get farmWaiting =>
+      config.truckLevel == 0 &&
+      farmAnimals > 0 &&
+      farmProgress >= 1 - 1e-9 &&
+      !gate.hasRoom(config);
+
+  /// Liegen am Tor Spieße zum Einsammeln?
+  bool get gateHasSpits => gate.output.isNotEmpty;
+
+  /// Spieß [id] am Ausgang des Tors einsammeln. Gibt die Anzahl zurück.
+  int collectGateSpit(int id) {
+    final n = gate.take(id);
+    if (n <= 0) return 0;
     spits += n;
+    _syncFarmQuality();
+    onChanged?.call();
+    return n;
+  }
+
+  /// Alle Spieße am Tor einsammeln.
+  int collectAllGateSpits() {
+    final n = gate.takeAll();
+    if (n <= 0) return 0;
+    spits += n;
+    _syncFarmQuality();
     onChanged?.call();
     return n;
   }
@@ -749,8 +1331,65 @@ class GameState {
     if (spits <= 0 || !spitEmpty) return false;
     spits--;
     _refillSpit();
+    _farmMeatActive = true;
+    _syncFarmQuality();
     onChanged?.call();
     return true;
+  }
+
+  // ---------- Restaurant-Kette ----------
+
+  bool ownsSite(String id) => restaurants.containsKey(id);
+
+  /// Gewinn pro Sekunde der Filiale [site] gerade jetzt.
+  double siteIncome(RestaurantSite site, {double? age}) => site.incomeAt(
+    age ?? restaurants[site.id] ?? 0,
+    incomeFactor: config.branchIncomeFactor,
+    rampFactor: config.branchRampFactor,
+  );
+
+  /// Summe aller Filialen in Euro pro Sekunde (kann negativ sein).
+  double get branchIncome {
+    var sum = 0.0;
+    for (final e in restaurants.entries) {
+      final site = siteById(e.key);
+      if (site != null) sum += siteIncome(site, age: e.value);
+    }
+    return sum;
+  }
+
+  bool canBuySite(RestaurantSite site) =>
+      config.chainOwned && !ownsSite(site.id) && money >= site.cost;
+
+  /// Filiale kaufen. Gibt false zurück, wenn das nicht geht.
+  bool buySite(String id) {
+    final site = siteById(id);
+    if (site == null || !canBuySite(site)) return false;
+    money -= site.cost;
+    restaurants[id] = 0;
+    onChanged?.call();
+    return true;
+  }
+
+  void _updateBranches(double dt) {
+    if (restaurants.isEmpty || !config.chainOwned) return;
+    for (final id in restaurants.keys.toList()) {
+      final site = siteById(id)!;
+      final age = restaurants[id]!;
+      // Mittelwert über den Schritt, damit die Anlaufkurve exakt aufgeht.
+      _branchPending +=
+          (siteIncome(site, age: age) + siteIncome(site, age: age + dt)) /
+          2 *
+          dt;
+      restaurants[id] = age + dt;
+    }
+    _branchTimer += dt;
+    if (_branchTimer < branchPayoutInterval) return;
+    _branchTimer = 0;
+    // Verluste können die Kasse leeren, aber nie ins Minus drücken.
+    money = math.max(0.0, money + _branchPending);
+    _branchPending = 0;
+    onChanged?.call();
   }
 
   void reset() {
@@ -771,8 +1410,27 @@ class GameState {
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
     levels.clear();
-    farms.clear();
+    researchedTraits.clear();
+    activeCross = null;
+    restaurants.clear();
+    _branchPending = 0;
+    _branchTimer = 0;
+    farmTimer = 0;
+    farmWarehouse = 0;
+    truckProgress = 0;
+    _virtualBirths = 0;
+    _truckSaveTimer = 0;
+    _farmPopulation = 0;
+    _farmMeatActive = false;
+    _cutterFarmMeatActive = false;
+    _farmSupplyLost = false;
+    _farmSupplyWasActive = false;
+    _farmQualityPenalty = 0;
+    gate.clear();
+    herd.clear();
+    farmArrivalTimer = 0;
     spits = 0;
+    cutterSpit.reset();
     cutterTimer = 0;
     cutterMotionPhase = 0;
     _cutterFeedbackAt = 0;
@@ -788,12 +1446,19 @@ class GameState {
     time += dt;
     rot = (rot + config.rotSpeed * dt) % tau;
     cook(dt);
+    if (config.cutterOwned) {
+      cutterSpit.rot = (cutterSpit.rot + config.rotSpeed * dt) % tau;
+      _cookGrid(cutterSpit.done, cutterSpit.rot, dt);
+    }
     _updateEffects(dt);
     _updateSales(dt);
-    _updateFarms(dt);
+    _updateFarm(dt);
+    _updateBranches(dt);
     _updateCutter(dt);
     _updateSpitVisual(dt);
+    cutterSpit.updateVisual(dt);
     _updateBuyer();
+    _syncFarmQuality();
     if (!reduceMotion) {
       if (flicker > 0) {
         flicker -= dt;
@@ -806,7 +1471,9 @@ class GameState {
   }
 
   /// Der Grill sitzt hinter dem Spieß: Segmente auf der Rückseite garen.
-  void cook(double dt) {
+  void cook(double dt) => _cookGrid(done, rot, dt);
+
+  void _cookGrid(Float32List done, double rot, double dt) {
     final step = tau / cols;
     for (var j = 0; j < cols; j++) {
       final heat = math.max(
@@ -1244,16 +1911,26 @@ class GameState {
       d += config.wellDoneBonus;
     }
     // Upgrades können positive Effekte verstärken.
-    return d > 0 ? d * config.satisfactionGain : d;
+    final gain = farmQualityAvailable || config.animalTier == 0
+        ? config.satisfactionGain
+        : config.satisfactionGain /
+              ((1 + animalGainPerLevel * config.animalTier) *
+                  (1 + 0.1 * geneStrength('marmorierung')));
+    return d > 0 ? d * gain : d;
   }
 
   /// Erlös für einen Dürüm. Hängt nur an der aktuellen Zufriedenheit und
   /// steigt mit ihr immer weiter: 0 → 3 €, 200 → 7,50 €.
   double salePrice() {
+    final farmPriceFactor = farmQualityAvailable || config.animalTier == 0
+        ? 1.0
+        : (1 + animalPricePerLevel * config.animalTier) *
+              (1 + 0.25 * geneStrength('goldfett'));
     final p =
         (config.basePrice +
             config.pricePerSatisfaction * effectiveSatisfaction) *
-        config.priceFactor;
+        config.priceFactor /
+        farmPriceFactor;
     return (p * 100).roundToDouble() / 100;
   }
 
@@ -1273,7 +1950,8 @@ class GameState {
     if (u == null || !canBuyUpgrade(u)) return false;
     money -= u.nextCost(levelOf(id));
     levels[id] = levelOf(id) + 1;
-    applyConfig(buildConfig(levels));
+    applyConfig(_withGenes(buildConfig(levels)));
+    _syncFarmQuality();
     onChanged?.call();
     return true;
   }
@@ -1283,6 +1961,8 @@ class GameState {
   void buyNewSpit() {
     money = math.max(0.0, money - config.newSpitCost);
     _refillSpit();
+    _farmMeatActive = false;
+    _syncFarmQuality();
     onChanged?.call();
   }
 

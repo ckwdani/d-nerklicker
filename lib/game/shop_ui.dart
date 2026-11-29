@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../strings/upgrade_panel.dart';
 import 'config.dart';
 import 'game_state.dart';
+import 'genetics_lab.dart';
 import 'shop_art.dart';
 
 const shopBlue = Color(0xFF083273);
@@ -438,11 +439,13 @@ class ShopUpgradeBoard extends StatelessWidget {
     required this.onBuy,
     this.onClose,
     this.farmMode = false,
+    this.chainMode = false,
   });
   final GameState game;
   final ValueChanged<String> onBuy;
   final VoidCallback? onClose;
   final bool farmMode;
+  final bool chainMode;
 
   static const _pictures = {
     'drehung': 'upgrade_rotation.png',
@@ -460,7 +463,8 @@ class ShopUpgradeBoard extends StatelessWidget {
     final next = upgrade.effect(
       buildConfig({...game.levels, upgrade.id: level + 1}),
     );
-    final picture = upgrade.id == 'zutaten'
+    final picture =
+        upgrade.id == 'zutaten' && level < ShopArt.ingredientNames.length
         ? 'upgrade_ingredient_${ShopArt.ingredientNames[level.clamp(0, ShopArt.ingredientNames.length - 1)]}.png'
         : _pictures[upgrade.id];
     return Container(
@@ -657,6 +661,8 @@ class ShopUpgradeBoard extends StatelessWidget {
                   child: Text(
                     farmMode
                         ? UpgradePanelStrings.farmTitle
+                        : chainMode
+                        ? UpgradePanelStrings.chainTitle
                         : UpgradePanelStrings.title,
                     style: TextStyle(
                       fontSize: farmMode ? 28 : 40,
@@ -687,11 +693,15 @@ class ShopUpgradeBoard extends StatelessWidget {
                     for (final upgrade
                         in farmMode
                             ? farmUpgrades
+                            : chainMode
+                            ? chainUpgrades
                             : [
                                 ...upgrades,
                                 if (nextTierUnlocked(game.levels))
                                   ...tierTwoUpgrades,
                                 if (hasFarmland(game.levels)) ...profiUpgrades,
+                                if (chainUnlocked(game.levels))
+                                  ...chainUpgrades,
                               ]) ...[
                       if (upgrade == profiUpgrades.first)
                         const Padding(
@@ -734,12 +744,17 @@ class ShopUpgradeBoard extends StatelessWidget {
                           ],
                         ),
                     ],
+                    if (farmMode)
+                      GeneticsEntryCard(
+                        levels: game.levels,
+                        onOpen: () => openGeneticsLab(context, game: game),
+                      ),
                   ],
                 ),
               ),
             ),
           ),
-          if (!farmMode)
+          if (!farmMode && !chainMode)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
               child: Text(

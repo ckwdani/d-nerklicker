@@ -2,12 +2,20 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:doenerklicker/game/config.dart';
+import 'package:doenerklicker/game/config/herd_config.dart';
 import 'package:doenerklicker/game/game_state.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-GameState newGame() {
-  final g = GameState(random: math.Random(1));
+/// Herde ohne Liebe: keine zufälligen Geburten in Tests, die Spieße zählen.
+const noLove = HerdConfig(loveChance: 0);
+
+GameState newGame({int gateSpits = 0, HerdConfig herd = herdConfig}) {
+  final g = GameState(
+    random: math.Random(1),
+    gateSpits: gateSpits,
+    herdConfig: herd,
+  );
   g.layout = ShopLayout.fromSize(const Size(400, 850));
   return g;
 }
@@ -39,13 +47,13 @@ void main() {
         final outcomes = <PortionOutcome>[];
         g.onPortionOutcome = outcomes.add;
         expect(g.autoCut(rawRoll: 1, sizeRoll: .5), CutResult.scored);
-        g.done.fillRange(0, g.done.length, 1);
+        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
         expect(g.autoCut(rawRoll: 1, sizeRoll: 1), CutResult.scored);
-        g.done.fillRange(0, g.done.length, 1);
+        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
         expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.scored);
-        g.done.fillRange(0, g.done.length, 0);
+        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 0);
         expect(g.autoCut(rawRoll: 0, sizeRoll: .5), CutResult.tooRaw);
-        g.meatLeft = 0;
+        g.cutterSpit.meatLeft = 0;
         expect(g.autoCut(rawRoll: 1, sizeRoll: .5), CutResult.missed);
         expect(outcomes, [
           PortionOutcome.fresh,
@@ -499,36 +507,183 @@ void main() {
     expect(baseConfig.knifeWidthPerLevel, 0.04);
   });
 
-  test('Farmland gibt eine Farm, die alle 3 min einen Spieß liefert', () {
-    final g = newGame();
+  test('Farmland gibt eine Farm, die Grundherde schickt alle 3 min ein Tier '
+      'ins Tor', () {
+    final g = newGame(herd: noLove);
     g.money = 1e9;
     expect(g.buyUpgrade('farmland'), isFalse);
-    expect(g.buyUpgrade('farm'), isFalse);
+    expect(g.buyUpgrade(housingUpgradeId), isFalse);
     for (final u in upgrades) {
       g.levels[u.id] = nextTierUnlockLevel;
     }
     expect(g.buyUpgrade('farmland'), isTrue);
     expect(g.buyUpgrade('farmland'), isFalse);
-    expect(g.farms, hasLength(1));
+    expect(g.config.farmOwned, isTrue);
+    expect(g.farmAnimals, baseConfig.farmStartAnimals);
+    expect(g.herd.capacity, g.config.farmAnimalCapacity);
     expect(baseConfig.farmInterval, 180);
+    // Für den Test feste Grundherde, ohne zulaufende Tiere.
+    g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
+    g.addFarmAnimals(baseConfig.farmBaseAnimals);
+    expect(g.farmAnimals, baseConfig.farmBaseAnimals);
     for (var t = 0; t < 179; t++) {
       g.update(1);
     }
-    expect(g.farmReady(0), 0);
-    expect(g.collectFarm(0), 0);
+    expect(g.gate.walkers, isEmpty);
     g.update(1);
-    expect(g.farmReady(0), 1);
-    // Die Farm hält nur einen Spieß, bis man ihn abholt.
-    for (var t = 0; t < 400; t++) {
+    // Ein Tier verlässt die Herde und läuft los, die Farm fängt von vorn an.
+    expect(g.gate.walkers, hasLength(1));
+    expect(g.farmAnimals, baseConfig.farmBaseAnimals - 1);
+    expect(g.farmProgress, 0);
+    final c = g.config;
+    for (var t = 0; t < c.gateWalkSeconds + c.gateProcessSeconds; t++) {
       g.update(1);
     }
-    expect(g.collectFarm(0), 1);
+    expect(g.gate.output, hasLength(c.gateSpitsPerAnimal));
+    expect(g.gateHasSpits, isTrue);
+    expect(g.spits, 0);
+    final id = g.gate.output.first.id;
+    expect(g.collectGateSpit(id), 1);
+    expect(g.collectGateSpit(id), 0);
     expect(g.spits, 1);
-    expect(g.farmProgress(0), 0);
-    expect(g.buyUpgrade('farm'), isTrue);
-    expect(g.farms, hasLength(2));
     expect(g.buyUpgrade('farmbesser'), isTrue);
     expect(g.config.farmInterval, closeTo(180 / 1.25, 1e-9));
+    expect(g.config.farmSpeedLevel, 1);
+  });
+
+  test('Die letzten Tiere bleiben als Zuchttiere auf der Farm', () {
+    final g = newGame(herd: noLove)..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
+    for (var t = 0; t < 3000; t++) {
+      g.update(1);
+    }
+    expect(g.farmAnimals, g.config.farmStartAnimals);
+    expect(g.gate.walkers, isEmpty);
+  });
+
+  test('Ist der Ausgang am Tor voll, warten die Tiere', () {
+    final g = newGame(herd: noLove)..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    g.applyConfig(
+      g.config.copyWith(
+        housingLevel: 5,
+        farmInterval: 1,
+        farmAnimalArrivalInterval: 0,
+        gateWalkSeconds: 1,
+        gateProcessSeconds: 1,
+        gateOutputCapacity: 3,
+      ),
+    );
+    g.addFarmAnimals(20);
+    for (var t = 0; t < 40; t++) {
+      g.update(0.5);
+    }
+    expect(g.gate.output, hasLength(3));
+    expect(g.gate.walkers, isEmpty);
+    expect(g.farmWaiting, isTrue);
+    expect(g.collectAllGateSpits(), 3);
+    expect(g.spits, 3);
+    g.update(0.5);
+    expect(g.gate.walkers, hasLength(1));
+    expect(g.farmWaiting, isFalse);
+  });
+
+  test('Spieße am Tor überstehen Speichern und Laden', () {
+    final g = GameState(
+      config: baseConfig.copyWith(farmOwned: true),
+      gateSpits: 2,
+    );
+    expect(g.gate.output, hasLength(2));
+    expect(g.gate.pending(g.config), 2);
+    g.gate.send();
+    expect(g.gate.pending(g.config), 2 + g.config.gateSpitsPerAnimal);
+    g.reset();
+    expect(g.gate.pending(g.config), 0);
+  });
+
+  test('Geburten füllen die Farm, nie über die Kapazität', () {
+    final g = newGame(herd: const HerdConfig(loveChance: 1))..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    // Keine Tiere ins Tor, damit nur Geburten zählen.
+    g.applyConfig(
+      g.config.copyWith(farmAnimalArrivalInterval: 0, farmInterval: 1e9),
+    );
+    for (var t = 0; t < 6000 && g.herd.births == 0; t++) {
+      g.update(0.05);
+    }
+    expect(g.herd.births, greaterThan(0));
+    expect(g.farmAnimals, greaterThan(g.config.farmStartAnimals));
+    expect(g.farmAnimals, lessThanOrEqualTo(g.config.farmAnimalCapacity));
+  });
+
+  test('Behausungen erhöhen die Tierkapazität', () {
+    final g = newGame()..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    final c0 = g.config;
+    expect(c0.housingCount, 1);
+    expect(c0.farmAnimalCapacity, c0.farmBaseAnimals);
+    expect(g.addFarmAnimals(100), c0.farmBaseAnimals - c0.farmStartAnimals);
+    expect(g.farmFreeSlots, 0);
+    expect(g.buyUpgrade(housingUpgradeId), isTrue);
+    expect(g.config.housingLevel, 1);
+    expect(g.config.housingCount, 2);
+    expect(
+      g.config.farmAnimalCapacity,
+      c0.farmBaseAnimals + c0.farmAnimalsPerHousing,
+    );
+    expect(g.farmFreeSlots, c0.farmAnimalsPerHousing);
+    expect(g.removeFarmAnimals(3), 3);
+    expect(g.removeFarmAnimals(1000), g.config.farmAnimalCapacity - 4 - 3);
+    expect(g.farmAnimals, 0);
+    // Ohne Tiere läuft keins ins Tor.
+    g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
+    g.update(1000);
+    expect(g.gate.walkers, isEmpty);
+    expect(g.gate.output, isEmpty);
+  });
+
+  test('Zu wenige Tiere zum Vermehren: es laufen welche zu', () {
+    final g = newGame(herd: noLove)..money = 1e9;
+    for (final u in upgrades) {
+      g.levels[u.id] = nextTierUnlockLevel;
+    }
+    g.buyUpgrade('farmland');
+    g.removeFarmAnimals(100);
+    expect(g.farmAnimals, 0);
+    final every = g.config.farmAnimalArrivalInterval;
+    g.update(every + 0.01);
+    expect(g.farmAnimals, 1);
+    for (var t = 0; t < 100; t++) {
+      g.update(every);
+    }
+    // Danach sorgen Geburten für Nachschub.
+    expect(g.farmAnimals, g.config.farmStartAnimals);
+  });
+
+  test('Optikstufe der Farm folgt der Produktivität', () {
+    const c = GameConfig(farmIndustryThresholds: [0, 3, 6, 10, 15]);
+    expect(c.farmIndustryStage, 0);
+    expect(c.copyWith(housingLevel: 2).farmIndustryStage, 0);
+    expect(c.copyWith(housingLevel: 2, farmSpeedLevel: 1).farmIndustryStage, 1);
+    expect(c.copyWith(housingLevel: 6).farmIndustryStage, 2);
+    expect(c.copyWith(housingLevel: 5, farmSpeedLevel: 5).farmIndustryStage, 3);
+    expect(
+      c.copyWith(housingLevel: 11, farmSpeedLevel: 9).farmIndustryStage,
+      4,
+    );
   });
 
   test('Spieß vom Lager ersetzt einen leeren Spieß gratis', () {
@@ -608,7 +763,8 @@ void main() {
       expect(g.buyUpgrade('zutaten'), isTrue);
     }
     expect(g.config.ingredients, ingredientNames.length);
-    expect(g.config.satisfactionGain, closeTo(1.6, 1e-12));
+    expect(ingredientNames.length, 12);
+    expect(g.config.satisfactionGain, closeTo(2.2, 1e-12));
     expect(g.buyUpgrade('zutaten'), isFalse);
     expect(ingredientNames.take(3), ['Salat', 'Tomaten', 'Gurken']);
     expect(upgradeById('zutaten')!.nextHint!(2), 'Nächste Zutat: Tomaten');
@@ -655,7 +811,9 @@ void main() {
         doener: 5,
         total: 9,
         levels: {'messer': 2},
-        farms: [12.5, 0],
+        farmAnimals: 7,
+        farmTimer: 12.5,
+        gateSpits: 2,
         spits: 3,
         money: 12.5,
         satisfaction: 40,
@@ -669,7 +827,9 @@ void main() {
     expect(d.doener, 5);
     expect(d.total, 9);
     expect(d.levels, {'messer': 2});
-    expect(d.farms, [12.5, 0]);
+    expect(d.farmAnimals, 7);
+    expect(d.farmTimer, 12.5);
+    expect(d.gateSpits, 2);
     expect(d.spits, 3);
     expect(d.stock, 2);
   });
@@ -740,14 +900,16 @@ void main() {
     expect(g.satisfactionChange(1, 0.1), lessThan(0));
   });
 
-  test('Preis: 3 € bei 0, 7,50 € bei 200, danach weiter steigend', () {
+  test('Preis steigt mit Zufriedenheit ohne Obergrenze', () {
     final g = newGame();
     expect(g.satisfaction, 0);
-    expect(g.salePrice(), 3);
+    final base = g.salePrice();
+    expect(base, g.config.basePrice);
     g.satisfaction = 200;
-    expect(g.salePrice(), 7.5);
+    final priceAt200 = g.salePrice();
+    expect(priceAt200, greaterThan(base));
     g.satisfaction = 400;
-    expect(g.salePrice(), 12);
+    expect(g.salePrice(), closeTo(2 * priceAt200 - base, 0.01));
   });
 
   test('Zufriedenheit steigt langsam und auch über 200 hinaus', () {
@@ -781,9 +943,15 @@ void main() {
 
   test('Verkauf ist schneller, je zufriedener die Kunden sind', () {
     final g = newGame();
-    expect(g.saleIntervalNow(), 2);
+    expect(g.saleIntervalNow(), g.config.saleInterval);
     g.satisfaction = 200;
-    expect(g.saleIntervalNow(), closeTo(0.25, 1e-9));
+    expect(
+      g.saleIntervalNow(),
+      closeTo(
+        g.config.saleInterval / (1 + 200 * g.config.saleSpeedPerSatisfaction),
+        1e-9,
+      ),
+    );
   });
 
   test('Dürüm wartet auf der Theke und wird nach Wartezeit verkauft', () {
@@ -814,7 +982,14 @@ void main() {
     g.satisfaction = 20;
     g.applyConfig(g.config.copyWith(satisfactionBonus: 3));
     expect(g.effectiveSatisfaction, 23);
-    expect(g.salePrice(), 3.52);
+    expect(
+      g.salePrice(),
+      closeTo(
+        g.config.basePrice +
+            g.effectiveSatisfaction * g.config.pricePerSatisfaction,
+        0.01,
+      ),
+    );
   });
 
   test('Spieß nutzt sich ab, längere Schnitte stärker', () {
@@ -887,10 +1062,10 @@ void main() {
     test('Jeder gare Geräteschnitt liefert mindestens einen Dürüm', () {
       final g = profi()..buyUpgrade('schneider');
       expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.scored);
-      g.done.fillRange(0, g.done.length, 1);
+      g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
       expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
       expect(g.floats.last.text, 'Gerät: +1 Dürüm');
-      g.done.fillRange(0, g.done.length, 1);
+      g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
       expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
       expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
       final o = g.cutterOdds();
@@ -900,14 +1075,15 @@ void main() {
 
     test('Gleicher Wurf fällt je nach Zustand des Spießes anders aus', () {
       final g = profi()..buyUpgrade('schneider');
+      final back = g.cutterSpit;
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
-      expect(g.done, contains(0));
-      g.done.fillRange(0, g.done.length, 0);
+      expect(back.done, contains(0));
+      back.done.fillRange(0, back.done.length, 0);
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooRaw);
-      g.done.fillRange(0, g.done.length, 0);
+      back.done.fillRange(0, back.done.length, 0);
       expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.tooRaw);
-      g.done.fillRange(0, g.done.length, 1);
-      g.meatLeft = 0.1;
+      back.done.fillRange(0, back.done.length, 1);
+      back.meatLeft = 0.1;
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
     });
 
@@ -925,7 +1101,10 @@ void main() {
       void expectShavedBetween(double first, double last) {
         for (var row = (g.rows * first).ceil(); row < g.rows * last; row++) {
           expect(
-            [for (var col = 0; col < g.cols; col++) g.done[col * g.rows + row]],
+            [
+              for (var col = 0; col < g.cols; col++)
+                g.cutterSpit.done[col * g.rows + row],
+            ],
             contains(0),
             reason: 'The travelling disc must shave row $row',
           );
@@ -937,7 +1116,7 @@ void main() {
       expect(g.cutterMotionPhase, closeTo(.5, 1e-9));
       expectShavedBetween(.15, .85);
       expect(g.doener, 0);
-      g.done.fillRange(0, g.done.length, 1);
+      g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
       // The return stroke also cuts, even when no portion timer fires yet.
       g.update(1);
       expectShavedBetween(.55, .85);
@@ -969,7 +1148,8 @@ void main() {
       expect(g.doener, 10);
       for (var row = (g.rows * .15).ceil(); row < g.rows * .85; row++) {
         expect([
-          for (var col = 0; col < g.cols; col++) g.done[col * g.rows + row],
+          for (var col = 0; col < g.cols; col++)
+            g.cutterSpit.done[col * g.rows + row],
         ], contains(0));
       }
     });
@@ -979,8 +1159,8 @@ void main() {
         for (final raw in [false, true]) {
           final g = newGame()
             ..applyConfig(baseConfig.copyWith(cutterYield: yield));
-          g.done.fillRange(0, g.done.length, raw ? 0 : 1);
-          g.meatLeft = .001;
+          g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, raw ? 0 : 1);
+          g.cutterSpit.meatLeft = .001;
           expect(
             g.autoCut(rawRoll: raw ? 0 : 1, sizeRoll: 0),
             raw ? CutResult.tooRaw : CutResult.scored,
@@ -1006,13 +1186,15 @@ void main() {
         ]) {
           for (final fill in [1.0, .15]) {
             for (final phase in [0.0, .25, .5, .75]) {
-              final g = GameState(meatLeft: fill, random: math.Random(1))
+              final g = GameState(cutterMeatLeft: fill, random: math.Random(1))
                 ..layout = ShopLayout.fromSize(size)
-                ..cutterMotionPhase = phase
-                ..rot = .37;
-              g.done.fillRange(0, g.done.length, 1);
+                ..cutterMotionPhase = phase;
+              g.cutterSpit.rot = .37;
+              g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
               final pose = g.cutterPose();
-              final scale = g.shownMeatScale;
+              final scale = g.cutterSpit.shownMeatScale;
+              final layout = g.cutterLayout!;
+              final rotation = g.cutterSpit.rot;
               expect(
                 pose.centre.dx + pose.radius,
                 closeTo(pose.contact.dx, 1e-9),
@@ -1021,16 +1203,16 @@ void main() {
               var changed = 0;
               for (var c = 0; c < g.cols; c++) {
                 for (var r = 0; r < g.rows; r++) {
-                  if (g.done[c * g.rows + r] != 0) continue;
+                  if (g.cutterSpit.done[c * g.rows + r] != 0) continue;
                   changed++;
-                  final rowY = g.layout!.rowY(r, g.rows);
-                  final radius = g.layout!.radiusAt(rowY) * scale;
+                  final rowY = layout.rowY(r, g.rows);
+                  final radius = layout.radiusAt(rowY) * scale;
                   final y =
                       rowY +
-                      radius * g.layout!.t * math.cos(g.rot + c * tau / g.cols);
+                      radius * layout.t * math.cos(rotation + c * tau / g.cols);
                   final x =
-                      g.layout!.cx +
-                      radius * math.sin(g.rot + c * tau / g.cols);
+                      layout.cx +
+                      radius * math.sin(rotation + c * tau / g.cols);
                   expect(
                     (Offset(x, y) - pose.centre).distance,
                     lessThanOrEqualTo(pose.radius + 1e-6),
@@ -1044,6 +1226,62 @@ void main() {
         }
       },
     );
+
+    test('Der Gerät schneidet nur am hinteren Spieß', () {
+      final g = profi()..buyUpgrade('schneider');
+      final mainMeat = g.meatLeft;
+      for (var i = 0; i < 5; i++) {
+        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
+        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+      }
+      expect(g.meatLeft, mainMeat);
+      expect(g.done, everyElement(1));
+      expect(g.cutterSpit.meatLeft, lessThan(1));
+      expect(g.cutterSpit.done, contains(0));
+    });
+
+    test('Leerer hinterer Spieß stoppt den Gerät und verbraucht Spieße', () {
+      final g = profi()..buyUpgrade('schneider');
+      var cuts = 0;
+      g.onCutterCut = (_) => cuts++;
+      g.cutterSpit.meatLeft = 0;
+      expect(g.cutterSpitEmpty, isTrue);
+      expect(g.autoCut(), CutResult.missed);
+      for (var i = 0; i < 10 * 60; i++) {
+        g.update(1 / 60);
+      }
+      expect(cuts, 0);
+      expect(g.spitEmpty, isFalse);
+
+      g.spits = 1;
+      expect(g.useStoredCutterSpit(), isTrue);
+      expect(g.spits, 0);
+      expect(g.cutterSpit.meatLeft, 1);
+      expect(g.useStoredCutterSpit(), isFalse);
+
+      g.cutterSpit.meatLeft = 0;
+      g.money = g.config.newSpitCost + 5;
+      g.buyCutterSpit();
+      expect(g.money, closeTo(5, 1e-9));
+      expect(g.cutterSpitEmpty, isFalse);
+    });
+
+    test('Einkäufer füllt auch den Spieß des Geräts nach', () {
+      final g = profi()
+        ..buyUpgrade('schneider')
+        ..applyConfig(
+          buildConfig(const {'schneider': 1}).copyWith(autoRestock: true),
+        )
+        ..spits = 1
+        ..cutterSpit.meatLeft = 0;
+      g.money = g.config.newSpitCost;
+      g.meatLeft = 0;
+      g.update(0.01);
+      expect(g.spitEmpty, isFalse);
+      expect(g.cutterSpit.empty, isFalse);
+      expect(g.spits, 0);
+      expect(g.money, 0);
+    });
 
     test('Qualität und Messer verbessern die Grundwerte', () {
       final c = buildConfig(const {'schneider': 1, 'schneider_qualitaet': 3});
@@ -1108,24 +1346,55 @@ void main() {
       },
     );
 
-    test('Premium: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
-      final u = upgradeById('premium')!;
-      expect(u.levelName(0), 'Normal');
-      expect(u.levelName(1), 'Hähnchen');
-      expect(u.levelName(2), 'Steak');
-      expect(u.levelName(3), 'Kobe-Rind');
-      expect(u.hintFor(1), 'Nächste Stufe: Hähnchen');
-      final c = buildConfig(const {'premium': 2});
-      expect(c.satisfactionBonus, premiumSatisfaction * 2);
-      expect(c.priceFactor, closeTo(1 + premiumPricePerLevel * 2, 1e-12));
+    test('Tierart: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
+      final u = upgradeById(animalUpgradeId)!;
+      expect(farmUpgrades, contains(u));
+      expect(upgradeById('premium'), isNull);
+      expect(u.maxLevel, 5);
+      expect(u.levelName(0), 'Huhn');
+      expect(u.levelName(1), 'Rind');
+      expect(u.levelName(2), 'Kobe-Rind');
+      expect(u.hintFor(1), 'Nächstes Tier: Rind');
+      expect(u.hintFor(5), contains('Gen-Labor'));
+      final c = buildConfig(const {'tierart': 2});
+      expect(c.animalTier, 2);
+      expect(c.satisfactionBonus, animalSatisfaction * 2);
+      expect(c.priceFactor, closeTo(1 + animalPricePerLevel * 2, 1e-12));
       expect(
         c.farmInterval,
-        closeTo(180 * (1 + premiumFarmTimePerLevel * 2), 1e-9),
+        closeTo(180 * (1 + animalFarmTimePerLevel * 2), 1e-9),
       );
       final g = profi()..satisfaction = 0;
       final before = g.salePrice();
-      g.buyUpgrade('premium');
+      g.buyUpgrade(animalUpgradeId);
+      expect(
+        g.salePrice(),
+        before,
+        reason: 'ohne Farmfleisch kein Qualitätsbonus',
+      );
+      g.spits = 1;
+      g.update(0.01);
       expect(g.salePrice(), greaterThan(before * 1.2));
+    });
+
+    test('Tierart Stufe 5 schaltet das Gen-Labor frei', () {
+      expect(baseConfig.geneLabUnlocked, isFalse);
+      expect(geneLabUnlocked(const {'tierart': 4}), isFalse);
+      expect(buildConfig(const {'tierart': 4}).geneLabUnlocked, isFalse);
+      expect(geneLabUnlocked(const {'tierart': 5}), isTrue);
+      expect(buildConfig(const {'tierart': 5}).geneLabUnlocked, isTrue);
+      final g = profi();
+      for (var i = 0; i < 5; i++) {
+        g.buyUpgrade(animalUpgradeId);
+      }
+      expect(g.config.geneLabUnlocked, isTrue);
+      expect(upgradeById(animalUpgradeId)!.isMaxed(g.levels['tierart']!), true);
+    });
+
+    test('Tierart braucht Farmland', () {
+      final u = upgradeById(animalUpgradeId)!;
+      expect(upgradeAvailable(u, const {}), isFalse);
+      expect(upgradeAvailable(u, const {'farmland': 1}), isTrue);
     });
 
     test('Dichteres Fleisch: Spieß hält länger, Stufen haben Namen', () {

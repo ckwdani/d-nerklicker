@@ -3,13 +3,16 @@ import '../../strings/upgrades_tier_two.dart';
 import 'upgrade.dart';
 
 /// Zutaten in der Reihenfolge, in der sie auf dem Tresen auftauchen.
+/// Jede Zutat ist eine Stufe von „Bessere Zutaten“, die Liste bestimmt also
+/// die Höchststufe (12). Ab der siebten Zutat stehen die Schalen in zwei
+/// Reihen.
 const List<String> ingredientNames = TierTwoUpgradeText.ingredientNames;
 
 /// Fester Zufriedenheitsbonus je Zutaten-Stufe.
 const double ingredientSatisfaction = 10;
 
 /// Zusätzlicher Faktor je Zutaten-Stufe auf die Zufriedenheit, die ein
-/// Schnitt bringt (0,1 = +10 % je Stufe, also ×1,6 bei allen 6 Zutaten).
+/// Schnitt bringt (0,1 = +10 % je Stufe, also ×2,2 bei allen 12 Zutaten).
 const double ingredientGainPerLevel = 0.1;
 
 /// Upgrades, die freigeschaltet werden, wenn alle Start-Upgrades auf
@@ -42,8 +45,8 @@ final List<Upgrade> tierTwoUpgrades = [
     baseCost: farmlandCost,
     costGrowth: 1,
     maxLevel: 1,
-    apply: (c, l) => c.copyWith(farmCount: c.farmCount + 1),
-    effect: (c) => c.farmCount > 0
+    apply: (c, l) => c.copyWith(farmOwned: true),
+    effect: (c) => c.farmOwned
         ? TierTwoUpgradeText.meadowOwned
         : TierTwoUpgradeText.noMeadow,
   ),

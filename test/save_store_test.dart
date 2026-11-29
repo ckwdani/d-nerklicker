@@ -41,10 +41,22 @@ void main() {
       satisfaction: 140.5,
       meatLeft: 0.35,
       stock: 3,
-      farms: [1.25, 9.5],
+      farmAnimals: 8,
+      farmTimer: 9.5,
       farmVisited: true,
       spits: 6,
       playerName: 'Chef',
+      restaurants: {'berlin': 42.5},
+      mapVisited: true,
+      cutterMeatLeft: 0.4,
+      gateSpits: 2,
+      researchedTraits: ['marmorierung'],
+      farmWarehouse: 3,
+      truckProgress: 0.25,
+      farmMeatActive: true,
+      cutterFarmMeatActive: true,
+      farmSupplyLost: true,
+      farmQualityPenalty: 2.5,
     );
 
     await store.save(save);
@@ -66,7 +78,12 @@ void main() {
     expect(save.satisfaction, SaveData.startSatisfaction);
     expect(save.meatLeft, 1);
     expect(save.stock, 0);
-    expect(save.farms, isEmpty);
+    expect(save.farmAnimals, isNull);
+    expect(save.farmTimer, 0);
+    expect(save.gateSpits, 0);
+    expect(save.cutterMeatLeft, 1);
+    expect(save.restaurants, isEmpty);
+    expect(save.researchedTraits, isEmpty);
     expect(save.spits, 0);
   });
 
@@ -106,7 +123,7 @@ void main() {
     });
 
     expect(save.levels, {'farmland': 1, 'futureUpgrade': 7, 'numericLevel': 2});
-    expect(save.farms, [1.0, 2.5]);
+    expect(save.gateSpits, 0);
     expect(SaveData.fromJson(save.toJson()).levels, save.levels);
     expect(save.farmVisited, isTrue);
   });
@@ -124,5 +141,37 @@ void main() {
 
       expect(store.load().toJson(), const SaveData().toJson());
     }
+  });
+
+  test('Restfleisch am Spieß des Geräts wird gespeichert', () {
+    expect(SaveData.fromJson({}).cutterMeatLeft, 1);
+    expect(SaveData.fromJson({'cutterMeatLeft': 2}).cutterMeatLeft, 1);
+    const save = SaveData(cutterMeatLeft: 0.4);
+    expect(SaveData.fromJson(save.toJson()).cutterMeatLeft, 0.4);
+  });
+
+  test('Alte Farms werden zu Behausungen der einen Farm', () {
+    final d = SaveData.fromJson({
+      'levels': {'farmland': 1, 'farm': 3},
+      'farms': [180, 12, 200, 0],
+    });
+    expect(d.levels['behausung'], 3);
+    expect(d.levels.containsKey('farm'), isFalse);
+    expect(d.gateSpits, 2);
+    expect(d.farmAnimals, isNull);
+  });
+
+  test('Premium-Stufen werden zur Tierart der Farm', () {
+    final save = SaveData.fromJson({
+      'levels': {'farmland': 1, 'premium': 3},
+    });
+    expect(save.levels['tierart'], 3);
+    expect(save.levels.containsKey('premium'), isFalse);
+    expect(
+      SaveData.fromJson({
+        'levels': {'premium': 6},
+      }).levels['tierart'],
+      5,
+    );
   });
 }

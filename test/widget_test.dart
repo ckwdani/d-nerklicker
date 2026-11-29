@@ -7,9 +7,10 @@ import 'package:doenerklicker/game/save_store.dart';
 import 'package:doenerklicker/game/shop_ui.dart';
 import 'package:doenerklicker/main.dart';
 import 'package:doenerklicker/strings/farm_button.dart';
+import 'package:doenerklicker/strings/upgrade_panel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -180,7 +181,7 @@ void main() {
           'heizung': 5,
           'messer': 5,
           'farmland': 1,
-          'premium': 1,
+          'tierart': 1,
         },
         money: 10000,
       ),
@@ -220,13 +221,15 @@ void main() {
       _gamePainter(tester).state.config.cutterInterval,
       lessThan(previousInterval),
     );
-    await _revealPurchase(tester, 'premium');
-    final levelName = find.byKey(const ValueKey('level-name-premium'));
-    expect(tester.widget<Text>(levelName).data, premiumNames[1]);
-    await tester.tap(find.byKey(const ValueKey('buy-premium')));
+    await tester.tap(find.byKey(const ValueKey('farm-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _revealPurchase(tester, 'tierart');
+    final levelName = find.byKey(const ValueKey('level-name-tierart'));
+    expect(tester.widget<Text>(levelName).data, animalNames[1]);
+    await tester.tap(find.byKey(const ValueKey('buy-tierart')));
     await tester.pump();
-    expect(store.load().levels['premium'], 2);
-    expect(tester.widget<Text>(levelName).data, premiumNames[2]);
+    expect(store.load().levels['tierart'], 2);
+    expect(tester.widget<Text>(levelName).data, animalNames[2]);
     expect(store.load().playerName, 'Ali');
     expect(tester.takeException(), isNull);
   });
@@ -576,7 +579,7 @@ void main() {
       const SaveData(
         playerName: 'Test',
         levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'farmland': 1},
-        farms: [180],
+        gateSpits: 1,
       ),
     );
     await tester.pumpWidget(DoenerklickerApp(store: store));
@@ -591,11 +594,13 @@ void main() {
     expect(rect.left, 0);
     // Der Spieß bleibt am Rand der Wiese sichtbar.
     expect(rect.right, lessThan(550));
-    expect(find.text('Farm-Upgrades'), findsOneWidget);
+    expect(find.text(UpgradePanelStrings.farmTitle), findsOneWidget);
     expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('farm-0')));
+    // Der Spieß liegt am Ausgang des Tors und wird angetippt.
+    await tester.tap(find.byKey(const ValueKey('gate-spit-0')));
     await tester.pump(const Duration(milliseconds: 20));
     expect(find.textContaining('1 auf Lager'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-spit-0')), findsNothing);
     // Klick daneben in die Bude schließt die Wiese.
     await tester.tapAt(Offset(rect.right + 30, rect.center.dy));
     for (var i = 0; i < 25; i++) {
@@ -673,17 +678,42 @@ void main() {
     expect(store.load().money, 90);
   });
 
+  testWidgets('Truck status and farm upgrades remain accessible', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpGame(
+      tester,
+      data: const SaveData(
+        playerName: 'Ali',
+        levels: {'farmland': 1, 'farm_trucks': 1},
+        farmWarehouse: 3,
+        money: 100,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('farm-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byIcon(Icons.local_shipping), findsOneWidget);
+    expect(find.textContaining('3 warten'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('upgrade-tab')));
+    await tester.pump();
+    await _revealPurchase(tester, 'farm_trucks');
+    expect(find.byKey(const ValueKey('upgrade-farm_trucks')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Naming a legacy farm save preserves farm progress and stored spits',
     (tester) async {
       final store = await _pumpGame(
         tester,
-        data: const SaveData(
-          money: 125,
-          levels: {'farmland': 1},
-          farms: [90],
-          spits: 2,
-        ),
+        data: SaveData.fromJson({
+          'money': 125,
+          'levels': {'farmland': 1},
+          'farms': [180],
+          'spits': 2,
+        }),
       );
       expect(find.byType(PlayerNamePrompt), findsOneWidget);
       await tester.enterText(find.byType(EditableText), 'Özlem');
@@ -691,7 +721,7 @@ void main() {
       await tester.tap(find.text('Laden eröffnen'));
       await tester.pump();
       expect(store.load().playerName, 'Özlem');
-      expect(store.load().farms, [90]);
+      expect(store.load().gateSpits, 1);
       expect(store.load().spits, 2);
       expect(store.load().money, 125);
       expect(store.load().levels['farmland'], 1);
@@ -761,7 +791,7 @@ void main() {
         data: const SaveData(
           playerName: 'Ali',
           money: 10000,
-          levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'zutaten': 6},
+          levels: {'drehung': 5, 'heizung': 5, 'messer': 5, 'zutaten': 12},
         ),
       );
       await _revealPurchase(tester, 'zutaten');
@@ -789,6 +819,95 @@ void main() {
     expect(store.load().money, 20);
     expect(store.load().playerName, 'Ali');
   });
+
+  testWidgets(
+    'Restaurant map purchases persist alongside the photographic HUD',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1448, 1086));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = await _pumpGame(
+        tester,
+        data: const SaveData(
+          playerName: 'Ali',
+          levels: {
+            'drehung': 5,
+            'heizung': 5,
+            'messer': 5,
+            'farmland': 1,
+            'renovierung': 5,
+            'franchise': 1,
+          },
+          money: 50000,
+        ),
+      );
+      final panel = find.byKey(const ValueKey('map-panel'));
+      expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
+      expect(store.load().mapVisited, isFalse);
+      await tester.tap(find.byKey(const ValueKey('map-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(panel).left, 0);
+      expect(find.text("ALI'S"), findsOneWidget);
+      expect(find.byKey(const ValueKey('farm-button')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('upgrade-filialleiter')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('upgrade-messer')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('site-vorstadt')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('site-buy')));
+      await tester.pump();
+      expect(store.load().restaurants, contains('vorstadt'));
+      expect(store.load().mapVisited, isTrue);
+      expect(store.load().playerName, 'Ali');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(DoenerklickerApp(store: store));
+      expect(_gamePainter(tester).state.ownsSite('vorstadt'), isTrue);
+      await tester.tap(find.text('Neu starten'));
+      await tester.pump();
+      await tester.tap(find.text('Wirklich?'));
+      await tester.pump();
+      expect(store.load().restaurants, isEmpty);
+      expect(store.load().mapVisited, isFalse);
+      expect(store.load().playerName, 'Ali');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final size in [
+    const Size(1448, 1086),
+    const Size(390, 844),
+    const Size(320, 568),
+  ]) {
+    testWidgets('Independent cutter refill preserves manual meat at $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = await _pumpGame(
+        tester,
+        data: const SaveData(
+          playerName: 'Ali',
+          levels: {'schneider': 1},
+          meatLeft: .5,
+          cutterMeatLeft: 0,
+          spits: 1,
+          money: 20,
+        ),
+      );
+      expect(find.byKey(const ValueKey('cutter-meat')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('cutter-spit')));
+      await tester.pump();
+      expect(store.load().cutterMeatLeft, 1);
+      expect(store.load().meatLeft, .5);
+      expect(store.load().spits, 0);
+      expect(store.load().money, 20);
+      expect(store.load().playerName, 'Ali');
+      expect(find.byKey(const ValueKey('cutter-spit')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final size in [
     const Size(1448, 1086),

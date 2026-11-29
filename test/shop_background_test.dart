@@ -107,10 +107,15 @@ void main() {
       final bare = await rasterGame(empty, art: photo);
       expect(bare, isNot(orderedEquals(full)));
       state.config = state.config.copyWith(cutterOwned: true);
+      state.layout = ShopLayout.fromSize(
+        const ui.Size(390, 844),
+        withCutter: true,
+      );
       final cutter = await rasterGame(state, art: photo);
       expect(cutter, isNot(orderedEquals(full)));
       expect(await rasterGame(state, art: photo), orderedEquals(cutter));
       empty.config = state.config;
+      empty.layout = state.layout;
       expect(await rasterGame(empty, art: photo), isNot(orderedEquals(bare)));
     });
     test('renovation removes fly from level two, art=$withArt', () async {
@@ -294,10 +299,21 @@ void main() {
               (pixel ~/ size.width.toInt()).toDouble() + 0.5,
             );
             // Allow the antialiased edge of a bowl to touch the stone boundary.
-            expect(stone.inflate(1).contains(point), isTrue, reason: '$point');
+            final counterArea = withArt && count > 6
+                ? stone.expandToInclude(
+                    stone.shift(
+                      ui.Offset(0, -ingredientCounterBounds(layout).height),
+                    ),
+                  )
+                : stone;
+            expect(
+              counterArea.inflate(1).contains(point),
+              isTrue,
+              reason: '$point',
+            );
           }
           expect(changed, greaterThan(0));
-          if (withArt) {
+          if (withArt && count <= 6) {
             expect(
               additionLeft,
               greaterThan(lastAdditionLeft),
