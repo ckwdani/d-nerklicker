@@ -31,6 +31,19 @@ void main() {
     expect(h.animals.where((a) => !a.grown(sure)).length, h.births);
   });
 
+  test('Genmerkmale erhöhen Liebeschance und Geburten ohne Überbelegung', () {
+    final h = collidingPair(sure.copyWith(loveChance: 0.5), capacity: 5)
+      ..loveChanceMultiplier = 2
+      ..extraBirths = 2;
+    h.update(0.01);
+    expect(h.hearts, isNotEmpty);
+    for (var i = 0; i < 200; i++) {
+      h.update(0.01);
+    }
+    expect(h.births, 3);
+    expect(h.count, 5);
+  });
+
   test('Nie mehr Tiere als Platz in den Behausungen', () {
     final h = collidingPair(sure, capacity: 3);
     for (var i = 0; i < 300; i++) {

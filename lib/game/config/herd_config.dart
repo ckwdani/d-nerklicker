@@ -56,8 +56,9 @@ class HerdConfig {
   /// verlieben.
   final double growTime;
 
-  /// Chance, dass aus einer Kollision zweier ausgewachsener Tiere Liebe
-  /// wird. Sonst prallen sie nur voneinander ab.
+  /// Basis-Chance, dass aus einer Kollision zweier ausgewachsener Tiere Liebe
+  /// wird. [Herd.loveChanceMultiplier] skaliert sie bis maximal 100 %.
+  /// Sonst prallen die Tiere nur voneinander ab.
   final double loveChance;
 
   /// Nach Nachwuchs brauchen beide Eltern so viele Sekunden Pause.
@@ -77,8 +78,8 @@ class HerdConfig {
   /// Lebensdauer eines Herzens (Sekunden).
   final double heartLife;
 
-  /// Nachwuchs pro Liebeskollision: zufällig zwischen [minBirths] und
-  /// [maxBirths], aber nie mehr als in den Behausungen frei ist.
+  /// Basis-Nachwuchs pro Liebeskollision: zufällig zwischen [minBirths] und
+  /// [maxBirths], plus [Herd.extraBirths] beim Verlieben; nie mehr als Platz ist.
   final int minBirths;
   final int maxBirths;
 

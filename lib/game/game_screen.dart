@@ -89,6 +89,14 @@ class _GameScreenState extends State<GameScreen>
       restaurants: save.restaurants,
       cutterMeatLeft: save.cutterMeatLeft,
       gateSpits: save.gateSpits,
+      researchedTraits: save.researchedTraits,
+      activeCross: save.activeCross,
+      farmWarehouse: save.farmWarehouse,
+      truckProgress: save.truckProgress,
+      farmMeatActive: save.farmMeatActive,
+      cutterFarmMeatActive: save.cutterFarmMeatActive,
+      farmSupplyLost: save.farmSupplyLost,
+      farmQualityPenalty: save.farmQualityPenalty,
     );
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -127,6 +135,14 @@ class _GameScreenState extends State<GameScreen>
         mapVisited: _mapVisited,
         cutterMeatLeft: _game.cutterSpit.meatLeft,
         gateSpits: _game.gate.pending(_game.config),
+        researchedTraits: _game.researchedTraits.toList(),
+        activeCross: _game.activeCross,
+        farmWarehouse: _game.farmWarehouse,
+        truckProgress: _game.truckProgress,
+        farmMeatActive: _game.farmMeatActive,
+        cutterFarmMeatActive: _game.cutterFarmMeatActive,
+        farmSupplyLost: _game.farmSupplyLost,
+        farmQualityPenalty: _game.farmQualityPenalty,
       ),
     );
   }
@@ -1277,11 +1293,7 @@ class _GameScreenState extends State<GameScreen>
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: GeneticsEntryCard(
                       levels: _game.levels,
-                      onOpen: () => openGeneticsLab(
-                        context,
-                        levels: _game.levels,
-                        money: _game.money,
-                      ),
+                      onOpen: () => openGeneticsLab(context, game: _game),
                     ),
                   ),
                 ],

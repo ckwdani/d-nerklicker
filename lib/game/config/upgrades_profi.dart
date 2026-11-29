@@ -45,7 +45,8 @@ const double buyerCost = 3000;
 const List<String> renovationNames = ProfiUpgradeText.renovationNames;
 
 /// Preis der ersten Renovierung und Faktor je weitere Stufe.
-const double renovationCost = 5000;
+//const double renovationCost = 5000;
+const double renovationCost = 50;
 const double renovationCostGrowth = 2.5;
 
 /// Fester Zufriedenheitsbonus je Renovierungsstufe.

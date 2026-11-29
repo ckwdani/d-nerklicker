@@ -15,9 +15,11 @@ class GameConfig {
     this.minDone = 0.55,
     this.yieldPerCut = 1,
     this.basePrice = 3,
-    this.pricePerSatisfaction = 0.0225,
+    //this.pricePerSatisfaction = 0.0225,
+    this.pricePerSatisfaction = 0.225,
     this.saleInterval = 2,
-    this.saleSpeedPerSatisfaction = 0.035,
+    this.saleSpeedPerSatisfaction = 0.35,
+    //this.saleSpeedPerSatisfaction = 0.035,
     this.shortCutPenalty = 1,
     this.satisfactionBonus = 0,
     this.satisfactionGain = 1,
@@ -35,8 +37,8 @@ class GameConfig {
     this.farmInterval = 180,
     this.farmSpeedPerLevel = 0.25,
     this.farmSpeedLevel = 0,
+    this.truckLevel = 0,
     this.housingLevel = 0,
-    this.maxHousingLevel = 11,
     this.farmBaseAnimals = 4,
     this.farmAnimalsPerHousing = 4,
     this.farmStartAnimals = 2,
@@ -178,18 +180,26 @@ class GameConfig {
   final double farmInterval;
 
   /// Je Stufe „Bessere Farm“ so viel schneller: Abstand =
-  /// farmInterval / (1 + Stufe × Wert).
+  /// farmInterval / (1 + Wert) ^ Stufe.
   final double farmSpeedPerLevel;
 
   /// Gekaufte Stufen „Bessere Farm“. Zählt für die Industrie-Optik mit.
   final int farmSpeedLevel;
 
+  /// Transport-Flotte: Stufe 0 bedeutet Selbstabholung am Tor.
+  final int truckLevel;
+
+  /// Gelieferte Spieße pro Sekunde; jede Stufe verdoppelt den Durchsatz.
+  double get truckSpitsPerSecond => truckLevel == 0
+      ? 0
+      : math.pow(2, math.min(truckLevel - 1, 30)).toDouble();
+
+  /// Laufende Betriebskosten der Trucks in Spielgeld pro Sekunde.
+  double get truckCostPerSecond => truckSpitsPerSecond * 0.5;
+
   /// Ausbaustufe der Behausungen, 0 = ein einzelner Stall.
   /// Es stehen immer `housingLevel + 1` Behausungen auf der Farm.
   final int housingLevel;
-
-  /// Höchste Ausbaustufe der Behausungen (so viele passen auf die Wiese).
-  final int maxHousingLevel;
 
   /// Tierkapazität ohne Ausbau.
   final int farmBaseAnimals;
@@ -351,8 +361,8 @@ class GameConfig {
     double? farmInterval,
     double? farmSpeedPerLevel,
     int? farmSpeedLevel,
+    int? truckLevel,
     int? housingLevel,
-    int? maxHousingLevel,
     int? farmBaseAnimals,
     int? farmAnimalsPerHousing,
     int? farmStartAnimals,
@@ -413,8 +423,8 @@ class GameConfig {
       farmInterval: farmInterval ?? this.farmInterval,
       farmSpeedPerLevel: farmSpeedPerLevel ?? this.farmSpeedPerLevel,
       farmSpeedLevel: farmSpeedLevel ?? this.farmSpeedLevel,
+      truckLevel: truckLevel ?? this.truckLevel,
       housingLevel: housingLevel ?? this.housingLevel,
-      maxHousingLevel: maxHousingLevel ?? this.maxHousingLevel,
       farmBaseAnimals: farmBaseAnimals ?? this.farmBaseAnimals,
       farmAnimalsPerHousing:
           farmAnimalsPerHousing ?? this.farmAnimalsPerHousing,

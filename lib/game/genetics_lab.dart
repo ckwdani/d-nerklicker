@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/genetics.dart';
-import '../strings/money.dart';
 import 'config/genetics.dart';
+import 'game_state.dart';
 
 /// Farben des Labors: kühles Petrol statt Grillorange.
 abstract final class _Lab {
@@ -55,11 +55,7 @@ String _branchName(GeneBranch b) => switch (b) {
 };
 
 /// Öffnet das Gen-Labor als Vollbild über dem Spiel.
-Future<void> openGeneticsLab(
-  BuildContext context, {
-  required Map<String, int> levels,
-  required double money,
-}) {
+Future<void> openGeneticsLab(BuildContext context, {required GameState game}) {
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -68,9 +64,8 @@ Future<void> openGeneticsLab(
           ? Duration.zero
           : const Duration(milliseconds: 260),
       // Eigener Messenger, damit Hinweise nur im Labor erscheinen.
-      pageBuilder: (_, _, _) => ScaffoldMessenger(
-        child: GeneticsLab(levels: levels, money: money),
-      ),
+      pageBuilder: (_, _, _) =>
+          ScaffoldMessenger(child: GeneticsLab(game: game)),
       transitionsBuilder: (_, anim, _, child) => FadeTransition(
         opacity: anim,
         child: ScaleTransition(
@@ -159,12 +154,11 @@ class GeneticsEntryCard extends StatelessWidget {
 }
 
 /// Das Gen-Labor: Tech-Tree mit Evolutionstraits und Kreuzung von
-/// Tierarten. Nur Oberfläche, Kaufen und Kreuzen sind noch ohne Wirkung.
+/// Tierarten. Käufe verändern direkt den Spielstand.
 class GeneticsLab extends StatefulWidget {
-  const GeneticsLab({super.key, required this.levels, required this.money});
+  const GeneticsLab({super.key, required this.game});
 
-  final Map<String, int> levels;
-  final double money;
+  final GameState game;
 
   @override
   State<GeneticsLab> createState() => _GeneticsLabState();
@@ -177,18 +171,17 @@ class _GeneticsLabState extends State<GeneticsLab> {
   String? _parentB;
   final List<String> _crossTraits = [];
 
-  bool get _unlocked => geneticsUnlocked(widget.levels);
+  bool get _unlocked => geneticsUnlocked(widget.game.levels);
 
-  void _comingSoon() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(GeneticsText.comingSoon),
-          backgroundColor: _Lab.accentDim,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  @override
+  void initState() {
+    super.initState();
+    final cross = widget.game.activeCross;
+    if (cross != null) {
+      _parentA = cross.parentA;
+      _parentB = cross.parentB;
+      _crossTraits.addAll(cross.traits);
+    }
   }
 
   @override
@@ -273,7 +266,7 @@ class _GeneticsLabState extends State<GeneticsLab> {
               border: Border.all(color: _Lab.line),
             ),
             child: Text(
-              formatEuro(widget.money),
+              formatEuro(widget.game.money),
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -294,7 +287,7 @@ class _GeneticsLabState extends State<GeneticsLab> {
   }
 
   Widget _lockBanner() {
-    final level = widget.levels[GeneticsConfig.animalUpgradeId] ?? 0;
+    final level = widget.game.levels[GeneticsConfig.animalUpgradeId] ?? 0;
     return Container(
       key: const ValueKey('genetics-locked'),
       margin: const EdgeInsets.fromLTRB(16, 2, 16, 6),
@@ -391,6 +384,7 @@ class _GeneticsLabState extends State<GeneticsLab> {
     final tree = _TraitTree(
       selected: _selectedTrait,
       highlighted: _selectedTrait == null ? const {} : _path(_selectedTrait!),
+      researched: widget.game.researchedTraits,
       onSelect: (id) => setState(() => _selectedTrait = id),
     );
     final detail = _traitDetail();
@@ -492,7 +486,7 @@ class _GeneticsLabState extends State<GeneticsLab> {
             ),
             const SizedBox(height: 10),
             const Text(
-              GeneticsText.plannedEffect,
+              GeneticsText.effect,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -537,7 +531,9 @@ class _GeneticsLabState extends State<GeneticsLab> {
               width: double.infinity,
               child: FilledButton.icon(
                 key: const ValueKey('trait-buy'),
-                onPressed: _unlocked ? _comingSoon : null,
+                onPressed: widget.game.canResearchTrait(id)
+                    ? () => setState(() => widget.game.researchTrait(id))
+                    : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: capstone ? _Lab.gold : _Lab.accent,
                   foregroundColor: const Color(0xFF0C1719),
@@ -545,9 +541,16 @@ class _GeneticsLabState extends State<GeneticsLab> {
                   disabledForegroundColor: _Lab.lockedText,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                icon: Icon(_unlocked ? Icons.science : Icons.lock, size: 18),
+                icon: Icon(
+                  widget.game.researchedTraits.contains(id)
+                      ? Icons.check
+                      : Icons.science,
+                  size: 18,
+                ),
                 label: Text(
-                  GeneticsText.buy(t.cost),
+                  widget.game.researchedTraits.contains(id)
+                      ? GeneticsText.researched
+                      : GeneticsText.buy(t.cost),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -699,7 +702,9 @@ class _GeneticsLabState extends State<GeneticsLab> {
             runSpacing: 4,
             alignment: WrapAlignment.center,
             children: [
-              for (final s in geneSpecies)
+              for (final s in geneSpecies.take(
+                widget.game.config.animalTier + 1,
+              ))
                 ChoiceChip(
                   key: ValueKey('species-$key-${s.id}'),
                   label: Text('${_speciesEmoji(s.id)} ${s.name}'),
@@ -797,12 +802,31 @@ class _GeneticsLabState extends State<GeneticsLab> {
               ],
             ),
           ],
+          if (widget.game.activeCross case final cross?) ...[
+            const SizedBox(height: 8),
+            Text(
+              GeneticsText.activeCross(
+                crossName(
+                  geneSpecies.firstWhere((s) => s.id == cross.parentA),
+                  geneSpecies.firstWhere((s) => s.id == cross.parentB),
+                ),
+              ),
+              style: const TextStyle(color: _Lab.gold, fontSize: 12),
+            ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
               key: const ValueKey('cross-buy'),
-              onPressed: _unlocked && ready ? _comingSoon : null,
+              onPressed:
+                  a != null &&
+                      b != null &&
+                      widget.game.canCrossGenes(a.id, b.id, _crossTraits)
+                  ? () => setState(
+                      () => widget.game.crossGenes(a.id, b.id, _crossTraits),
+                    )
+                  : null,
               style: FilledButton.styleFrom(
                 backgroundColor: _Lab.accent,
                 foregroundColor: const Color(0xFF0C1719),
@@ -844,16 +868,20 @@ class _GeneticsLabState extends State<GeneticsLab> {
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
-            GeneticsText.traitSlotsHint,
-            style: TextStyle(fontSize: 12, color: _Lab.muted),
+          Text(
+            widget.game.researchedTraits.isEmpty
+                ? GeneticsText.researchFirst
+                : GeneticsText.traitSlotsHint,
+            style: const TextStyle(fontSize: 12, color: _Lab.muted),
           ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final t in geneTraits)
+              for (final t in geneTraits.where(
+                (t) => widget.game.researchedTraits.contains(t.id),
+              ))
                 FilterChip(
                   key: ValueKey('cross-trait-${t.id}'),
                   avatar: Icon(
@@ -898,11 +926,13 @@ class _TraitTree extends StatelessWidget {
   const _TraitTree({
     required this.selected,
     required this.highlighted,
+    required this.researched,
     required this.onSelect,
   });
 
   final String? selected;
   final Set<String> highlighted;
+  final Set<String> researched;
   final ValueChanged<String> onSelect;
 
   static const _headerH = 30.0;
@@ -965,6 +995,7 @@ class _TraitTree extends StatelessWidget {
                     size: node,
                     selected: t.id == selected,
                     highlighted: highlighted.contains(t.id),
+                    researched: researched.contains(t.id),
                     onTap: () => onSelect(t.id),
                   ),
                 ),
@@ -986,6 +1017,7 @@ class _TraitNode extends StatelessWidget {
     required this.size,
     required this.selected,
     required this.highlighted,
+    required this.researched,
     required this.onTap,
   });
 
@@ -993,6 +1025,7 @@ class _TraitNode extends StatelessWidget {
   final double size;
   final bool selected;
   final bool highlighted;
+  final bool researched;
   final VoidCallback onTap;
 
   @override
@@ -1004,6 +1037,8 @@ class _TraitNode extends StatelessWidget {
         ? base
         : highlighted
         ? base.withValues(alpha: 0.7)
+        : researched
+        ? _Lab.gold
         : root
         ? _Lab.accentDim
         : _Lab.line;
@@ -1046,7 +1081,7 @@ class _TraitNode extends StatelessWidget {
                         ? base
                         : _Lab.muted,
                   ),
-                  if (!root)
+                  if (!root && !researched)
                     const Positioned(
                       right: 3,
                       bottom: 3,
