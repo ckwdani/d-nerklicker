@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../strings/upgrade_panel.dart';
 import 'config.dart';
 import 'game_state.dart';
+import 'shop_art.dart';
 
 const shopBlue = Color(0xFF083273);
 const shopRed = Color(0xFFB50813);
@@ -176,7 +177,7 @@ class ShopHeader extends StatelessWidget {
                     flex: 4,
                     child: FittedBox(
                       child: Text(
-                        'Dönerpoint',
+                        'Dönerimbiss',
                         style: TextStyle(
                           fontSize: 66,
                           height: 1,
@@ -459,7 +460,9 @@ class ShopUpgradeBoard extends StatelessWidget {
     final next = upgrade.effect(
       buildConfig({...game.levels, upgrade.id: level + 1}),
     );
-    final picture = _pictures[upgrade.id];
+    final picture = upgrade.id == 'zutaten'
+        ? 'upgrade_ingredient_${ShopArt.ingredientNames[level.clamp(0, ShopArt.ingredientNames.length - 1)]}.png'
+        : _pictures[upgrade.id];
     return Container(
       key: ValueKey('upgrade-${upgrade.id}'),
       constraints: BoxConstraints(minHeight: minHeight),

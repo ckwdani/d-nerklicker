@@ -172,13 +172,63 @@ ui.Picture buildShopBackground(
   yellow(footer);
   canvas.restore();
   canvas.restore();
-  if (ingredients > 0) _ingredientBar(canvas, g, ingredients, _Lcg(7));
+  if (ingredients > 0) {
+    _ingredientBar(canvas, g, ingredients, _Lcg(7), art: art);
+  }
   return recorder.endRecording();
 }
 
-/// Kühltheke vorn im Tresen: Edelstahlwanne mit Gastro-Behältern, von oben.
-void _ingredientBar(Canvas c, ShopLayout g, int count, _Lcg r) {
+/// Six adjoining photographic pans, sitting on the front edge of the counter.
+Rect ingredientCounterBounds(ShopLayout g) {
   final stage = g.stageBounds;
+  final width = (stage.width - 20) / 6;
+  final height = math.min(112.0, math.min(stage.height * .14, width * 1.2));
+  return Rect.fromLTWH(
+    stage.left + 10,
+    stage.bottom - height - 2,
+    width * 6,
+    height,
+  );
+}
+
+/// Kühltheke vorn im Tresen: Edelstahlwanne mit Gastro-Behältern, von oben.
+void _ingredientBar(Canvas c, ShopLayout g, int count, _Lcg r, {ShopArt? art}) {
+  final stage = g.stageBounds;
+  if (art != null) {
+    final counter = ingredientCounterBounds(g);
+    final trayWidth = counter.width / art.ingredients.length;
+    // Reserve all six positions so purchases add a tray without moving old ones.
+    c.save();
+    c.clipRect(stage);
+    for (var i = 0; i < count; i++) {
+      final destination = Rect.fromLTWH(
+        counter.left + trayWidth * i,
+        counter.top,
+        trayWidth,
+        counter.height,
+      );
+      c.drawOval(
+        Rect.fromLTWH(
+          destination.left + 3,
+          destination.bottom - 5,
+          trayWidth - 6,
+          5,
+        ),
+        Paint()
+          ..color = const Color(0x990F0B08)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      );
+      final image = art.ingredients[i];
+      c.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        destination,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    }
+    c.restore();
+    return;
+  }
   // Scale the complete bar, including rims, onto the visible stone above footer.
   const ih = 34.0, iw = 46.0;
   const gap = 6.0;

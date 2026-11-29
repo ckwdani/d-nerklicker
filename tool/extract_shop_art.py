@@ -6,6 +6,7 @@ No baked names, balances, upgrade copy or level labels enter these assets.
 """
 
 from pathlib import Path
+import sys
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
@@ -35,6 +36,10 @@ def main():
 
     # Only photographic kitchen and counter, never the surrounding UI panels.
     clean = source.copy()
+    # Keep the real brushed/polished highlights, but render the spindle as its
+    # own layer so the meat occludes it rather than a frontmost grey disc.
+    save("skewer_shaft", source.crop((693, 257, 705, 324)))
+    clean.paste(source.crop((710, 253, 729, 326)), (691, 253))
     # Reconstruct a rectangular backplate, not a cone-shaped patch that would
     # leave a ghost silhouette when the live spit is empty. Stainless grain and
     # the heater come entirely from the exposed neighbouring grill surfaces.
@@ -42,19 +47,35 @@ def main():
         (94, 462), Image.Resampling.LANCZOS
     )
     strip = ImageEnhance.Brightness(strip).enhance(0.72)
-    plate = Image.new("RGB", (282, 462))
-    for index in range(3):
+    plate = Image.new("RGB", (304, 462))
+    for index in range(4):
         plate.paste(strip if index % 2 == 0 else ImageOps.mirror(strip),
                     (index * strip.width, 0))
     erase_mask = Image.new("L", plate.size)
-    ImageDraw.Draw(erase_mask).rectangle((2, 2, 279, 459), fill=255)
+    ImageDraw.Draw(erase_mask).rectangle((2, 2, 301, 459), fill=255)
     erase_mask = erase_mask.filter(ImageFilter.GaussianBlur(1.5))
     clean.paste(plate, (548, 326), erase_mask)
-    heater = source.crop((815, 400, 849, 720)).resize(
-        (80, 320), Image.Resampling.BICUBIC
-    )
-    clean.paste(heater, (770, 400))
+    # Extend the exposed high-resolution heater mesh sideways. Mirrored repeats
+    # preserve real wire detail and aligned row dividers without enlarging the
+    # much smaller upgrade thumbnail into a blurry rectangular overlay.
+    mesh = source.crop((831, 407, 845, 720)).resize(
+        (14, 382), Image.Resampling.LANCZOS)
+    heater = Image.new("RGB", (252, 382))
+    for index in range(18):
+        heater.paste(mesh if index % 2 == 0 else ImageOps.mirror(mesh),
+                     (index * mesh.width, 0))
+    clean.paste(heater, (588, 374))
+    rail = source.crop((849, 401, 861, 729)).resize(
+        (12, 406), Image.Resampling.LANCZOS)
+    clean.paste(ImageOps.mirror(rail), (576, 362))
+    clean.paste(rail, (840, 362))
+    cap = source.crop((831, 718, 858, 733)).resize(
+        (252, 12), Image.Resampling.LANCZOS)
+    clean.paste(cap, (588, 756))
+    clean.paste(ImageOps.flip(cap), (588, 362))
     save("scene", clean.crop((278, 210, 972, 951)))
+    if "--scene-only" in sys.argv:
+        return
 
     meat_box = (554, 332, 825, 781)
     meat = source.crop(meat_box).convert("RGBA")

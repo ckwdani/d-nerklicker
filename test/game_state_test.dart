@@ -33,7 +33,7 @@ CutResult swipe(
 void main() {
   group('portion outcomes', () {
     test(
-      'automatic cutter reports actual portions, not short or missed cuts',
+      'automatic cutter reports every produced portion but not empty misses',
       () {
         final g = newGame();
         final outcomes = <PortionOutcome>[];
@@ -42,7 +42,7 @@ void main() {
         g.done.fillRange(0, g.done.length, 1);
         expect(g.autoCut(rawRoll: 1, sizeRoll: 1), CutResult.scored);
         g.done.fillRange(0, g.done.length, 1);
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.tooShort);
+        expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.scored);
         g.done.fillRange(0, g.done.length, 0);
         expect(g.autoCut(rawRoll: 0, sizeRoll: .5), CutResult.tooRaw);
         g.meatLeft = 0;
@@ -50,6 +50,7 @@ void main() {
         expect(outcomes, [
           PortionOutcome.fresh,
           PortionOutcome.extra,
+          PortionOutcome.fresh,
           PortionOutcome.raw,
         ]);
       },
@@ -883,33 +884,166 @@ void main() {
       expect(cuts, 2);
     });
 
-    test(
-      'Am vollen, garen Spieß gibt es kurze, normale und große Schnitte',
-      () {
-        final g = profi()..buyUpgrade('schneider');
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.tooShort);
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
-        expect(g.floats.last.text, 'Gerät: +1 Dürüm');
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
-        expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
-        final o = g.cutterOdds();
-        expect(o.normal, greaterThanOrEqualTo(baseConfig.cutterMinNormal));
-        expect(o.short + o.normal + o.big, closeTo(1, 1e-12));
-      },
-    );
+    test('Jeder gare Geräteschnitt liefert mindestens einen Dürüm', () {
+      final g = profi()..buyUpgrade('schneider');
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.scored);
+      g.done.fillRange(0, g.done.length, 1);
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+      expect(g.floats.last.text, 'Gerät: +1 Dürüm');
+      g.done.fillRange(0, g.done.length, 1);
+      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
+      expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
+      final o = g.cutterOdds();
+      expect(o.normal, greaterThanOrEqualTo(baseConfig.cutterMinNormal));
+      expect(o.short + o.normal + o.big, closeTo(1, 1e-12));
+    });
 
     test('Gleicher Wurf fällt je nach Zustand des Spießes anders aus', () {
       final g = profi()..buyUpgrade('schneider');
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
       expect(g.done, contains(0));
-      g.done.fillRange(0, g.done.length ~/ 2, 0);
+      g.done.fillRange(0, g.done.length, 0);
       expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooRaw);
       g.done.fillRange(0, g.done.length, 0);
       expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.tooRaw);
       g.done.fillRange(0, g.done.length, 1);
       g.meatLeft = 0.1;
-      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooShort);
+      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
     });
+
+    test('robot shaves continuously on both strokes before portion delivery', () {
+      final g = newGame()
+        ..applyConfig(
+          baseConfig.copyWith(
+            cutterOwned: true,
+            cutterInterval: 4,
+            rotSpeed: 0,
+            cookRate: 0,
+            wearPerFullCut: 0,
+          ),
+        );
+      void expectShavedBetween(double first, double last) {
+        for (var row = (g.rows * first).ceil(); row < g.rows * last; row++) {
+          expect(
+            [for (var col = 0; col < g.cols; col++) g.done[col * g.rows + row]],
+            contains(0),
+            reason: 'The travelling disc must shave row $row',
+          );
+        }
+      }
+
+      // One long frame must cover the entire descent, not just its endpoint.
+      g.update(2);
+      expect(g.cutterMotionPhase, closeTo(.5, 1e-9));
+      expectShavedBetween(.15, .85);
+      expect(g.doener, 0);
+      g.done.fillRange(0, g.done.length, 1);
+      // The return stroke also cuts, even when no portion timer fires yet.
+      g.update(1);
+      expectShavedBetween(.55, .85);
+      expect(g.doener, 0);
+      g.update(1);
+      expectShavedBetween(.15, .85);
+      expect(g.doener, 1);
+      expect(
+        g.lastCutterResult,
+        CutResult.scored,
+        reason:
+            'Judge the quality before shaving, not the newly exposed raw cells',
+      );
+    });
+
+    test('fast blade travel covers intermediate rows across cycle wraps', () {
+      final g = newGame()
+        ..applyConfig(
+          baseConfig.copyWith(
+            cutterOwned: true,
+            cutterInterval: 1 / 200,
+            rotSpeed: 0,
+            cookRate: 0,
+            wearPerFullCut: 0,
+          ),
+        );
+      g.cutterMotionPhase = .8;
+      g.update(.05);
+      expect(g.doener, 10);
+      for (var row = (g.rows * .15).ceil(); row < g.rows * .85; row++) {
+        expect([
+          for (var col = 0; col < g.cols; col++) g.done[col * g.rows + row],
+        ], contains(0));
+      }
+    });
+
+    test('raw, small, and upgraded robot cuts all deliver their yield', () {
+      for (final yield in [0, 1, 3]) {
+        for (final raw in [false, true]) {
+          final g = newGame()
+            ..applyConfig(baseConfig.copyWith(cutterYield: yield));
+          g.done.fillRange(0, g.done.length, raw ? 0 : 1);
+          g.meatLeft = .001;
+          expect(
+            g.autoCut(rawRoll: raw ? 0 : 1, sizeRoll: 0),
+            raw ? CutResult.tooRaw : CutResult.scored,
+          );
+          final count = math.max(1, yield);
+          expect(g.doener, count);
+          expect(g.total, count);
+          expect(g.stock + g.flyers.fold(0, (sum, f) => sum + f.amount), count);
+          expect(g.floats.last.text, isNot(contains('Zu wenig')));
+          expect(g.autoCut(), CutResult.missed);
+          expect(g.doener, count);
+        }
+      }
+    });
+
+    test(
+      'robot only exposes cells inside the visible blade at every height',
+      () {
+        for (final size in const [
+          Size(390, 844),
+          Size(1448, 1086),
+          Size(844, 390),
+        ]) {
+          for (final fill in [1.0, .15]) {
+            for (final phase in [0.0, .25, .5, .75]) {
+              final g = GameState(meatLeft: fill, random: math.Random(1))
+                ..layout = ShopLayout.fromSize(size)
+                ..cutterMotionPhase = phase
+                ..rot = .37;
+              g.done.fillRange(0, g.done.length, 1);
+              final pose = g.cutterPose();
+              final scale = g.shownMeatScale;
+              expect(
+                pose.centre.dx + pose.radius,
+                closeTo(pose.contact.dx, 1e-9),
+              );
+              g.autoCut(rawRoll: 1, sizeRoll: .5);
+              var changed = 0;
+              for (var c = 0; c < g.cols; c++) {
+                for (var r = 0; r < g.rows; r++) {
+                  if (g.done[c * g.rows + r] != 0) continue;
+                  changed++;
+                  final rowY = g.layout!.rowY(r, g.rows);
+                  final radius = g.layout!.radiusAt(rowY) * scale;
+                  final y =
+                      rowY +
+                      radius * g.layout!.t * math.cos(g.rot + c * tau / g.cols);
+                  final x =
+                      g.layout!.cx +
+                      radius * math.sin(g.rot + c * tau / g.cols);
+                  expect(
+                    (Offset(x, y) - pose.centre).distance,
+                    lessThanOrEqualTo(pose.radius + 1e-6),
+                  );
+                }
+              }
+              expect(changed, greaterThan(0));
+              expect(g.floats.last.y, pose.contact.dy);
+            }
+          }
+        }
+      },
+    );
 
     test('Qualität und Messer verbessern die Grundwerte', () {
       final c = buildConfig(const {'schneider': 1, 'schneider_qualitaet': 3});

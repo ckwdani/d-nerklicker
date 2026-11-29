@@ -253,22 +253,34 @@ void main() {
           );
         },
       );
-      test('ingredients stay on stage stone at $size, art=$withArt', () async {
+      test('ingredients stay on the counter at $size, art=$withArt', () async {
         final layout = ShopLayout.fromSize(size);
         final photo = withArt ? art : null;
         final empty = await raster(layout, art: photo);
-        final stone = ui.Rect.fromLTRB(
-          layout.stageBounds.left,
-          layout.stageBounds.bottom - layout.stageBounds.height * 0.079,
-          layout.stageBounds.right,
-          layout.stageBounds.bottom,
-        );
+        final stone = withArt
+            ? ingredientCounterBounds(layout).inflate(3)
+            : ui.Rect.fromLTRB(
+                layout.stageBounds.left,
+                layout.stageBounds.bottom - layout.stageBounds.height * 0.079,
+                layout.stageBounds.right,
+                layout.stageBounds.bottom,
+              );
         var previous = empty;
+        var lastAdditionLeft = -1;
         for (var count = 1; count <= ingredientNames.length; count++) {
           final filled = await raster(layout, art: photo, ingredients: count);
           expect(filled, isNot(orderedEquals(previous)));
           var changed = 0;
+          var additionLeft = size.width.toInt();
           for (var i = 0; i < filled.length; i += 4) {
+            if (filled[i] != previous[i] ||
+                filled[i + 1] != previous[i + 1] ||
+                filled[i + 2] != previous[i + 2]) {
+              additionLeft = math.min(
+                additionLeft,
+                (i ~/ 4) % size.width.toInt(),
+              );
+            }
             if (filled[i] == empty[i] &&
                 filled[i + 1] == empty[i + 1] &&
                 filled[i + 2] == empty[i + 2] &&
@@ -285,7 +297,35 @@ void main() {
             expect(stone.inflate(1).contains(point), isTrue, reason: '$point');
           }
           expect(changed, greaterThan(0));
+          if (withArt) {
+            expect(
+              additionLeft,
+              greaterThan(lastAdditionLeft),
+              reason:
+                  'Each new tray adds to the right without moving old trays',
+            );
+            lastAdditionLeft = additionLeft;
+          }
           previous = filled;
+        }
+        if (withArt) {
+          final counter = ingredientCounterBounds(layout);
+          expect(counter.height, greaterThan(layout.stageBounds.height * .079));
+          var gaps = 0;
+          final y = counter.center.dy.floor();
+          for (
+            var x = counter.left.ceil() + 1;
+            x < counter.right.floor() - 1;
+            x++
+          ) {
+            final index = (y * size.width.toInt() + x) * 4;
+            if (previous[index] == empty[index] &&
+                previous[index + 1] == empty[index + 1] &&
+                previous[index + 2] == empty[index + 2]) {
+              gaps++;
+            }
+          }
+          expect(gaps, 0, reason: 'Adjacent ingredient pans must have no gaps');
         }
         expect(
           await raster(layout, art: photo, ingredients: ingredientNames.length),

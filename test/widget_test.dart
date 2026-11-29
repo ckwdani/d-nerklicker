@@ -64,6 +64,8 @@ void main() {
     expect(find.text('0,00'), findsOneWidget);
     expect(find.text('Dürüm da'), findsOneWidget);
     expect(find.text('Neu starten'), findsOneWidget);
+    expect(find.text('Dönerimbiss'), findsOneWidget);
+    expect(find.text('Dönerpoint'), findsNothing);
     // Alle drei Werte sitzen im oberen Viertel des Bildschirms.
     for (final key in ['satisfaction', 'money']) {
       expect(tester.getCenter(find.byKey(ValueKey(key))).dy, lessThan(150));
@@ -734,11 +736,25 @@ void main() {
       );
       final previousBackground = _gamePainter(tester).background;
       await _revealPurchase(tester, 'zutaten');
+      expect(
+        find.image(
+          const AssetImage('assets/images/shop/upgrade_ingredient_lettuce.png'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('buy-zutaten')));
       await tester.pump();
       expect(store.load().levels['zutaten'], 1);
       expect(_gamePainter(tester).state.config.ingredients, 1);
       expect(_gamePainter(tester).background, isNot(same(previousBackground)));
+      expect(
+        find.image(
+          const AssetImage(
+            'assets/images/shop/upgrade_ingredient_tomatoes.png',
+          ),
+        ),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
       await _pumpGame(
         tester,

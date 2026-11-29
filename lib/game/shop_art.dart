@@ -16,15 +16,32 @@ class ShopArt {
       counter = images[7],
       rotation = images[8],
       heater = images[9],
-      knife = images[10];
+      knife = images[10],
+      robotRail = images[11],
+      robotArm = images[12],
+      robotBlade = images[13],
+      shaft = images[14],
+      ingredients = images.sublist(15);
 
   final ui.Image scene, meat, meatTexture, menu, chef;
   final ui.Image metal, yellow, counter, rotation, heater, knife;
+  final ui.Image robotRail, robotArm, robotBlade;
+  final ui.Image shaft;
+  final List<ui.Image> ingredients;
+
+  static const ingredientNames = [
+    'lettuce',
+    'tomatoes',
+    'cucumbers',
+    'garlic',
+    'hot',
+    'herbs',
+  ];
 
   static Future<ShopArt> load() async {
     final images = <ui.Image>[];
     try {
-      for (final name in const [
+      for (final name in [
         'scene',
         'meat',
         'meat_texture',
@@ -36,6 +53,11 @@ class ShopArt {
         'upgrade_rotation',
         'upgrade_heater',
         'upgrade_knife',
+        'robot_rail',
+        'robot_arm',
+        'robot_blade',
+        'skewer_shaft',
+        ...ingredientNames.map((name) => 'ingredient_$name'),
       ]) {
         final bytes = await rootBundle.load('assets/images/shop/$name.png');
         final codec = await ui.instantiateImageCodec(
@@ -69,6 +91,11 @@ class ShopArt {
       rotation,
       heater,
       knife,
+      robotRail,
+      robotArm,
+      robotBlade,
+      shaft,
+      ...ingredients,
     ]) {
       image.dispose();
     }

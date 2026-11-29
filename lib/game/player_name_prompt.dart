@@ -107,7 +107,7 @@ class _PlayerNamePromptState extends State<PlayerNamePrompt> {
                           ),
                           const SizedBox(height: 10),
                           const Text(
-                            'Dönerpoint',
+                            'Dönerimbiss',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: _blue,

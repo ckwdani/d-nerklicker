@@ -51,18 +51,57 @@ class GamePainter extends CustomPainter {
   /// Der Gerät: Motor und senkrechte Führung mit einem Messerschlitten.
   void _drawCutter(Canvas c, ShopLayout g) {
     final s = state;
-    final height = g.bot - g.top;
-    final top = g.top + height * 0.1;
-    final bottom = g.bot - height * 0.1;
-    final railX = math.max(21.0, g.skewerZone.left - 18);
-    final angle = (reduceMotion ? 0.0 : s.cutterMotionPhase) * tau;
-    final stroke = (1 - math.cos(angle)) / 2;
-    final y = top + (bottom - top) * stroke;
-    final reach = s.shownMeatScale == 0
-        ? railX + 20
-        : g.cx - g.radiusAt(y) * s.shownMeatScale * 0.87;
-    final lift = math.max(0.0, -math.sin(angle)) * 9;
-    final bladeX = math.max(railX + 18, reach - lift);
+    final pose = s.cutterPose(reduceMotion: reduceMotion);
+    final top = pose.top, bottom = pose.bottom, railX = pose.railX;
+    final y = pose.contact.dy, bladeX = pose.contact.dx;
+    final photo = art;
+    if (photo != null) {
+      final radius = pose.radius;
+      final centre = pose.centre;
+      final scaleY = radius / 163;
+      final scaleX = (centre.dx - railX) / 590;
+      final imagePaint = Paint()..filterQuality = FilterQuality.medium;
+      void image(ui.Image image, Rect destination) {
+        c.drawImageRect(
+          image,
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          destination,
+          imagePaint,
+        );
+      }
+
+      c.save();
+      c.clipRect(g.stageBounds);
+      image(
+        photo.robotRail,
+        Rect.fromLTRB(
+          railX - radius * .48,
+          top - radius * 1.2,
+          railX + radius * .48,
+          bottom + radius * 1.2,
+        ),
+      );
+      // Only the exposed disc rotates; the guard, cable and motor travel intact.
+      c.save();
+      c.translate(centre.dx, centre.dy);
+      c.rotate(reduceMotion || s.spitEmpty ? 0 : s.time * 24);
+      image(
+        photo.robotBlade,
+        Rect.fromCircle(center: Offset.zero, radius: radius),
+      );
+      c.restore();
+      image(
+        photo.robotArm,
+        Rect.fromLTWH(
+          railX - 44 * scaleX,
+          y - 240 * scaleY,
+          834 * scaleX,
+          360 * scaleY,
+        ),
+      );
+      c.restore();
+      return;
+    }
     final paint = Paint();
 
     RRect rounded(Rect rect, double radius) =>
@@ -179,19 +218,37 @@ class GamePainter extends CustomPainter {
 
     // Spießstange und untere Platte
     final p = Paint();
-    if (art != null) {
-      p.shader = ui.Gradient.linear(
-        Offset(cx - 4, 0),
-        Offset(cx + 4, 0),
-        const [Color(0xFF514C47), Color(0xFFF0EBE0), Color(0xFF7D7870)],
-        const [0, .4, 1],
+    final photo = art;
+    if (photo != null) {
+      final width = (g.rt * .065).clamp(3.0, 9.0);
+      final shaftTop = g.stageBounds.top + g.stageBounds.height * .055;
+      c.drawImageRect(
+        photo.shaft,
+        Rect.fromLTWH(
+          0,
+          0,
+          photo.shaft.width.toDouble(),
+          photo.shaft.height.toDouble(),
+        ),
+        Rect.fromLTRB(
+          cx - width / 2,
+          shaftTop,
+          cx + width / 2,
+          g.bot + g.rb * .35,
+        ),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    } else {
+      c.drawRect(
+        Rect.fromLTWH(
+          cx - 4,
+          g.top - g.rt * 0.45,
+          8,
+          g.bot - g.top + g.rt * 0.6,
+        ),
+        p..color = const Color(0xFF9AA0A4),
       );
     }
-    c.drawRect(
-      Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.bot - g.top + g.rt * 0.6),
-      p..color = const Color(0xFF9AA0A4),
-    );
-    p.shader = null;
     if (art == null) {
       _ellipse(
         c,
@@ -413,26 +470,20 @@ class GamePainter extends CustomPainter {
         p..color = const Color(0xFF7A4A26),
       );
     }
-    _ellipse(
-      c,
-      cx,
-      g.top - 3,
-      g.rt * (art == null ? 0.55 : 0.22),
-      g.rt * (art == null ? 0.55 : 0.22) * t,
-      p..color = const Color(0xFFB5BABD),
-    );
-    if (art != null) {
-      p.shader = ui.Gradient.linear(
-        Offset(cx - 4, 0),
-        Offset(cx + 4, 0),
-        const [Color(0xFF514C47), Color(0xFFF0EBE0), Color(0xFF7D7870)],
-        const [0, .4, 1],
+    if (art == null) {
+      _ellipse(
+        c,
+        cx,
+        g.top - 3,
+        g.rt * 0.55,
+        g.rt * 0.55 * t,
+        p..color = const Color(0xFFB5BABD),
+      );
+      c.drawRect(
+        Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.rt * 0.42),
+        p..color = const Color(0xFF9AA0A4),
       );
     }
-    c.drawRect(
-      Rect.fromLTWH(cx - 4, g.top - g.rt * 0.45, 8, g.rt * 0.42),
-      p..color = const Color(0xFF9AA0A4),
-    );
   }
 
   void _drawEffects(Canvas c, ShopLayout g) {
