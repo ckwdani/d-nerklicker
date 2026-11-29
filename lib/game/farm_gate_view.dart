@@ -34,7 +34,7 @@ class GatePainter extends CustomPainter {
   void paint(Canvas c, Size size) {
     final l = layout;
     final g = l.gate;
-    final k = (l.gateWidth / 40).clamp(1.6, 3.0);
+    final k = farmStroke(l.size);
 
     // ---- Rutsche nach unten ----
     final ch = l.chute;
@@ -63,7 +63,7 @@ class GatePainter extends CustomPainter {
 
     // ---- Torhaus ----
     groundShadow(c, Rect.fromLTWH(g.left - 4, g.bottom - 6, g.width + 8, 12));
-    final roofH = g.height * 0.26;
+    final roofH = (l.stable.height * 0.36).roundToDouble() + k;
     final body = Rect.fromLTRB(g.left, g.top + roofH, g.right, g.bottom);
     final wall = switch (stage) {
       0 || 1 => const Color(0xFFB0703E),
@@ -108,10 +108,10 @@ class GatePainter extends CustomPainter {
 
     // Dach
     final roof = Path()
-      ..moveTo(g.left - k * 3, body.top + k)
+      ..moveTo(g.left - k * 3, body.top)
       ..lineTo(g.left + g.width * 0.22, g.top)
       ..lineTo(g.right - g.width * 0.22, g.top)
-      ..lineTo(g.right + k * 3, body.top + k)
+      ..lineTo(g.right + k * 3, body.top)
       ..close();
     final roofColor = stage <= 1
         ? const Color(0xFFC0392B)
@@ -189,26 +189,39 @@ class GatePainter extends CustomPainter {
     }
 
     // Schild
-    final sign = Rect.fromCenter(
-      center: Offset(body.left + body.width * 0.42, body.top + k * 6),
-      width: body.width * 0.72,
-      height: math.max(13, k * 6),
+    final signH = math.max(13.0, k * 6).roundToDouble();
+    final sign = Rect.fromLTWH(
+      body.left + k * 3,
+      body.top + k * 3,
+      body.width - k * 6,
+      signH,
     );
     comicRect(c, sign, const Color(0xFFFFD34D), k * 0.8, radius: k * 1.5);
-    final tp = TextPainter(
-      text: TextSpan(
-        text: FarmText.gateSign,
-        style: TextStyle(
-          fontSize: (sign.height * 0.62).clamp(7.0, 12.0),
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.6,
-          color: ink,
+    var fontSize = (sign.height * 0.62).clamp(7.0, 12.0).roundToDouble();
+    late TextPainter tp;
+    do {
+      tp = TextPainter(
+        text: TextSpan(
+          text: FarmText.gateSign,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 0.4,
+            color: ink,
+          ),
         ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      fontSize -= 0.5;
+    } while (tp.width > sign.width - 2 * k && fontSize > 5);
+    tp.paint(
+      c,
+      Offset(
+        (sign.center.dx - tp.width / 2).roundToDouble(),
+        (sign.center.dy - tp.height / 2).roundToDouble(),
       ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout(maxWidth: sign.width - 4);
-    tp.paint(c, sign.center - Offset(tp.width / 2, tp.height / 2));
+    );
 
     // Hinweis unter der Ablage
     if (hasSpits) {
@@ -227,7 +240,10 @@ class GatePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      hint.paint(c, Offset(tray.right - hint.width, tray.bottom + 1));
+      hint.paint(
+        c,
+        Offset(tray.right - hint.width, tray.top - hint.height - 2),
+      );
     }
   }
 

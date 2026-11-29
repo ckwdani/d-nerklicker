@@ -55,3 +55,7 @@ Color darker(Color c, [double k = 0.25]) =>
 /// Hellere Variante einer Farbe für Lichtkanten.
 Color lighter(Color c, [double k = 0.3]) =>
     Color.lerp(c, const Color(0xFFFFFFFF), k)!;
+
+/// Konturbreite der Farm in Pixeln: überall gleich, damit alles aus einem
+/// Guss wirkt.
+double farmStroke(Size s) => s.width >= 640 ? 3 : 2;

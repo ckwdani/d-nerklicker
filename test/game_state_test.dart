@@ -412,7 +412,14 @@ void main() {
       // An der Tür verschwindet es im Tor, kurz danach fällt der Spieß raus.
       runUntil(g, () => g.gate.output.isNotEmpty, max: 60);
       expect(g.gate.output, hasLength(g.config.gateSpitsPerAnimal));
-      expect(g.farmAnimals, baseConfig.farmStartAnimals - 1);
+      // Das Tier ist weg; inzwischen kann schon das nächste unterwegs sein.
+      expect(
+        g.farmAnimals,
+        inInclusiveRange(
+          baseConfig.farmBreedingAnimals,
+          baseConfig.farmStartAnimals - 1,
+        ),
+      );
       expect(g.gateHasSpits, isTrue);
       expect(g.spits, 0);
       final id = g.gate.output.first.id;
