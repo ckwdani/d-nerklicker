@@ -84,7 +84,6 @@ class _GameScreenState extends State<GameScreen>
       meatLeft: save.meatLeft,
       stock: save.stock,
       farmAnimals: save.farmAnimals,
-      farmTimer: save.farmTimer,
       spits: save.spits,
       restaurants: save.restaurants,
       cutterMeatLeft: save.cutterMeatLeft,
@@ -127,8 +126,7 @@ class _GameScreenState extends State<GameScreen>
         satisfaction: _game.satisfaction,
         meatLeft: _game.meatLeft,
         stock: _game.stock,
-        farmAnimals: _game.farmAnimals,
-        farmTimer: _game.farmTimer,
+        farmAnimals: _game.farmAnimalsToSave,
         farmVisited: _farmVisited,
         spits: _game.spits,
         restaurants: Map.of(_game.restaurants),
@@ -877,6 +875,7 @@ class _GameScreenState extends State<GameScreen>
   /// Wiese als Overlay, fährt von links herein.
   Widget _farmPanel(Size size) {
     final width = _farmWidth(size);
+    final wide = size.width >= 720;
     final open = _farmOpen && hasFarmland(_game.levels);
     return AnimatedPositioned(
       key: const ValueKey('farm-panel'),
@@ -906,7 +905,9 @@ class _GameScreenState extends State<GameScreen>
               frame: _frame,
               // Oben Platz für HUD und Farm-Aushang, unten für Spieß-Anzeige und
               // Knöpfe, damit das Tor frei bleibt.
-              insets: const EdgeInsets.fromLTRB(10, 226, 10, 160),
+              // Breit liegen die Knöpfe neben der Wiese, dort bleibt unten
+              // weniger frei.
+              insets: EdgeInsets.fromLTRB(10, 226, 10, wide ? 110 : 172),
               onCollect: (id) {
                 final n = _game.collectGateSpit(id);
                 if (n > 0) HapticFeedback.mediumImpact();
