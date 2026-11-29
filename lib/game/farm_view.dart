@@ -91,6 +91,18 @@ class FarmMeadow extends StatelessWidget {
                               : const Color(0xFF2B1B14),
                           const Color(0xFFF3E6D6),
                         ),
+                        if (c.truckLevel > 0)
+                          _chip(
+                            FarmText.trucks(
+                              game.farmWarehouse,
+                              c.truckSpitsPerSecond,
+                              c.truckCostPerSecond,
+                              running: game.money > 0,
+                            ),
+                            const Color(0xFF2B1B14),
+                            const Color(0xFFFFD38A),
+                            icon: Icons.local_shipping,
+                          ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -180,21 +192,34 @@ class FarmMeadow extends StatelessWidget {
     );
   }
 
-  Widget _chip(String text, Color bg, Color fg) => Container(
+  Widget _chip(String text, Color bg, Color fg, {IconData? icon}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
     decoration: BoxDecoration(
       color: bg,
       borderRadius: BorderRadius.circular(10),
       border: Border.all(color: const Color(0xFFF3E6D6), width: 1.5),
     ),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w900,
-        color: fg,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -292,13 +317,24 @@ class FarmScenePainter extends CustomPainter {
   final int housings;
   final double time;
 
+  /// Mehr Boxen zeichnet der Stall nicht; weitere Ausbaustufen zählen nur
+  /// für die Kapazität.
+  static const maxDrawnHousings = 12;
+
   @override
   void paint(Canvas c, Size s) {
     if (s.width <= 0 || s.height <= 0) return;
     final k = farmStroke(layout.size);
     paintFarmHouse(c, layout.house, stage, time, k);
     _pen(c, layout.pen, k);
-    paintStable(c, layout.stable, stage, math.max(1, housings), time, k);
+    paintStable(
+      c,
+      layout.stable,
+      stage,
+      housings.clamp(1, maxDrawnHousings),
+      time,
+      k,
+    );
   }
 
   /// Gehege von oben: Boden, Schatten unter dem Stall, Zaun rechts und

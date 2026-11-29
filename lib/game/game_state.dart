@@ -317,24 +317,55 @@ class GameState {
     this.spits = 0,
     double cutterMeatLeft = 1,
     int gateSpits = 0,
+    int farmWarehouse = 0,
+    double truckProgress = 0,
+    bool farmMeatActive = false,
+    bool cutterFarmMeatActive = false,
+    bool farmSupplyLost = false,
+    double farmQualityPenalty = 0,
     Map<String, double>? restaurants,
     HerdConfig herdConfig = herdConfig,
+    Iterable<String> researchedTraits = const [],
+    GeneCross? activeCross,
   }) : rng = random ?? math.Random(),
        levels = levels ?? {},
+       researchedTraits = {
+         for (final id in researchedTraits)
+           if (geneTraits.any((t) => t.id == id)) id,
+       },
+       activeCross = activeCross,
+       _baseHerdConfig = herdConfig,
        restaurants = {
          for (final e in (restaurants ?? const <String, double>{}).entries)
            if (siteById(e.key) != null) e.key: math.max(0.0, e.value),
        },
        cutterSpit = CutterSpit(meatLeft: cutterMeatLeft) {
+    _farmPopulation = math.max(0, farmAnimals ?? config.farmStartAnimals);
+    this.farmWarehouse = math.max(0, farmWarehouse);
+    this.truckProgress = truckProgress.clamp(0.0, 1.0);
+    _farmMeatActive = farmMeatActive;
+    _cutterFarmMeatActive = cutterFarmMeatActive;
+    _farmSupplyLost = farmSupplyLost;
+    _farmQualityPenalty = math.max(0.0, farmQualityPenalty);
+    if (!geneticsUnlocked(this.levels) ||
+        activeCross == null ||
+        !activeCross.traits.every(this.researchedTraits.contains) ||
+        ![activeCross.parentA, activeCross.parentB].every(
+          (id) =>
+              geneSpecies.take(config.animalTier + 1).any((s) => s.id == id),
+        )) {
+      this.activeCross = null;
+    }
+    config = _withGenes(config);
     herd = Herd(config: herdConfig, random: rng);
+    _syncGeneHerd();
     // Ohne gespeicherte Herde (neue Farm, alter Spielstand) gibt es die
     // Startherde.
     if (config.farmOwned) {
+      _farmPopulation = math.min(_farmPopulation, config.farmAnimalCapacity);
+      herd.capacity = math.min(config.farmAnimalCapacity, _drawnHerdLimit);
       herd.setCount(
-        math.min(
-          farmAnimals ?? config.farmStartAnimals,
-          config.farmAnimalCapacity,
-        ),
+        math.min(_farmPopulation, _drawnHerdLimit),
         ageSpread: config.farmInterval,
       );
     }
@@ -343,6 +374,7 @@ class GameState {
     _buildGrid();
     _syncFarm();
     if (config.farmOwned) gate.restore(gateSpits);
+    _farmSupplyWasActive = farmQualityAvailable || farmSupplyLost;
   }
 
   /// Aktuelle Spielwerte. Zum Ändern [applyConfig] nutzen.
@@ -351,6 +383,104 @@ class GameState {
 
   /// Gekaufte Upgrade-Stufen je Upgrade-ID.
   final Map<String, int> levels;
+
+  final Set<String> researchedTraits;
+  GeneCross? activeCross;
+  final HerdConfig _baseHerdConfig;
+
+  /// Erforschung wirkt unmittelbar; die aktive Zuchtlinie verstärkt nur
+  /// ihre ausgewählten Merkmale. Die Chimäre verdoppelt beide Wirkungen.
+  int geneStrength(String id) {
+    if (!geneticsUnlocked(levels) || !researchedTraits.contains(id)) return 0;
+    final rank = 1 + (activeCross?.traits.contains(id) == true ? 1 : 0);
+    if (id == 'chimaere') return rank;
+    return rank * (researchedTraits.contains('chimaere') ? 2 : 1);
+  }
+
+  bool canResearchTrait(String id) {
+    if (!geneticsUnlocked(levels) || researchedTraits.contains(id)) {
+      return false;
+    }
+    final traits = geneTraits.where((t) => t.id == id);
+    if (traits.isEmpty) return false;
+    final trait = traits.first;
+    return money >= trait.cost &&
+        trait.requires.every(researchedTraits.contains);
+  }
+
+  bool researchTrait(String id) {
+    if (!canResearchTrait(id)) return false;
+    money -= geneTrait(id).cost;
+    researchedTraits.add(id);
+    applyConfig(_withGenes(buildConfig(levels)));
+    onChanged?.call();
+    return true;
+  }
+
+  bool canCrossGenes(String parentA, String parentB, List<String> traits) {
+    if (!geneticsUnlocked(levels) ||
+        traits.length > GeneticsConfig.crossTraitSlots ||
+        traits.toSet().length != traits.length ||
+        !traits.every(researchedTraits.contains) ||
+        money < GeneticsConfig.crossCost(traits.length)) {
+      return false;
+    }
+    final available = geneSpecies.take(config.animalTier + 1).map((s) => s.id);
+    if (!available.contains(parentA) || !available.contains(parentB)) {
+      return false;
+    }
+    final current = activeCross;
+    return current == null ||
+        current.parentA != parentA ||
+        current.parentB != parentB ||
+        !current.traits.toSet().containsAll(traits) ||
+        current.traits.length != traits.length;
+  }
+
+  bool crossGenes(String parentA, String parentB, List<String> traits) {
+    if (!canCrossGenes(parentA, parentB, traits)) return false;
+    money -= GeneticsConfig.crossCost(traits.length);
+    activeCross = GeneCross(
+      parentA,
+      parentB,
+      List<String>.unmodifiable(traits),
+    );
+    applyConfig(_withGenes(buildConfig(levels)));
+    onChanged?.call();
+    return true;
+  }
+
+  GameConfig _withGenes(GameConfig base) => base.copyWith(
+    satisfactionGain:
+        base.satisfactionGain * (1 + 0.1 * geneStrength('marmorierung')),
+    wearPerFullCut:
+        base.wearPerFullCut /
+        (1 +
+            0.2 * geneStrength('doppelmuskel') +
+            0.1 * geneStrength('vielfrass')),
+    minDone: base.minDone * (1 - 0.05 * geneStrength('saftdruesen')),
+    cutterRawChance:
+        base.cutterRawChance *
+        (1 - 0.1 * geneStrength('saftdruesen')).clamp(0.0, 1.0),
+    priceFactor: base.priceFactor * (1 + 0.25 * geneStrength('goldfett')),
+    gateSpitsPerAnimal: base.gateSpitsPerAnimal + geneStrength('riesenwuchs'),
+    farmInterval: base.farmInterval / math.pow(2, geneStrength('zeitraffer')),
+  );
+
+  void _syncGeneHerd() {
+    herd.config = _baseHerdConfig.copyWith(
+      growTime:
+          _baseHerdConfig.growTime *
+          (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
+      // Schnellwuchs: die Tiere laufen auch schneller zum Tor.
+      leaveSpeedFactor:
+          _baseHerdConfig.leaveSpeedFactor /
+          (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
+    );
+    herd.loveChanceMultiplier = 1 + 0.5 * geneStrength('kuschelgen');
+    herd.extraBirths =
+        geneStrength('zwillinge') + 2 * geneStrength('drillinge');
+  }
 
   int doener;
   int total;
@@ -363,8 +493,17 @@ class GameState {
   double satisfaction;
 
   /// Zufriedenheit inklusive Upgrade-Bonus.
-  double get effectiveSatisfaction =>
-      math.max(0.0, satisfaction + config.satisfactionBonus);
+  double get effectiveSatisfaction => math.max(
+    0.0,
+    satisfaction +
+        config.satisfactionBonus +
+        15 * geneStrength('saftdruesen') -
+        (farmQualityAvailable
+            ? _farmQualityPenalty
+            : config.animalTier * animalSatisfaction +
+                  15 * geneStrength('saftdruesen') +
+                  _farmQualityPenalty),
+  );
 
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
@@ -414,10 +553,50 @@ class GameState {
   /// Nachwuchs (siehe `farm/herd.dart`).
   late final Herd herd;
 
-  /// Tiere, die gerade auf der Farm herumlaufen. Nie mehr als
-  /// [GameConfig.farmAnimalCapacity]. Ändern über [addFarmAnimals] und
-  /// [removeFarmAnimals].
-  int get farmAnimals => herd.count;
+  /// Tierbestand; oberhalb des Zeichenlimits läuft die Produktion aggregiert.
+  int get farmAnimals => _farmPopulation;
+  static const _drawnHerdLimit = 24;
+
+  /// Takt der gerechneten Produktion großer Herden mit Trucks.
+  double farmTimer = 0;
+  late int _farmPopulation;
+
+  /// Fertige Farmspieße, die auf einen Truck warten.
+  late int farmWarehouse;
+  late double truckProgress;
+  bool _farmMeatActive = false;
+  bool _cutterFarmMeatActive = false;
+  bool _farmSupplyLost = false;
+  bool _farmSupplyWasActive = false;
+  double _farmQualityPenalty = 0;
+
+  bool get farmMeatActive => _farmMeatActive;
+  bool get cutterFarmMeatActive => _cutterFarmMeatActive;
+  bool get farmSupplyLost => _farmSupplyLost;
+  double get farmQualityPenalty => _farmQualityPenalty;
+
+  bool get farmQualityAvailable =>
+      spits > 0 ||
+      (_farmMeatActive && !spitEmpty) ||
+      (_cutterFarmMeatActive && !cutterSpit.empty);
+
+  void _syncFarmQuality() {
+    if (config.animalTier == 0) return;
+    if (!farmQualityAvailable && _farmSupplyWasActive) {
+      _farmSupplyLost = true;
+    } else if (farmQualityAvailable && _farmSupplyLost) {
+      // Wiederhergestellte Versorgung stellt den Fleischbonus wieder her,
+      // kostet aber dauerhaft 10 % der zuvor erreichten Zufriedenheit.
+      final restored =
+          satisfaction +
+          config.satisfactionBonus +
+          15 * geneStrength('saftdruesen') -
+          _farmQualityPenalty;
+      _farmQualityPenalty += math.max(0.0, restored) * 0.1;
+      _farmSupplyLost = false;
+    }
+    _farmSupplyWasActive = farmQualityAvailable;
+  }
 
   /// Das Tor links an der Farm: Tiere laufen hinein, Spieße fallen unten heraus.
   final FarmGate gate = FarmGate();
@@ -526,6 +705,7 @@ class GameState {
         ? math.max(0, c.housingLevel - config.housingLevel)
         : 0;
     config = c;
+    _syncGeneHerd();
     if (rebuild) _buildGrid();
     _syncFarm(farmBought: farmBought, newHousings: newHousings);
   }
@@ -752,6 +932,8 @@ class GameState {
     if (spits <= 0 || !cutterSpit.empty) return false;
     spits--;
     cutterSpit.refill();
+    _cutterFarmMeatActive = true;
+    _syncFarmQuality();
     onChanged?.call();
     return true;
   }
@@ -761,6 +943,8 @@ class GameState {
   void buyCutterSpit() {
     money = math.max(0.0, money - config.newSpitCost);
     cutterSpit.refill();
+    _cutterFarmMeatActive = false;
+    _syncFarmQuality();
     onChanged?.call();
   }
 
@@ -769,21 +953,29 @@ class GameState {
   /// Tierzahl an die Farm anpassen: beim Kauf die Startherde, bei jeder
   /// neuen Behausungsstufe ein paar Tiere mehr, nie mehr als die Kapazität.
   void _syncFarm({bool farmBought = false, int newHousings = 0}) {
-    herd.capacity = config.farmOwned ? config.farmAnimalCapacity : 0;
+    herd.capacity = config.farmOwned
+        ? math.min(config.farmAnimalCapacity, _drawnHerdLimit)
+        : 0;
     if (!config.farmOwned) {
       herd.clear();
+      _farmPopulation = 0;
+      farmTimer = 0;
+      farmWarehouse = 0;
       gate.clear();
       return;
     }
-    if (farmBought && herd.count <= 0) {
-      herd.setCount(config.farmStartAnimals, ageSpread: config.farmInterval);
+    if (farmBought && _farmPopulation <= 0) {
+      _farmPopulation = config.farmStartAnimals;
+      herd.setCount(
+        math.min(_farmPopulation, _drawnHerdLimit),
+        ageSpread: config.farmInterval,
+      );
     }
     if (newHousings > 0) {
       addFarmAnimals(newHousings * config.farmAnimalsPerHousingPurchase);
     }
-    if (herd.count > config.farmAnimalCapacity) {
-      herd.setCount(config.farmAnimalCapacity);
-    }
+    _farmPopulation = math.min(_farmPopulation, config.farmAnimalCapacity);
+    herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
   }
 
   /// Freie Plätze für neue Tiere.
@@ -794,9 +986,11 @@ class GameState {
   int addFarmAnimals(int n) {
     if (!config.farmOwned || n <= 0) return 0;
     final added = math.min(n, farmFreeSlots);
-    for (var i = 0; i < added; i++) {
-      herd.spawn(ageSpread: config.farmInterval * 0.5);
-    }
+    _farmPopulation += added;
+    herd.setCount(
+      math.min(_farmPopulation, _drawnHerdLimit),
+      ageSpread: config.farmInterval * 0.5,
+    );
     if (added > 0) onChanged?.call();
     return added;
   }
@@ -805,14 +999,22 @@ class GameState {
   /// waren.
   int removeFarmAnimals(int n) {
     if (n <= 0) return 0;
-    var removed = 0;
-    while (removed < n && herd.count > 0) {
-      herd.takeAnimal() ?? herd.animals.removeLast();
-      removed++;
-    }
+    final removed = math.min(n, _farmPopulation);
+    _farmPopulation -= removed;
+    herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
     if (removed > 0) onChanged?.call();
     return removed;
   }
+
+  /// So viele Sekunden braucht die Farm mit der aktuellen Herde, bis ein
+  /// Tier ins Tor läuft (nur für die gerechnete Produktion mit Trucks).
+  /// Unendlich ohne Tiere.
+  double get farmSpitInterval => farmAnimals <= 0
+      ? double.infinity
+      : math.max(
+          1e-9,
+          config.farmInterval * config.farmBaseAnimals / farmAnimals,
+        );
 
   /// Tiere, die noch nicht zum Tor unterwegs sind.
   int get _staying => farmAnimals - herd.leavingCount;
@@ -820,13 +1022,35 @@ class GameState {
   void _updateFarm(double dt) {
     if (!config.farmOwned) return;
     // Die Herde wuselt herum, stößt zusammen und bekommt Nachwuchs.
-    herd.capacity = config.farmAnimalCapacity;
+    herd.capacity = math.min(config.farmAnimalCapacity, _drawnHerdLimit);
     final born = herd.births;
     herd.update(dt);
-    if (herd.births != born) onChanged?.call();
-    // Wer durch die Tür ist, wird im Tor zum Dönerspieß.
-    for (var n = herd.takeArrived(); n > 0; n--) {
-      gate.enter(config);
+    if (herd.births != born) {
+      _farmPopulation += herd.births - born;
+      onChanged?.call();
+    }
+    // Wer durch die Tür ist, wird im Tor zum Dönerspieß. Bei großen Herden
+    // läuft für jedes Tier gleich ein sichtbares nach.
+    final arrived = herd.takeArrived();
+    if (arrived > 0) {
+      _farmPopulation = math.max(0, _farmPopulation - arrived);
+      for (var n = arrived; n > 0; n--) {
+        gate.enter(config);
+      }
+      herd.setCount(
+        math.min(_farmPopulation, _drawnHerdLimit),
+        ageSpread: config.farmInterval * 0.5,
+      );
+      onChanged?.call();
+    }
+    if (_farmPopulation >= _drawnHerdLimit && farmFreeSlots > 0) {
+      // Große Herden wachsen rechnerisch: nur die ersten 24 Tiere laufen
+      // sichtbar herum, unabhängig von Zahl der Ausbaustufen.
+      _virtualBirths += dt * _farmPopulation / herd.config.growTime;
+      final grown = math.min(_virtualBirths.floor(), farmFreeSlots);
+      _virtualBirths -= grown;
+      _farmPopulation += grown;
+      if (grown > 0) onChanged?.call();
     }
     // Zu wenige Tiere, um sich zu vermehren: ab und zu kommt eins dazu.
     final arrival = config.farmAnimalArrivalInterval;
@@ -841,19 +1065,89 @@ class GameState {
     } else {
       farmArrivalTimer = 0;
     }
-    // Nach einiger Zeit auf der Farm läuft jedes Tier selbst zur Tür, wenn
-    // am Ausgang noch Platz ist. Die Zuchttiere bleiben da.
-    while (_staying > config.farmBreedingAnimals && gate.hasRoom(config)) {
-      final a = herd.nextReady(config.farmInterval);
-      if (a == null) break;
-      herd.sendToGate(a);
-      gate.reserve();
-      onChanged?.call();
+    // Mit Trucks und großer Herde wird die Produktion gerechnet.
+    final interval = farmSpitInterval;
+    if (!interval.isInfinite &&
+        config.truckLevel > 0 &&
+        farmAnimals >= _drawnHerdLimit) {
+      farmTimer += dt;
+      final produced = math.min(
+        math.max(0, _staying - config.farmBreedingAnimals),
+        (farmTimer / interval).floor(),
+      );
+      if (produced > 0) {
+        farmTimer -= produced * interval;
+        farmWarehouse += produced * config.gateSpitsPerAnimal;
+        // Bei industriellen Farmen wächst Nachwuchs aggregiert nach. Ohne
+        // freie Plätze (oder Zuchttiere) kann die Produktion nicht steigen.
+        _farmPopulation -= produced;
+        _virtualBirths += produced;
+        final grown = math.min(_virtualBirths.floor(), farmFreeSlots);
+        _virtualBirths -= grown;
+        _farmPopulation += grown;
+        herd.setCount(math.min(_farmPopulation, _drawnHerdLimit));
+        onChanged?.call();
+      }
+      farmTimer = math.min(farmTimer, interval);
+    } else {
+      farmTimer = 0;
+      // Nach einiger Zeit auf der Farm läuft jedes Tier selbst zur Tür, wenn
+      // am Ausgang noch Platz ist. Die Zuchttiere bleiben da.
+      while (_staying > config.farmBreedingAnimals && gate.hasRoom(config)) {
+        final a = herd.nextReady(config.farmInterval);
+        if (a == null) break;
+        herd.sendToGate(a);
+        gate.reserve();
+        onChanged?.call();
+      }
     }
     final before = gate.output.length;
     gate.update(dt, config);
+    if ((config.truckLevel > 0 || geneStrength('herdentrieb') > 0) &&
+        gate.output.isNotEmpty) {
+      final collected = gate.takeAll();
+      if (config.truckLevel > 0) {
+        farmWarehouse += collected;
+      } else {
+        spits += collected;
+        _syncFarmQuality();
+      }
+      onChanged?.call();
+    }
     // Ein neuer Spieß am Tor: Farm-Knopf leuchtet, Spielstand speichern.
     if (gate.output.length > before) onChanged?.call();
+    _updateTrucks(dt);
+  }
+
+  double _virtualBirths = 0;
+  double _truckSaveTimer = 0;
+
+  void _updateTrucks(double dt) {
+    if (config.truckLevel == 0 || dt <= 0) return;
+    final cost = config.truckCostPerSecond * dt;
+    if (money < cost) {
+      final hadMoney = money > 0;
+      money = 0;
+      truckProgress = 0;
+      if (hadMoney) onChanged?.call();
+      return;
+    }
+    money -= cost;
+    _truckSaveTimer += dt;
+    if (_truckSaveTimer >= 1) {
+      _truckSaveTimer = 0;
+      onChanged?.call();
+    }
+    truckProgress += dt * config.truckSpitsPerSecond;
+    final slots = truckProgress.floor();
+    final delivered = math.min(farmWarehouse, slots);
+    truckProgress -= slots;
+    if (delivered > 0) {
+      farmWarehouse -= delivered;
+      spits += delivered;
+      _syncFarmQuality();
+      onChanged?.call();
+    }
   }
 
   /// Sekunden, bis das nächste Tier zur Tür läuft, oder null, wenn nur noch
@@ -865,6 +1159,7 @@ class GameState {
 
   /// Wartet ein Tier, weil der Ausgang am Tor voll ist?
   bool get farmWaiting =>
+      config.truckLevel == 0 &&
       _staying > config.farmBreedingAnimals &&
       gate.output.length >= config.gateOutputCapacity &&
       herd.nextReady(config.farmInterval) != null;
@@ -881,6 +1176,7 @@ class GameState {
     final n = gate.take(id);
     if (n <= 0) return 0;
     spits += n;
+    _syncFarmQuality();
     onChanged?.call();
     return n;
   }
@@ -890,6 +1186,7 @@ class GameState {
     final n = gate.takeAll();
     if (n <= 0) return 0;
     spits += n;
+    _syncFarmQuality();
     onChanged?.call();
     return n;
   }
@@ -899,6 +1196,8 @@ class GameState {
     if (spits <= 0 || !spitEmpty) return false;
     spits--;
     _refillSpit();
+    _farmMeatActive = true;
+    _syncFarmQuality();
     onChanged?.call();
     return true;
   }
@@ -975,9 +1274,22 @@ class GameState {
     shavings.clear();
     pile.fillRange(0, pile.length, 0);
     levels.clear();
+    researchedTraits.clear();
+    activeCross = null;
     restaurants.clear();
     _branchPending = 0;
     _branchTimer = 0;
+    farmTimer = 0;
+    farmWarehouse = 0;
+    truckProgress = 0;
+    _virtualBirths = 0;
+    _truckSaveTimer = 0;
+    _farmPopulation = 0;
+    _farmMeatActive = false;
+    _cutterFarmMeatActive = false;
+    _farmSupplyLost = false;
+    _farmSupplyWasActive = false;
+    _farmQualityPenalty = 0;
     gate.clear();
     herd.clear();
     farmArrivalTimer = 0;
@@ -1008,6 +1320,7 @@ class GameState {
     _updateSpitVisual(dt);
     cutterSpit.updateVisual(dt);
     _updateBuyer();
+    _syncFarmQuality();
     if (!reduceMotion) {
       if (flicker > 0) {
         flicker -= dt;
@@ -1447,16 +1760,26 @@ class GameState {
       d += config.wellDoneBonus;
     }
     // Upgrades können positive Effekte verstärken.
-    return d > 0 ? d * config.satisfactionGain : d;
+    final gain = farmQualityAvailable || config.animalTier == 0
+        ? config.satisfactionGain
+        : config.satisfactionGain /
+              ((1 + animalGainPerLevel * config.animalTier) *
+                  (1 + 0.1 * geneStrength('marmorierung')));
+    return d > 0 ? d * gain : d;
   }
 
   /// Erlös für einen Dürüm. Hängt nur an der aktuellen Zufriedenheit und
   /// steigt mit ihr immer weiter: 0 → 3 €, 200 → 7,50 €.
   double salePrice() {
+    final farmPriceFactor = farmQualityAvailable || config.animalTier == 0
+        ? 1.0
+        : (1 + animalPricePerLevel * config.animalTier) *
+              (1 + 0.25 * geneStrength('goldfett'));
     final p =
         (config.basePrice +
             config.pricePerSatisfaction * effectiveSatisfaction) *
-        config.priceFactor;
+        config.priceFactor /
+        farmPriceFactor;
     return (p * 100).roundToDouble() / 100;
   }
 
@@ -1476,7 +1799,8 @@ class GameState {
     if (u == null || !canBuyUpgrade(u)) return false;
     money -= u.nextCost(levelOf(id));
     levels[id] = levelOf(id) + 1;
-    applyConfig(buildConfig(levels));
+    applyConfig(_withGenes(buildConfig(levels)));
+    _syncFarmQuality();
     onChanged?.call();
     return true;
   }
@@ -1486,6 +1810,8 @@ class GameState {
   void buyNewSpit() {
     money = math.max(0.0, money - config.newSpitCost);
     _refillSpit();
+    _farmMeatActive = false;
+    _syncFarmQuality();
     onChanged?.call();
   }
 

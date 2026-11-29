@@ -1,12 +1,8 @@
 import '../../strings/genetics.dart';
 
-/// Genetischer Tech-Tree: Platzhalterwerte für die Oberfläche.
-///
-/// Noch keine Spiellogik: Kaufen und Kreuzen verändern den Spielstand nicht.
-/// Die Werte hier legen nur fest, was das Gen-Labor anzeigt.
+/// Genetischer Tech-Tree: Preise, Voraussetzungen und Tierarten.
 abstract final class GeneticsConfig {
   /// Id des Tierarten-Upgrades auf der Farm (Huhn → Rind → Kobe-Rind …).
-  /// Platzhalter, bis das Upgrade im Spiel ist.
   static const String animalUpgradeId = 'tierart';
 
   /// Ab dieser Stufe des Tierarten-Upgrades öffnet das Gen-Labor.
@@ -59,7 +55,7 @@ class GeneTrait {
 
   final String description;
 
-  /// Geplante Wirkung, nur als Text (noch ohne Logik).
+  /// Wirkung als Text für die Oberfläche.
   final String effect;
   final GeneBranch branch;
 
@@ -72,7 +68,7 @@ class GeneTrait {
   double get cost => GeneticsConfig.traitCostPerTier[tier - 1];
 }
 
-/// Alle Traits. Platzhalter, Namen und Wirkungen sind noch frei änderbar.
+/// Alle erforschbaren Traits.
 const List<GeneTrait> geneTraits = [
   // Fleisch
   GeneTrait(
@@ -216,7 +212,7 @@ class GeneSpecies {
 }
 
 /// Tierarten im Labor, wie die Stufen des Tierarten-Upgrades
-/// (Huhn bis Mondkalb). Platzhalter-Silben für Kreuzungsnamen.
+/// (Huhn bis Mondkalb).
 const List<GeneSpecies> geneSpecies = [
   GeneSpecies(id: 'huhn', name: 'Huhn', prefix: 'Hüh', suffix: 'huhn'),
   GeneSpecies(id: 'rind', name: 'Rind', prefix: 'Rin', suffix: 'rind'),
@@ -247,4 +243,33 @@ String crossName(GeneSpecies a, GeneSpecies b) {
   final special =
       geneCrossNames['${a.id}+${b.id}'] ?? geneCrossNames['${b.id}+${a.id}'];
   return special ?? '${a.prefix}${b.suffix}';
+}
+
+/// Die letzte Kreuzung ist die aktive Zuchtlinie. Ihre ausgewählten Traits
+/// wirken zusätzlich zu den bereits erforschten Eigenschaften.
+class GeneCross {
+  const GeneCross(this.parentA, this.parentB, this.traits);
+
+  final String parentA, parentB;
+  final List<String> traits;
+
+  Map<String, Object> toJson() => {
+    'parentA': parentA,
+    'parentB': parentB,
+    'traits': traits,
+  };
+
+  static GeneCross? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final a = value['parentA'], b = value['parentB'], traits = value['traits'];
+    if (a is! String || b is! String || traits is! List) return null;
+    if (!geneSpecies.any((s) => s.id == a) ||
+        !geneSpecies.any((s) => s.id == b) ||
+        traits.length > GeneticsConfig.crossTraitSlots ||
+        traits.any((t) => t is! String || !geneTraits.any((g) => g.id == t)) ||
+        traits.toSet().length != traits.length) {
+      return null;
+    }
+    return GeneCross(a, b, List<String>.unmodifiable(traits.cast<String>()));
+  }
 }

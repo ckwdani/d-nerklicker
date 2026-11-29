@@ -11,6 +11,14 @@ abstract final class FarmUpgradeText {
   static const String speedName = 'Bessere Farm';
   static const String speedDescription =
       'Die Tiere sind schneller reif fürs Döner-Tor.';
-  static String interval(double seconds) =>
-      'Ins Tor nach ${deDuration(seconds)}';
+  static String interval(double seconds) => seconds < 1
+      ? '${deNum(1 / seconds, 1)} Tiere/s ins Tor'
+      : 'Ins Tor nach ${deDuration(seconds)}';
+
+  static const truckName = 'Spieß-Transport';
+  static const truckDescription =
+      'Trucks bringen Farmspieße zur Bude. Jede Stufe verdoppelt den Durchsatz und die laufenden Kosten in Spielgeld.';
+  static String truckRate(double rate, double costPerSecond) => rate == 0
+      ? 'Kein Truck'
+      : '${deNum(rate, 0)} Spieße/s · ${deNum(costPerSecond, 2)} €/s';
 }

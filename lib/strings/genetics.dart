@@ -13,8 +13,8 @@ abstract final class GeneticsText {
   static String locked(int level, int needed) =>
       'Gesperrt: Tierart auf Stufe $needed bringen ($level/$needed)';
   static const lockedShort = 'Gesperrt';
-  static const comingSoon =
-      'Kommt bald: das Gen-Labor ist noch nicht im Spiel.';
+  static const researched = 'Erforscht';
+  static const effect = 'Wirkung';
   static const preview = 'Vorschau';
 
   // Tech-Tree
@@ -36,7 +36,9 @@ abstract final class GeneticsText {
   static String traitSlots(int used, int max) => 'Vererbte Traits ($used/$max)';
   static const traitSlotsHint =
       'Wähle bis zu drei Traits, die die Kreuzung mitbekommt.';
+  static const researchFirst = 'Erforsche zuerst einen Trait im Tech-Tree.';
   static String cross(double cost) => 'Kreuzen · ${formatEuro(cost)}';
+  static String activeCross(String name) => 'Aktive Zuchtlinie: $name';
   static String pureBred(String name) => 'Reinrassiges $name';
   static const crossEmpty = 'Wähle zwei Tierarten.';
 
