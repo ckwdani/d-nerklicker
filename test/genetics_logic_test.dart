@@ -1,4 +1,5 @@
 import 'package:doenerklicker/game/config.dart';
+import 'package:doenerklicker/game/config/herd_config.dart';
 import 'package:doenerklicker/game/game_state.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,12 +73,17 @@ void main() {
     expect(game.salePrice(), greaterThan(basePrice));
     expect(game.researchTrait('schnellwuchs'), isTrue);
     expect(game.herd.config.growTime, lessThan(25));
-    expect(game.config.gateWalkSeconds, lessThan(before.gateWalkSeconds));
+    expect(
+      game.herd.config.leaveSpeedFactor,
+      greaterThan(herdConfig.leaveSpeedFactor),
+    );
     expect(game.researchTrait('vielfrass'), isTrue);
     expect(game.config.wearPerFullCut, lessThan(before.wearPerFullCut / 1.2));
     expect(game.researchTrait('riesenwuchs'), isTrue);
     expect(game.config.gateSpitsPerAnimal, 2);
-    game.gate.send();
+    game.gate
+      ..reserve()
+      ..enter(game.config);
     game.gate.update(30, game.config);
     expect(game.gate.output, hasLength(2));
     expect(game.collectAllGateSpits(), 2);

@@ -42,7 +42,6 @@ void main() {
       meatLeft: 0.35,
       stock: 3,
       farmAnimals: 8,
-      farmTimer: 9.5,
       farmVisited: true,
       spits: 6,
       playerName: 'Chef',
@@ -79,7 +78,6 @@ void main() {
     expect(save.meatLeft, 1);
     expect(save.stock, 0);
     expect(save.farmAnimals, isNull);
-    expect(save.farmTimer, 0);
     expect(save.gateSpits, 0);
     expect(save.restaurants, isEmpty);
     expect(save.researchedTraits, isEmpty);
