@@ -112,4 +112,43 @@ void main() {
     expect(g2.herd.count, 3);
     expect(g2.farmAnimals, 3);
   });
+
+  test('Anziehung sorgt für mehr Zusammenstöße und Geburten', () {
+    int births(HerdConfig cfg) {
+      var total = 0;
+      for (var seed = 1; seed <= 5; seed++) {
+        final h = Herd(config: cfg, random: math.Random(seed))
+          ..resize(2.6)
+          ..capacity = 200;
+        for (var i = 0; i < 6; i++) {
+          h.spawn();
+        }
+        for (var t = 0; t < 1200; t++) {
+          h.update(0.05);
+        }
+        total += h.births;
+      }
+      return total;
+    }
+
+    final withPull = births(const HerdConfig());
+    final without = births(const HerdConfig(attractionRange: 0));
+    expect(withPull, greaterThan(without));
+  });
+
+  test('Ein Tier auf dem Weg ins Tor läuft zur Tür und kommt dort an', () {
+    final h = Herd(random: math.Random(3))
+      ..resize(2.6)
+      ..capacity = 10;
+    h.spawn(x: 2, y: 0.8);
+    final a = h.animals.single;
+    h.sendToGate(a);
+    expect(h.leavingCount, 1);
+    for (var t = 0; t < 400 && h.count > 0; t++) {
+      h.update(0.05);
+    }
+    expect(h.count, 0);
+    expect(h.takeArrived(), 1);
+    expect(h.takeArrived(), 0);
+  });
 }
