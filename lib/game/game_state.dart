@@ -43,7 +43,7 @@ class ShopLayout {
     final stage = Rect.fromLTRB(
       wide ? s.width * 0.185 : 0,
       header,
-      wide ? s.width * 0.67 : s.width,
+      wide ? s.width * 0.67 : s.width - railWidthFor(s),
       math.max(header + 1, s.height - footer),
     );
     final rt = math.min(stage.width * 0.19, stage.height * 0.24);
@@ -61,6 +61,23 @@ class ShopLayout {
 
   final Size size;
 
+  /// Breite der Upgrade-Leiste rechts auf schmalen Bildschirmen (Handy).
+  /// Breit stehen die Upgrades in einer eigenen Spalte, dort ist sie 0.
+  static double railWidthFor(Size s) =>
+      s.width >= 900 ? 0 : (s.width * 0.19).clamp(64.0, 92.0);
+
+  double get railWidth => railWidthFor(size);
+
+  /// Fläche der Upgrade-Leiste rechts (nur schmal, sonst leer).
+  Rect get railBounds => isWide
+      ? Rect.zero
+      : Rect.fromLTRB(
+          size.width - railWidth,
+          headerHeight,
+          size.width,
+          stageBounds.bottom,
+        );
+
   bool get isWide => size.width >= 900;
   double get headerHeight => isWide
       ? (size.height * 0.195).clamp(110.0, 215.0)
@@ -71,7 +88,7 @@ class ShopLayout {
   Rect get stageBounds => Rect.fromLTRB(
     isWide ? size.width * 0.185 : 0,
     headerHeight,
-    isWide ? size.width * 0.67 : size.width,
+    isWide ? size.width * 0.67 : size.width - railWidth,
     math.max(headerHeight + 1, size.height - footerHeight),
   );
   Rect get menuBounds => isWide

@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import '../strings/farm_button.dart';
 import '../strings/game_screen.dart';
 import '../strings/restaurant_map.dart';
-import '../strings/upgrade_panel.dart';
 import 'alu_sign.dart';
 import 'classic_ui.dart';
 import 'config.dart';
@@ -24,6 +23,7 @@ import 'save_store.dart';
 import 'shop_art.dart';
 import 'shop_background.dart';
 import 'shop_ui.dart';
+import 'upgrade_rail.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, this.store, this.audio});
@@ -322,6 +322,21 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 _farmPanel(constraints.biggest),
                 _mapPanel(layout),
+                if (!layout.isWide)
+                  Positioned.fromRect(
+                    rect: layout.railBounds,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _stats,
+                      builder: (context, _, _) => UpgradeRail(
+                        game: _game,
+                        classic: _classicSkin,
+                        farmMode: _showFarmUpgrades,
+                        chainMode: _showMap,
+                        onBuy: _buyUpgrade,
+                        onOpenBoard: _toggleUpgradeBoard,
+                      ),
+                    ),
+                  ),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -422,11 +437,16 @@ class _GameScreenState extends State<GameScreen>
                       onDismiss: () => setState(() => _upgradesOpen = false),
                     ),
                   ),
+                  // Das große Menü klappt links neben der Leiste auf, die
+                  // Leiste bleibt sichtbar und schließt es wieder.
                   Positioned(
-                    right: 8,
+                    right: layout.railWidth + 6,
                     top: layout.headerHeight + 8,
                     bottom: layout.footerHeight + 8,
-                    width: (constraints.maxWidth - 24).clamp(220.0, 360.0),
+                    width: (constraints.maxWidth - layout.railWidth - 12).clamp(
+                      200.0,
+                      360.0,
+                    ),
                     child: _upgradeBoard(
                       onClose: () => setState(() => _upgradesOpen = false),
                     ),
@@ -545,41 +565,9 @@ class _GameScreenState extends State<GameScreen>
           : GameScreenStrings.restart,
       onPressed: _onReset,
     );
-    final upgrades = layout.isWide
-        ? null
-        : IconButton(
-            key: const ValueKey('upgrade-tab'),
-            tooltip: UpgradePanelStrings.title,
-            onPressed: () {
-              _knifePosition.value = null;
-              _crispContact = false;
-              _audio.shave(false);
-              setState(() => _upgradesOpen = !_upgradesOpen);
-            },
-            style: IconButton.styleFrom(
-              backgroundColor: _classicSkin
-                  ? const Color(0xFF28201B)
-                  : shopBlue,
-              foregroundColor: const Color(0xFFFFD73B),
-              minimumSize: const Size(44, 48),
-            ),
-            icon: const Icon(Icons.upgrade),
-          );
     return _classicSkin
-        ? ClassicFooter(
-            skin: skin,
-            meat: meat,
-            sound: sound,
-            reset: reset,
-            upgrades: upgrades,
-          )
-        : ShopFooter(
-            skin: skin,
-            meat: meat,
-            sound: sound,
-            reset: reset,
-            upgrades: upgrades,
-          );
+        ? ClassicFooter(skin: skin, meat: meat, sound: sound, reset: reset)
+        : ShopFooter(skin: skin, meat: meat, sound: sound, reset: reset);
   }
 
   Widget _button({
@@ -692,7 +680,10 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _farmPanel(Size size) {
     final layout = _game.layout!;
-    final width = layout.isWide ? layout.cx - layout.rt * .4 : size.width - 52;
+    // Handy: die Wiese lässt rechts Platz für die Upgrade-Leiste.
+    final width = layout.isWide
+        ? layout.cx - layout.rt * .4
+        : layout.stageBounds.width;
     return AnimatedPositioned(
       key: const ValueKey('farm-panel'),
       duration: _reduceMotion
@@ -736,6 +727,7 @@ class _GameScreenState extends State<GameScreen>
         final owned = hasFarmland(_game.levels);
         final highlight = owned && !_farmVisited;
         final ready = owned && _game.gateHasSpits;
+        final compact = layout.size.width < 600;
         void toggleFarm() {
           if (!owned) {
             ScaffoldMessenger.of(context)
@@ -762,7 +754,11 @@ class _GameScreenState extends State<GameScreen>
         if (_classicSkin && owned) {
           return AluSign(
             key: const ValueKey('farm-button'),
-            width: (layout.size.width - 40).clamp(0.0, 190.0),
+            // Handy: kleines Schild, das mit der Bildschirmbreite wächst.
+            width: compact
+                ? (layout.size.width * .30).clamp(92.0, 150.0)
+                : (layout.size.width - 40).clamp(0.0, 190.0),
+            compact: compact,
             header: FarmButtonText.signHeader,
             label: _farmOpen
                 ? FarmButtonText.back
@@ -803,8 +799,10 @@ class _GameScreenState extends State<GameScreen>
             onTap: toggleFarm,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: owned ? 104 : 44,
-                maxWidth: (layout.size.width - 40).clamp(0.0, 220.0),
+                minHeight: owned ? (compact ? 64 : 104) : 44,
+                maxWidth: compact
+                    ? (layout.size.width * .34).clamp(96.0, 160.0)
+                    : (layout.size.width - 40).clamp(0.0, 220.0),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -892,9 +890,7 @@ class _GameScreenState extends State<GameScreen>
   );
 
   Widget _mapPanel(ShopLayout layout) {
-    final width = layout.isWide
-        ? layout.stageBounds.right
-        : layout.size.width - 52;
+    final width = layout.stageBounds.right;
     return AnimatedPositioned(
       key: const ValueKey('map-panel'),
       duration: _reduceMotion
@@ -975,23 +971,30 @@ class _GameScreenState extends State<GameScreen>
     ),
   );
 
+  void _buyUpgrade(String id) {
+    if (_game.buyUpgrade(id)) {
+      HapticFeedback.mediumImpact();
+      setState(() {});
+    }
+  }
+
+  void _toggleUpgradeBoard() {
+    _knifePosition.value = null;
+    _crispContact = false;
+    _audio.shave(false);
+    setState(() => _upgradesOpen = !_upgradesOpen);
+  }
+
   Widget _upgradeBoard({VoidCallback? onClose}) => ValueListenableBuilder<int>(
     valueListenable: _stats,
     builder: (context, _, _) {
-      void onBuy(String id) {
-        if (_game.buyUpgrade(id)) {
-          HapticFeedback.mediumImpact();
-          setState(() {});
-        }
-      }
-
       return _classicSkin
           ? ClassicUpgradeBoard(
               game: _game,
               onClose: onClose,
               farmMode: _showFarmUpgrades,
               chainMode: _showMap,
-              onBuy: onBuy,
+              onBuy: _buyUpgrade,
             )
           : ShopUpgradeBoard(
               game: _game,
@@ -999,7 +1002,7 @@ class _GameScreenState extends State<GameScreen>
               onClose: onClose,
               farmMode: _showFarmUpgrades,
               chainMode: _showMap,
-              onBuy: onBuy,
+              onBuy: _buyUpgrade,
             );
     },
   );
@@ -1092,7 +1095,8 @@ class _GameScreenState extends State<GameScreen>
       final cost = _game.config.newSpitCost;
       final stored = _game.spits;
       return Positioned.fromRect(
-        rect: layout.stageBounds.deflate(16),
+        // Handy: die Meldung darf über die Upgrade-Leiste reichen.
+        rect: layout.stageBounds.expandToInclude(layout.railBounds).deflate(16),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 330),
