@@ -20,16 +20,15 @@ class SaveData {
     this.farmVisited = false,
     this.spits = 0,
     this.playerName = '',
+    this.classicSkin = false,
     this.restaurants = const {},
     this.mapVisited = false,
-    this.cutterMeatLeft = 1,
     this.gateSpits = 0,
     this.researchedTraits = const [],
     this.activeCross,
     this.farmWarehouse = 0,
     this.truckProgress = 0,
     this.farmMeatActive = false,
-    this.cutterFarmMeatActive = false,
     this.farmSupplyLost = false,
     this.farmQualityPenalty = 0,
   });
@@ -41,6 +40,7 @@ class SaveData {
       value.trim().characters.take(maxPlayerNameLength).toString().trim();
 
   final String playerName;
+  final bool classicSkin;
 
   final int doener;
   final int total;
@@ -78,9 +78,6 @@ class SaveData {
   /// Wurde die Restaurantkarte schon einmal geöffnet?
   final bool mapVisited;
 
-  /// Restfleisch am hinteren Spieß des Geräts 0..1.
-  final double cutterMeatLeft;
-
   /// Spieße am Tor (unterwegs, im Tor oder am Ausgang), noch nicht eingesammelt.
   final int gateSpits;
 
@@ -89,7 +86,7 @@ class SaveData {
   final GeneCross? activeCross;
   final int farmWarehouse;
   final double truckProgress;
-  final bool farmMeatActive, cutterFarmMeatActive, farmSupplyLost;
+  final bool farmMeatActive, farmSupplyLost;
   final double farmQualityPenalty;
 
   Map<String, Object> toJson() => {
@@ -105,16 +102,15 @@ class SaveData {
     'farmVisited': farmVisited,
     'spits': spits,
     'playerName': playerName,
+    'classicSkin': classicSkin,
     'restaurants': restaurants,
     'mapVisited': mapVisited,
-    'cutterMeatLeft': cutterMeatLeft,
     'gateSpits': gateSpits,
     'researchedTraits': researchedTraits,
     'activeCross': ?activeCross?.toJson(),
     'farmWarehouse': farmWarehouse,
     'truckProgress': truckProgress,
     'farmMeatActive': farmMeatActive,
-    'cutterFarmMeatActive': cutterFarmMeatActive,
     'farmSupplyLost': farmSupplyLost,
     'farmQualityPenalty': farmQualityPenalty,
   };
@@ -163,16 +159,13 @@ class SaveData {
       playerName: normalizePlayerName(
         j['playerName'] is String ? j['playerName'] as String : '',
       ),
+      classicSkin: j['classicSkin'] == true,
       restaurants: {
         for (final e in ((j['restaurants'] as Map?) ?? const {}).entries)
           if (e.key is String && e.value is num)
             e.key as String: (e.value as num).toDouble(),
       },
       mapVisited: j['mapVisited'] as bool? ?? (levels['franchise'] ?? 0) > 0,
-      cutterMeatLeft: ((j['cutterMeatLeft'] as num?)?.toDouble() ?? 1).clamp(
-        0.0,
-        1.0,
-      ),
       // Fertige Spieße der Farm von vor dem Tor liegen jetzt am Tor.
       gateSpits: math.max(
         0,
@@ -186,7 +179,6 @@ class SaveData {
       farmWarehouse: math.max(0, (j['farmWarehouse'] as num?)?.toInt() ?? 0),
       truckProgress: (j['truckProgress'] as num?)?.toDouble() ?? 0,
       farmMeatActive: j['farmMeatActive'] == true,
-      cutterFarmMeatActive: j['cutterFarmMeatActive'] == true,
       farmSupplyLost: j['farmSupplyLost'] == true,
       farmQualityPenalty: (j['farmQualityPenalty'] as num?)?.toDouble() ?? 0,
     );

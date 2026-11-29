@@ -46,7 +46,7 @@ void main() {
         ui.Size(844, 390),
       ]) {
         var state = GameState(random: math.Random(7))
-          ..layout = ShopLayout.fromSize(size, withCutter: true);
+          ..layout = ShopLayout.fromSize(size);
         state.config = state.config.copyWith(cutterOwned: true, renovation: 2);
         final background = buildShopBackground(
           state.layout!,
@@ -119,28 +119,22 @@ void main() {
           wearPerFullCut: 0,
         );
         state.update(1.5);
-        expect(state.done, everyElement(1));
-        expect(state.cutterSpit.done, contains(0));
+        expect(state.done, contains(0));
+        expect(state.total, 0);
+        final pose = state.cutterPose();
+        expect(pose.contact.dx, lessThan(layout.cx));
+        expect(pose.contact.dy, inInclusiveRange(layout.top, layout.bot));
         await render('shaved_down');
-        state.update(1);
+        state.update(4);
+        expect(state.total, 1);
         await render('shaved_up');
-        state = GameState(cutterMeatLeft: 0, random: math.Random(7))
+        state = GameState(meatLeft: 0, random: math.Random(7))
           ..layout = state.layout
           ..config = state.config;
         final empty = await render('empty');
         expect(empty, isNot(orderedEquals(still)));
         state.time = .035;
         expect(await render('empty_later'), orderedEquals(empty));
-        state = GameState(meatLeft: 0, random: math.Random(7))
-          ..layout = state.layout
-          ..config = state.config;
-        final emptyMain = await render('empty_main');
-        state.time = .035;
-        expect(
-          await render('empty_main_spinning'),
-          isNot(orderedEquals(emptyMain)),
-          reason: 'An empty manual spit must not stop the rear robot blade',
-        );
       }
     },
   );

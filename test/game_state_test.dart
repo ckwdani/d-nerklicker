@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -9,6 +10,28 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Herde ohne Liebe: keine zufälligen Geburten in Tests, die Spieße zählen.
 const noLove = HerdConfig(loveChance: 0);
+
+class CountingRandom implements math.Random {
+  int calls = 0;
+
+  @override
+  bool nextBool() {
+    calls++;
+    return false;
+  }
+
+  @override
+  double nextDouble() {
+    calls++;
+    return 0;
+  }
+
+  @override
+  int nextInt(int max) {
+    calls++;
+    return 0;
+  }
+}
 
 GameState newGame({int gateSpits = 0, HerdConfig herd = herdConfig}) {
   final g = GameState(
@@ -39,6 +62,69 @@ CutResult swipe(
 }
 
 void main() {
+  group('no light flicker', () {
+    test('idle updates never sample cosmetic RNG at any renovation', () {
+      for (
+        var renovation = 0;
+        renovation < renovationNames.length;
+        renovation++
+      ) {
+        for (final reduced in [false, true]) {
+          final random = CountingRandom();
+          final g = GameState(
+            config: baseConfig.copyWith(renovation: renovation),
+            random: random,
+          )..layout = ShopLayout.fromSize(const Size(400, 850));
+          random.calls = 0;
+          for (var frame = 0; frame < 600; frame++) {
+            g.update(1 / 60, reduceMotion: reduced);
+          }
+          expect(random.calls, 0);
+          expect(g.time, closeTo(10, 1e-9));
+          expect(g.doener, 0);
+          expect(g.meatLeft, 1);
+        }
+      }
+    });
+
+    test('robot updates sample only one gameplay roll per stroke', () {
+      for (final reduced in [false, true]) {
+        final random = CountingRandom();
+        final g = GameState(
+          config: baseConfig.copyWith(
+            cutterOwned: true,
+            rotSpeed: 0,
+            cookRate: 0,
+            wearPerFullCut: 0,
+          ),
+          random: random,
+        )..layout = ShopLayout.fromSize(const Size(400, 850));
+        final outcomes = <PortionOutcome>[];
+        g.onPortionOutcome = outcomes.add;
+        random.calls = 0;
+        for (var frame = 0; frame < 480; frame++) {
+          g.update(1 / 60, reduceMotion: reduced);
+        }
+        expect(random.calls, 2);
+        expect(g.doener, 2);
+        expect(outcomes, [PortionOutcome.extra, PortionOutcome.raw]);
+      }
+    });
+
+    test('state and shared painter contain no flicker logic', () {
+      for (final path in [
+        'lib/game/game_state.dart',
+        'lib/game/game_painter.dart',
+      ]) {
+        expect(
+          File(path).readAsStringSync().toLowerCase(),
+          isNot(contains('flicker')),
+          reason: path,
+        );
+      }
+    });
+  });
+
   group('portion outcomes', () {
     test(
       'automatic cutter reports every produced portion but not empty misses',
@@ -46,19 +132,19 @@ void main() {
         final g = newGame();
         final outcomes = <PortionOutcome>[];
         g.onPortionOutcome = outcomes.add;
-        expect(g.autoCut(rawRoll: 1, sizeRoll: .5), CutResult.scored);
-        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 1), CutResult.scored);
-        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.scored);
-        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 0);
-        expect(g.autoCut(rawRoll: 0, sizeRoll: .5), CutResult.tooRaw);
-        g.cutterSpit.meatLeft = 0;
-        expect(g.autoCut(rawRoll: 1, sizeRoll: .5), CutResult.missed);
+        expect(g.autoCut(rawRoll: 1), CutResult.scored);
+        g.done.fillRange(0, g.done.length, 1);
+        expect(g.autoCut(rawRoll: 1), CutResult.scored);
+        g.done.fillRange(0, g.done.length, 1);
+        expect(g.autoCut(rawRoll: 1), CutResult.scored);
+        g.done.fillRange(0, g.done.length, 0);
+        expect(g.autoCut(rawRoll: 0), CutResult.tooRaw);
+        g.meatLeft = 0;
+        expect(g.autoCut(rawRoll: 1), CutResult.missed);
         expect(outcomes, [
-          PortionOutcome.fresh,
           PortionOutcome.extra,
-          PortionOutcome.fresh,
+          PortionOutcome.extra,
+          PortionOutcome.extra,
           PortionOutcome.raw,
         ]);
       },
@@ -460,9 +546,9 @@ void main() {
     expect(swipe(g, 0.05, 0.95), CutResult.scored);
     expect(g.floats, hasLength(3));
     expect(g.floats.last.text, '+1 Dürüm');
-    expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+    expect(g.autoCut(rawRoll: 1), CutResult.scored);
     expect(g.floats, hasLength(3));
-    expect(g.floats.last.text, 'Gerät: +1 Dürüm');
+    expect(g.floats.last.text, 'Gerät: Viel Fleisch! +1');
     expect(g.total, 2);
 
     g.meatLeft = 0;
@@ -1059,32 +1145,266 @@ void main() {
       expect(cuts, 2);
     });
 
-    test('Jeder gare Geräteschnitt liefert mindestens einen Dürüm', () {
-      final g = profi()..buyUpgrade('schneider');
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0), CutResult.scored);
-      g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
-      expect(g.floats.last.text, 'Gerät: +1 Dürüm');
-      g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.9999), CutResult.scored);
-      expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
-      final o = g.cutterOdds();
-      expect(o.normal, greaterThanOrEqualTo(baseConfig.cutterMinNormal));
-      expect(o.short + o.normal + o.big, closeTo(1, 1e-12));
+    test('Batches fire exactly at both turnarounds, never mid-stroke', () {
+      final g = newGame()
+        ..applyConfig(
+          baseConfig.copyWith(
+            cutterOwned: true,
+            cutterInterval: 4,
+            rotSpeed: 0,
+            cookRate: 0,
+            wearPerFullCut: 0,
+          ),
+        );
+      final outcomes = <PortionOutcome>[];
+      final phases = <double>[];
+      g.onPortionOutcome = outcomes.add;
+      g.onCutterCut = (_) => phases.add(g.cutterMotionPhase);
+      g.update(3.999);
+      expect(g.doener, 0);
+      expect(g.cutterMotionPhase, closeTo(3.999 / 8, 1e-12));
+      g.update(.001);
+      expect(g.doener, 1);
+      expect(g.cutterMotionPhase, .5);
+      expect(outcomes, [PortionOutcome.extra]);
+      g.update(3.999);
+      expect(g.doener, 1);
+      g.update(.001);
+      expect(g.doener, 2);
+      expect(g.cutterMotionPhase, 0);
+      expect(phases, [.5, 0]);
+      expect(outcomes, [PortionOutcome.extra, PortionOutcome.raw]);
     });
+
+    test('Mid-stroke speed upgrade preserves logical position and quality', () {
+      final g = newGame()
+        ..applyConfig(
+          baseConfig.copyWith(
+            cutterOwned: true,
+            cutterInterval: 4,
+            rotSpeed: 0,
+            cookRate: 0,
+            wearPerFullCut: 0,
+          ),
+        );
+      g.update(2);
+      expect(g.cutterMotionPhase, .25);
+      final pose = g.cutterPose();
+      g.applyConfig(g.config.copyWith(cutterInterval: 1));
+      expect(g.cutterMotionPhase, .25);
+      expect(g.cutterPose().contact, pose.contact);
+      g.update(.499);
+      expect(g.doener, 0);
+      g.update(.001);
+      expect(g.doener, 1);
+      expect(g.cutterMotionPhase, .5);
+      expect(g.lastCutterResult, CutResult.scored);
+      g.update(1);
+      expect(g.doener, 2);
+      expect(g.cutterMotionPhase, 0);
+    });
+
+    test(
+      'Large frames finalize each stroke with its own pre-shave quality',
+      () {
+        for (final reduced in [false, true]) {
+          final g = newGame()
+            ..applyConfig(
+              baseConfig.copyWith(
+                cutterOwned: true,
+                cutterInterval: 4,
+                rotSpeed: 0,
+                cookRate: 0,
+                wearPerFullCut: 0,
+              ),
+            );
+          final outcomes = <PortionOutcome>[];
+          g.onPortionOutcome = outcomes.add;
+          g.update(10, reduceMotion: reduced);
+          expect(g.doener, 2);
+          expect(g.cutterMotionPhase, .25);
+          expect(outcomes, [PortionOutcome.extra, PortionOutcome.raw]);
+          expect(g.done, contains(0));
+        }
+      },
+    );
+
+    test(
+      'Huge speed and dt stop at available shared meat, not a phase cap',
+      () {
+        final g = newGame()
+          ..applyConfig(
+            baseConfig.copyWith(
+              cutterOwned: true,
+              cutterInterval: 1e-8,
+              rotSpeed: 0,
+              cookRate: 0,
+              wearPerFullCut: .25,
+              cutterWearFactor: 1,
+              cutterBigPortion: 1,
+              cutterNormalPortion: 1,
+            ),
+          );
+        final phases = <double>[];
+        g.onCutterCut = (_) => phases.add(g.cutterMotionPhase);
+        g.update(1000);
+        expect(g.doener, 4);
+        expect(g.spitEmpty, isTrue);
+        expect(phases, [.5, 0, .5, 0]);
+        expect(g.flyers, hasLength(1));
+        expect(g.flyers.single.amount, 4);
+      },
+    );
+
+    test('High-speed logical strokes do not depend on render frame size', () {
+      final games = [newGame(), newGame()];
+      final phases = [<double>[], <double>[]];
+      for (var i = 0; i < games.length; i++) {
+        final g = games[i]
+          ..applyConfig(
+            baseConfig.copyWith(
+              cutterOwned: true,
+              cutterInterval: .0025,
+              cutterYield: 3,
+              rotSpeed: 0,
+              cookRate: 0,
+              wearPerFullCut: 0,
+            ),
+          );
+        g.onCutterCut = (_) => phases[i].add(g.cutterMotionPhase);
+      }
+      games[0].update(.103);
+      for (var i = 0; i < 103; i++) {
+        games[1].update(.001);
+      }
+      for (final g in games) {
+        expect(g.doener, 41 * 3);
+        expect(g.cutterMotionPhase, closeTo(.6, 1e-10));
+      }
+      expect(phases[0], phases[1]);
+      expect(phases[0], hasLength(41));
+      expect(games[0].done, games[1].done);
+    });
+
+    test('Robot cooks the shared rear surface while shaving the front', () {
+      final g = newGame()
+        ..applyConfig(baseConfig.copyWith(cutterOwned: true, rotSpeed: 0));
+      g.done.fillRange(0, g.done.length, 0);
+      final col = g.cols ~/ 2;
+      final heat = -math.cos(col * tau / g.cols + tau / g.cols / 2);
+      g.update(.5);
+      expect(
+        g.done[col * g.rows + g.rows ~/ 2],
+        closeTo(g.config.cookRate * heat * heat * 1.6 * .5, 1e-7),
+      );
+      expect(g.doener, 0);
+    });
+
+    test('Quality modifier still lowers raw risk for mixed shared meat', () {
+      final probe = newGame()..autoCut(rawRoll: 1);
+      final cells = [
+        for (var i = 0; i < probe.done.length; i++)
+          if (probe.done[i] == 0) i,
+      ];
+      final rawCount = cells.length ~/ 2;
+      final rawShare = rawCount / cells.length;
+      final roll =
+          rawShare + rawShare * (1 - rawShare) * baseConfig.cutterRawChance / 2;
+      for (final quality in [false, true]) {
+        final g = newGame();
+        if (quality) g.applyConfig(g.config.copyWith(cutterRawChance: 0));
+        for (final cell in cells.take(rawCount)) {
+          g.done[cell] = 0;
+        }
+        expect(
+          g.autoCut(rawRoll: roll),
+          quality ? CutResult.scored : CutResult.tooRaw,
+        );
+      }
+    });
+
+    test('Refill and reset discard partial robot quality samples', () {
+      for (final stored in [false, true]) {
+        final g = newGame()
+          ..applyConfig(
+            baseConfig.copyWith(
+              cutterOwned: true,
+              cutterInterval: 4,
+              rotSpeed: 0,
+              cookRate: 0,
+              wearPerFullCut: 0,
+            ),
+          );
+        g.done.fillRange(0, g.done.length, 0);
+        g.update(2);
+        g.meatLeft = 0;
+        if (stored) {
+          g.spits = 1;
+          expect(g.useStoredSpit(), isTrue);
+        } else {
+          g.buyNewSpit();
+        }
+        g.update(2);
+        expect(g.lastCutterResult, CutResult.scored);
+        g.reset();
+        expect(g.cutterMotionPhase, 0);
+        g.applyConfig(
+          baseConfig.copyWith(
+            cutterOwned: true,
+            rotSpeed: 0,
+            cookRate: 0,
+            wearPerFullCut: 0,
+          ),
+        );
+        g.update(4);
+        expect(g.doener, 1);
+        expect(g.lastCutterResult, CutResult.scored);
+      }
+    });
+
+    test(
+      'Every cooked robot cut is extra with big-portion wear and quality',
+      () {
+        final g = profi()..buyUpgrade('schneider');
+        final outcomes = <PortionOutcome>[];
+        g.onPortionOutcome = outcomes.add;
+        for (var i = 0; i < 3; i++) {
+          g.done.fillRange(0, g.done.length, 1);
+          final before = g.meatLeft;
+          final satisfaction = g.satisfaction;
+          expect(g.autoCut(rawRoll: 1), CutResult.scored);
+          expect(g.floats.last.text, startsWith('Gerät: Viel Fleisch!'));
+          expect(
+            g.meatLeft,
+            closeTo(
+              before -
+                  g.config.wearPerFullCut *
+                      g.config.cutterWearFactor *
+                      g.config.cutterBigPortion,
+              1e-12,
+            ),
+          );
+          expect(
+            g.satisfaction - satisfaction,
+            closeTo(g.satisfactionChange(g.config.cutterBigPortion, 1), 1e-12),
+          );
+        }
+        expect(outcomes, everyElement(PortionOutcome.extra));
+        expect(g.doener, 3);
+      },
+    );
 
     test('Gleicher Wurf fällt je nach Zustand des Spießes anders aus', () {
       final g = profi()..buyUpgrade('schneider');
-      final back = g.cutterSpit;
-      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
-      expect(back.done, contains(0));
-      back.done.fillRange(0, back.done.length, 0);
-      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.tooRaw);
-      back.done.fillRange(0, back.done.length, 0);
-      expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.tooRaw);
-      back.done.fillRange(0, back.done.length, 1);
-      back.meatLeft = 0.1;
-      expect(g.autoCut(rawRoll: 0.4, sizeRoll: 0.5), CutResult.scored);
+      expect(g.autoCut(rawRoll: 0.4), CutResult.scored);
+      expect(g.done, contains(0));
+      g.done.fillRange(0, g.done.length, 0);
+      expect(g.autoCut(rawRoll: 0.4), CutResult.tooRaw);
+      g.done.fillRange(0, g.done.length, 0);
+      expect(g.autoCut(rawRoll: 1), CutResult.tooRaw);
+      g.done.fillRange(0, g.done.length, 1);
+      g.meatLeft = 0.1;
+      expect(g.autoCut(rawRoll: 0.4), CutResult.scored);
     });
 
     test('robot shaves continuously on both strokes before portion delivery', () {
@@ -1101,10 +1421,7 @@ void main() {
       void expectShavedBetween(double first, double last) {
         for (var row = (g.rows * first).ceil(); row < g.rows * last; row++) {
           expect(
-            [
-              for (var col = 0; col < g.cols; col++)
-                g.cutterSpit.done[col * g.rows + row],
-            ],
+            [for (var col = 0; col < g.cols; col++) g.done[col * g.rows + row]],
             contains(0),
             reason: 'The travelling disc must shave row $row',
           );
@@ -1112,18 +1429,19 @@ void main() {
       }
 
       // One long frame must cover the entire descent, not just its endpoint.
-      g.update(2);
+      g.update(4);
       expect(g.cutterMotionPhase, closeTo(.5, 1e-9));
       expectShavedBetween(.15, .85);
-      expect(g.doener, 0);
-      g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
-      // The return stroke also cuts, even when no portion timer fires yet.
-      g.update(1);
-      expectShavedBetween(.55, .85);
-      expect(g.doener, 0);
-      g.update(1);
-      expectShavedBetween(.15, .85);
       expect(g.doener, 1);
+      expect(g.lastCutterResult, CutResult.scored);
+      g.done.fillRange(0, g.done.length, 1);
+      // The return stroke also cuts, even when no portion timer fires yet.
+      g.update(2);
+      expectShavedBetween(.55, .85);
+      expect(g.doener, 1);
+      g.update(2);
+      expectShavedBetween(.15, .85);
+      expect(g.doener, 2);
       expect(
         g.lastCutterResult,
         CutResult.scored,
@@ -1148,21 +1466,21 @@ void main() {
       expect(g.doener, 10);
       for (var row = (g.rows * .15).ceil(); row < g.rows * .85; row++) {
         expect([
-          for (var col = 0; col < g.cols; col++)
-            g.cutterSpit.done[col * g.rows + row],
+          for (var col = 0; col < g.cols; col++) g.done[col * g.rows + row],
         ], contains(0));
       }
     });
 
-    test('raw, small, and upgraded robot cuts all deliver their yield', () {
+    test('raw and upgraded robot cuts all deliver yield from shared meat', () {
       for (final yield in [0, 1, 3]) {
         for (final raw in [false, true]) {
           final g = newGame()
             ..applyConfig(baseConfig.copyWith(cutterYield: yield));
-          g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, raw ? 0 : 1);
-          g.cutterSpit.meatLeft = .001;
+          g.done.fillRange(0, g.done.length, raw ? 0 : 1);
+          g.meatLeft = .001;
+          g.satisfaction = 10;
           expect(
-            g.autoCut(rawRoll: raw ? 0 : 1, sizeRoll: 0),
+            g.autoCut(rawRoll: raw ? 0 : 1),
             raw ? CutResult.tooRaw : CutResult.scored,
           );
           final count = math.max(1, yield);
@@ -1170,6 +1488,7 @@ void main() {
           expect(g.total, count);
           expect(g.stock + g.flyers.fold(0, (sum, f) => sum + f.amount), count);
           expect(g.floats.last.text, isNot(contains('Zu wenig')));
+          if (raw) expect(g.satisfaction, 10 - g.config.rawPenalty);
           expect(g.autoCut(), CutResult.missed);
           expect(g.doener, count);
         }
@@ -1186,24 +1505,24 @@ void main() {
         ]) {
           for (final fill in [1.0, .15]) {
             for (final phase in [0.0, .25, .5, .75]) {
-              final g = GameState(cutterMeatLeft: fill, random: math.Random(1))
+              final g = GameState(meatLeft: fill, random: math.Random(1))
                 ..layout = ShopLayout.fromSize(size)
                 ..cutterMotionPhase = phase;
-              g.cutterSpit.rot = .37;
-              g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
+              g.rot = .37;
+              g.done.fillRange(0, g.done.length, 1);
               final pose = g.cutterPose();
-              final scale = g.cutterSpit.shownMeatScale;
-              final layout = g.cutterLayout!;
-              final rotation = g.cutterSpit.rot;
+              final scale = g.shownMeatScale;
+              final layout = g.layout!;
+              final rotation = g.rot;
               expect(
                 pose.centre.dx + pose.radius,
                 closeTo(pose.contact.dx, 1e-9),
               );
-              g.autoCut(rawRoll: 1, sizeRoll: .5);
+              g.autoCut(rawRoll: 1);
               var changed = 0;
               for (var c = 0; c < g.cols; c++) {
                 for (var r = 0; r < g.rows; r++) {
-                  if (g.cutterSpit.done[c * g.rows + r] != 0) continue;
+                  if (g.done[c * g.rows + r] != 0) continue;
                   changed++;
                   final rowY = layout.rowY(r, g.rows);
                   final radius = layout.radiusAt(rowY) * scale;
@@ -1227,60 +1546,61 @@ void main() {
       },
     );
 
-    test('Der Gerät schneidet nur am hinteren Spieß', () {
+    test('Robot and manual knife share wear and exposed cells', () {
       final g = profi()..buyUpgrade('schneider');
       final mainMeat = g.meatLeft;
       for (var i = 0; i < 5; i++) {
-        g.cutterSpit.done.fillRange(0, g.cutterSpit.done.length, 1);
-        expect(g.autoCut(rawRoll: 1, sizeRoll: 0.5), CutResult.scored);
+        g.done.fillRange(0, g.done.length, 1);
+        expect(g.autoCut(rawRoll: 1), CutResult.scored);
       }
-      expect(g.meatLeft, mainMeat);
-      expect(g.done, everyElement(1));
-      expect(g.cutterSpit.meatLeft, lessThan(1));
-      expect(g.cutterSpit.done, contains(0));
+      expect(g.meatLeft, lessThan(mainMeat));
+      expect(g.done, contains(0));
+      final worn = g.meatLeft;
+      swipe(g, .05, .95);
+      expect(g.meatLeft, lessThan(worn));
+      g.done.fillRange(0, g.done.length, 0);
+      expect(g.autoCut(rawRoll: 1), CutResult.tooRaw);
     });
 
-    test('Leerer hinterer Spieß stoppt den Gerät und verbraucht Spieße', () {
+    test('Empty shared skewer stops robot and uses common restocking', () {
       final g = profi()..buyUpgrade('schneider');
       var cuts = 0;
       g.onCutterCut = (_) => cuts++;
-      g.cutterSpit.meatLeft = 0;
-      expect(g.cutterSpitEmpty, isTrue);
+      g.meatLeft = 0;
+      expect(g.spitEmpty, isTrue);
       expect(g.autoCut(), CutResult.missed);
       for (var i = 0; i < 10 * 60; i++) {
         g.update(1 / 60);
       }
       expect(cuts, 0);
-      expect(g.spitEmpty, isFalse);
+      expect(g.spitEmpty, isTrue);
 
       g.spits = 1;
-      expect(g.useStoredCutterSpit(), isTrue);
+      expect(g.useStoredSpit(), isTrue);
       expect(g.spits, 0);
-      expect(g.cutterSpit.meatLeft, 1);
-      expect(g.useStoredCutterSpit(), isFalse);
+      expect(g.meatLeft, 1);
+      expect(g.useStoredSpit(), isFalse);
 
-      g.cutterSpit.meatLeft = 0;
+      g.meatLeft = 0;
       g.money = g.config.newSpitCost + 5;
-      g.buyCutterSpit();
+      g.buyNewSpit();
       expect(g.money, closeTo(5, 1e-9));
-      expect(g.cutterSpitEmpty, isFalse);
+      expect(g.spitEmpty, isFalse);
     });
 
-    test('Einkäufer füllt auch den Spieß des Geräts nach', () {
+    test('Buyer restocks the single shared skewer only once', () {
       final g = profi()
         ..buyUpgrade('schneider')
         ..applyConfig(
           buildConfig(const {'schneider': 1}).copyWith(autoRestock: true),
         )
-        ..spits = 1
-        ..cutterSpit.meatLeft = 0;
+        ..spits = 1;
       g.money = g.config.newSpitCost;
       g.meatLeft = 0;
       g.update(0.01);
       expect(g.spitEmpty, isFalse);
-      expect(g.cutterSpit.empty, isFalse);
       expect(g.spits, 0);
-      expect(g.money, 0);
+      expect(g.money, g.config.newSpitCost);
     });
 
     test('Qualität und Messer verbessern die Grundwerte', () {
@@ -1307,44 +1627,35 @@ void main() {
       }
     });
 
-    test(
-      '100 Schnitte/s unabhängig vom Fahrtempo und mit gebündelten Flügen',
-      () {
-        final g = newGame()
-          ..applyConfig(
-            baseConfig.copyWith(
-              cutterOwned: true,
-              cutterInterval: 0.01,
-              wearPerFullCut: 0,
-              saleInterval: 100,
-            ),
-          );
-        var cuts = 0;
-        g.onCutterCut = (_) => cuts++;
-        expect(g.cutterMotionRate, lessThan(30));
-        for (var i = 0; i < 20; i++) {
-          g.update(0.05);
-          expect(g.flyers.length, lessThanOrEqualTo(1));
-          expect(g.floats.length, lessThanOrEqualTo(3));
-        }
-        expect(cuts, 100);
-        expect(g.doener, greaterThan(0));
-        expect(
-          g.stock + g.flyers.fold(0, (sum, f) => sum + f.amount),
-          g.doener,
+    test('Exact high-speed strokes retain phase and bundle flights', () {
+      final g = newGame()
+        ..applyConfig(
+          baseConfig.copyWith(
+            cutterOwned: true,
+            cutterInterval: 0.01,
+            wearPerFullCut: 0,
+            saleInterval: 100,
+          ),
         );
-        g.applyConfig(g.config.copyWith(cutterInterval: 1 / 200));
-        expect(g.cutterMotionRate, 30);
-        final phase = g.cutterMotionPhase;
-        g.update(0.01);
-        expect(g.cutterMotionPhase, closeTo((phase + 0.3) % 1, 1e-9));
-        expect(cuts, 102);
-        g.applyConfig(g.config.copyWith(cutterInterval: 1 / 400));
-        expect(g.cutterMotionRate, 30);
-        g.update(0.01);
-        expect(cuts, 106);
-      },
-    );
+      var cuts = 0;
+      g.onCutterCut = (_) => cuts++;
+      for (var i = 0; i < 20; i++) {
+        g.update(0.05);
+        expect(g.flyers.length, lessThanOrEqualTo(1));
+        expect(g.floats.length, lessThanOrEqualTo(3));
+      }
+      expect(cuts, 100);
+      expect(g.doener, greaterThan(0));
+      expect(g.stock + g.flyers.fold(0, (sum, f) => sum + f.amount), g.doener);
+      g.applyConfig(g.config.copyWith(cutterInterval: 1 / 200));
+      final phase = g.cutterMotionPhase;
+      g.update(0.01);
+      expect(g.cutterMotionPhase, closeTo((phase + 1) % 1, 1e-9));
+      expect(cuts, 102);
+      g.applyConfig(g.config.copyWith(cutterInterval: 1 / 400));
+      g.update(0.01);
+      expect(cuts, 106);
+    });
 
     test('Tierart: Namen, Zufriedenheit, Preis und Farm-Dauer', () {
       final u = upgradeById(animalUpgradeId)!;

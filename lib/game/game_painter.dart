@@ -11,16 +11,6 @@ import 'shop_art.dart';
 const _ink = Color(0xFF392922);
 const _cream = Color(0xFFFFE8B6);
 
-/// Grundfarbe der Wand je Renovierungsstufe (wie in shop_walls.dart).
-const _wallBase = [
-  Color(0xFFB29C76),
-  Color(0xFFE4EDDA),
-  Color(0xFFF0E5C9),
-  Color(0xFFF0C996),
-  Color(0xFF38314B),
-  Color(0xFFFFDFAC),
-];
-
 /// Zeichnet Hintergrund, Spieß und alle Effekte eines Frames.
 class GamePainter extends CustomPainter {
   GamePainter({
@@ -46,71 +36,18 @@ class GamePainter extends CustomPainter {
     final g = state.layout;
     if (g == null) return;
     if (background != null) canvas.drawPicture(background!);
-    if (state.config.cutterOwned && g.withCutter) _drawBackSpit(canvas, g);
-    _drawSpit(
-      canvas,
-      g,
-      state.done,
-      state.noise,
-      state.rot,
-      state.shownMeatScale,
-    );
+    _drawSpit(canvas, g);
+    if (state.config.cutterOwned) _drawCutter(canvas, g);
     _drawEffects(canvas, g);
     if (!reduceMotion && state.config.renovation < 2) _drawFly(canvas);
-    if (state.flicker > 0) {
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()..color = const Color.fromRGBO(20, 15, 10, .18),
-      );
-    }
   }
 
-  /// Hinterer Spieß mit dem Gerät, leicht im Dunst der Wandfarbe.
-  void _drawBackSpit(Canvas c, ShopLayout g) {
-    final b = g.backSpit;
-    final spit = state.cutterSpit;
-    final u = b.cutterScale;
-    final area = Rect.fromLTRB(
-      b.cutterRailX - 30 * u,
-      b.backCase.top - 40 * u,
-      b.backCase.right + 10,
-      b.backCase.bottom + 4,
-    );
-    c.saveLayer(area, Paint());
-    _drawSpit(
-      c,
-      b,
-      spit.done,
-      spit.noise,
-      spit.rot,
-      spit.shownMeatScale,
-      glowWidth: 1.02,
-      glowAlpha: spit.empty ? 0.35 : 0.6,
-    );
-    _drawCutter(c, b, spit.meatLeft);
-    // Dunst in Wandfarbe und etwas Schatten: Der Spieß steht weiter hinten.
-    final haze = _wallBase[state.config.renovation.clamp(0, 5)];
-    c.drawRect(
-      area,
-      Paint()
-        ..color = haze.withValues(alpha: 0.18)
-        ..blendMode = BlendMode.srcATop,
-    );
-    c.drawRect(
-      area,
-      Paint()
-        ..color = const Color(0x0F000000)
-        ..blendMode = BlendMode.srcATop,
-    );
-    c.restore();
-  }
-
-  /// Der Gerät: Motor und senkrechte Führung mit einem Messerschlitten,
-  /// links am hinteren Spieß [g]. Alle Maße wachsen mit dessen Größe.
-  void _drawCutter(Canvas c, ShopLayout g, double meatLeft) {
+  /// Der Gerät schneidet am selben Spieß wie das Handmesser.
+  void _drawCutter(Canvas c, ShopLayout g) {
     final s = state;
-    final u = g.cutterScale;
-    final empty = meatLeft <= 0;
+    const u = 1.0;
+    final meatLeft = s.meatLeft;
+    final empty = s.spitEmpty;
     final pose = s.cutterPose(reduceMotion: reduceMotion);
     final top = pose.top, bottom = pose.bottom, railX = pose.railX;
     final y = pose.contact.dy, bladeX = pose.contact.dx;
@@ -283,31 +220,25 @@ class GamePainter extends CustomPainter {
     );
   }
 
-  void _drawSpit(
-    Canvas c,
-    ShopLayout g,
-    Float32List done,
-    Float32List noise,
-    double rot,
-    double scale, {
-    double glowWidth = 1.22,
-    double glowAlpha = 1,
-  }) {
+  void _drawSpit(Canvas c, ShopLayout g) {
     final s = state;
+    final done = s.done, noise = s.noise;
+    final rot = s.rot, scale = s.shownMeatScale;
+    const glowWidth = 1.22;
     final n = s.cols, rows = s.rows, cx = g.cx, t = g.t, step = tau / n;
     final time = s.time;
 
     // Grillglut
     final glow =
         0.85 + 0.15 * math.sin(time * 3.1) + 0.05 * math.sin(time * 11);
-    final glowA = (0.9 * glow * glowAlpha).clamp(0.0, 1.0);
+    final glowA = (0.9 * glow).clamp(0.0, 1.0);
     final glowPaint = Paint()
       ..shader = ui.Gradient.linear(
         Offset(cx - g.rt * 1.25, 0),
         Offset(cx + g.rt * 1.25, 0),
         [
           Color.fromRGBO(255, 120, 30, glowA),
-          Color.fromRGBO(255, 200, 80, .6 * glowAlpha),
+          const Color.fromRGBO(255, 200, 80, .6),
           Color.fromRGBO(255, 120, 30, glowA),
         ],
         const [0, .5, 1],
@@ -326,7 +257,7 @@ class GamePainter extends CustomPainter {
     }
 
     // Spießstange und untere Platte
-    final rod = math.max(3.0, 8 * g.cutterScale);
+    const rod = 8.0;
     final p = Paint();
     final photo = art;
     if (photo != null) {
@@ -586,7 +517,7 @@ class GamePainter extends CustomPainter {
         ..lineTo(cx - rTop, g.top);
       layer
         ..color = _ink
-        ..strokeWidth = math.max(1.6, 2.6 * g.cutterScale);
+        ..strokeWidth = 2.6;
       c.drawPath(contour, layer);
       _ellipse(
         c,

@@ -46,15 +46,14 @@ void main() {
       farmVisited: true,
       spits: 6,
       playerName: 'Chef',
+      classicSkin: true,
       restaurants: {'berlin': 42.5},
       mapVisited: true,
-      cutterMeatLeft: 0.4,
       gateSpits: 2,
       researchedTraits: ['marmorierung'],
       farmWarehouse: 3,
       truckProgress: 0.25,
       farmMeatActive: true,
-      cutterFarmMeatActive: true,
       farmSupplyLost: true,
       farmQualityPenalty: 2.5,
     );
@@ -72,6 +71,7 @@ void main() {
     expect(save.doener, 4);
     expect(save.money, 12);
     expect(save.playerName, isEmpty);
+    expect(save.classicSkin, isFalse);
     expect(save.farmVisited, isFalse);
     expect(save.total, 0);
     expect(save.levels, isEmpty);
@@ -81,10 +81,19 @@ void main() {
     expect(save.farmAnimals, isNull);
     expect(save.farmTimer, 0);
     expect(save.gateSpits, 0);
-    expect(save.cutterMeatLeft, 1);
     expect(save.restaurants, isEmpty);
     expect(save.researchedTraits, isEmpty);
     expect(save.spits, 0);
+  });
+
+  test('Skin defaults safely and round-trips both choices', () {
+    for (final value in [null, 'classic', 1, false]) {
+      expect(SaveData.fromJson({'classicSkin': value}).classicSkin, isFalse);
+    }
+    for (final classic in [false, true]) {
+      final save = SaveData(classicSkin: classic);
+      expect(SaveData.fromJson(save.toJson()).classicSkin, classic);
+    }
   });
 
   test('Existing economy saves never turn unsold stock into cash', () {
@@ -143,11 +152,30 @@ void main() {
     }
   });
 
-  test('Restfleisch am Spieß des Geräts wird gespeichert', () {
-    expect(SaveData.fromJson({}).cutterMeatLeft, 1);
-    expect(SaveData.fromJson({'cutterMeatLeft': 2}).cutterMeatLeft, 1);
-    const save = SaveData(cutterMeatLeft: 0.4);
-    expect(SaveData.fromJson(save.toJson()).cutterMeatLeft, 0.4);
+  test('Obsolete rear-skewer fields are ignored without compensation', () {
+    const save = SaveData(
+      meatLeft: .35,
+      spits: 2,
+      money: 12.5,
+      farmMeatActive: false,
+      levels: {'schneider': 1},
+    );
+    final loaded = SaveData.fromJson({
+      ...save.toJson(),
+      'cutterMeatLeft': .9,
+      'cutterFarmMeatActive': true,
+    });
+
+    expect(loaded.toJson(), save.toJson());
+    expect(loaded.toJson(), isNot(contains('cutterMeatLeft')));
+    expect(loaded.toJson(), isNot(contains('cutterFarmMeatActive')));
+    expect(
+      SaveData.fromJson({
+        'cutterMeatLeft': 'ignored unknown value',
+        'cutterFarmMeatActive': {'ignored': true},
+      }).toJson(),
+      const SaveData().toJson(),
+    );
   });
 
   test('Alte Farms werden zu Behausungen der einen Farm', () {

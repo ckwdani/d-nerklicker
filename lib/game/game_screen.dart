@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -12,6 +11,7 @@ import '../strings/game_screen.dart';
 import '../strings/restaurant_map.dart';
 import '../strings/upgrade_panel.dart';
 import 'alu_sign.dart';
+import 'classic_ui.dart';
 import 'config.dart';
 import 'farm_view.dart';
 import 'game_audio.dart';
@@ -49,13 +49,13 @@ class _GameScreenState extends State<GameScreen>
   final _counterKey = GlobalKey();
   final _stackKey = GlobalKey();
   late String _playerName;
+  late bool _classicSkin;
   Duration _last = Duration.zero;
   ShopArt? _art;
   ui.Picture? _bg;
   Size? _bgSize;
   int _bgIngredients = 0;
   int _bgRenovation = 0;
-  bool _bgCutter = false;
   int? _pointer;
   bool _crispContact = false;
   bool _hintVisible = true;
@@ -80,6 +80,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _playerName = save.playerName;
+    _classicSkin = save.classicSkin;
     _farmVisited = save.farmVisited;
     _mapVisited = save.mapVisited;
     _game = GameState(
@@ -95,14 +96,12 @@ class _GameScreenState extends State<GameScreen>
       farmTimer: save.farmTimer,
       spits: save.spits,
       restaurants: save.restaurants,
-      cutterMeatLeft: save.cutterMeatLeft,
       gateSpits: save.gateSpits,
       researchedTraits: save.researchedTraits,
       activeCross: save.activeCross,
       farmWarehouse: save.farmWarehouse,
       truckProgress: save.truckProgress,
       farmMeatActive: save.farmMeatActive,
-      cutterFarmMeatActive: save.cutterFarmMeatActive,
       farmSupplyLost: save.farmSupplyLost,
       farmQualityPenalty: save.farmQualityPenalty,
     );
@@ -114,8 +113,7 @@ class _GameScreenState extends State<GameScreen>
       _save();
       _stats.value++;
       if (_bgIngredients != _game.config.ingredients ||
-          _bgRenovation != _game.config.renovation ||
-          _bgCutter != _game.config.cutterOwned) {
+          _bgRenovation != _game.config.renovation) {
         setState(() {});
       }
     };
@@ -152,6 +150,7 @@ class _GameScreenState extends State<GameScreen>
       widget.store?.save(
         SaveData(
           playerName: _playerName,
+          classicSkin: _classicSkin,
           doener: _game.doener,
           total: _game.total,
           levels: _game.levels,
@@ -165,14 +164,12 @@ class _GameScreenState extends State<GameScreen>
           spits: _game.spits,
           restaurants: Map.of(_game.restaurants),
           mapVisited: _mapVisited,
-          cutterMeatLeft: _game.cutterSpit.meatLeft,
           gateSpits: _game.gate.pending(_game.config),
           researchedTraits: _game.researchedTraits.toList(),
           activeCross: _game.activeCross,
           farmWarehouse: _game.farmWarehouse,
           truckProgress: _game.truckProgress,
           farmMeatActive: _game.farmMeatActive,
-          cutterFarmMeatActive: _game.cutterFarmMeatActive,
           farmSupplyLost: _game.farmSupplyLost,
           farmQualityPenalty: _game.farmQualityPenalty,
         ),
@@ -187,6 +184,14 @@ class _GameScreenState extends State<GameScreen>
     _save();
     _audio.setActive(true);
     unawaited(_audio.unlock());
+  }
+
+  void _toggleSkin() {
+    setState(() {
+      _classicSkin = !_classicSkin;
+      _bgSize = null;
+    });
+    _save();
   }
 
   void _tick(Duration elapsed) {
@@ -268,24 +273,21 @@ class _GameScreenState extends State<GameScreen>
   void _ensureLayout(Size size) {
     final ingredients = _game.config.ingredients;
     final renovation = _game.config.renovation;
-    final cutter = _game.config.cutterOwned;
     if (_bgSize == size &&
         _bgIngredients == ingredients &&
-        _bgRenovation == renovation &&
-        _bgCutter == cutter) {
+        _bgRenovation == renovation) {
       return;
     }
-    if (_bgSize != size || _bgCutter != cutter) {
-      _game.layout = ShopLayout.fromSize(size, withCutter: cutter);
+    if (_game.layout?.size != size) {
+      _game.layout = ShopLayout.fromSize(size);
     }
     _bgSize = size;
     _bgIngredients = ingredients;
     _bgRenovation = renovation;
-    _bgCutter = cutter;
     _bg?.dispose();
     _bg = buildShopBackground(
       _game.layout!,
-      art: _art,
+      art: _classicSkin ? null : _art,
       ingredients: ingredients,
       renovation: renovation,
     );
@@ -329,50 +331,56 @@ class _GameScreenState extends State<GameScreen>
                   height: layout.headerHeight,
                   child: ValueListenableBuilder<int>(
                     valueListenable: _stats,
-                    builder: (context, _, _) => ShopHeader(
-                      name: _playerName,
-                      wide: layout.isWide,
-                      satisfaction: ShopCounter(
-                        key: const ValueKey('satisfaction'),
-                        icon: Icons.sentiment_satisfied,
-                        value: GameScreenStrings.satisfactionValue(
-                          _game.effectiveSatisfaction,
-                        ),
-                        label: GameScreenStrings.satisfaction,
-                        green: true,
-                      ),
-                      money: ShopCounter(
-                        key: const ValueKey('money'),
-                        icon: Icons.euro,
-                        value: formatEuro(_game.money).replaceAll(' €', ''),
-                        label: GameScreenStrings.cash,
-                      ),
-                      stock: ValueListenableBuilder<int>(
-                        valueListenable: _frame,
-                        builder: (context, _, _) =>
-                            ValueListenableBuilder<bool>(
-                              valueListenable: _pop,
-                              builder: (context, pop, _) => AnimatedScale(
-                                scale: pop ? 1.08 : 1,
-                                duration: const Duration(milliseconds: 80),
-                                child: ShopCounter(
-                                  key: _counterKey,
-                                  icon: Icons.kebab_dining,
-                                  value: GameScreenStrings.stockValue(
-                                    _game.stock,
-                                  ),
-                                  label: GameScreenStrings.stock,
-                                ),
-                              ),
-                            ),
-                      ),
-                    ),
+                    builder: (context, _, _) => _header(layout),
                   ),
                 ),
                 if (layout.isWide)
                   Positioned.fromRect(
-                    rect: layout.upgradesBounds.deflate(10),
+                    rect: _classicSkin
+                        ? layout.upgradesBounds.deflate(10)
+                        : Rect.fromLTRB(
+                            layout.stageBounds.right,
+                            layout.headerHeight,
+                            constraints.maxWidth,
+                            layout.stageBounds.bottom -
+                                layout.stageBounds.height * .079,
+                          ),
                     child: _upgradeBoard(),
+                  ),
+                if (layout.isWide &&
+                    !_classicSkin &&
+                    !_showFarmUpgrades &&
+                    !_showMap)
+                  Positioned.fromRect(
+                    rect: Rect.fromLTRB(
+                      layout.stageBounds.right,
+                      layout.stageBounds.bottom -
+                          layout.stageBounds.height * .079,
+                      constraints.maxWidth,
+                      layout.stageBounds.bottom,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SizedBox(
+                            width:
+                                constraints.maxWidth -
+                                layout.stageBounds.right -
+                                24,
+                            child: ValueListenableBuilder<int>(
+                              valueListenable: _stats,
+                              builder: (context, _, _) =>
+                                  ShopUpgradeHint(game: _game, onStone: true),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 if (_hintVisible &&
                     !_needsName &&
@@ -402,38 +410,10 @@ class _GameScreenState extends State<GameScreen>
                   height: layout.footerHeight,
                   child: ValueListenableBuilder<int>(
                     valueListenable: _stats,
-                    builder: (context, _, _) => ShopFooter(
-                      meat: _meatCounter(),
-                      sound: _soundButton(layout.isWide),
-                      reset: ShopButton(
-                        label: _resetArmed
-                            ? GameScreenStrings.confirmRestart
-                            : GameScreenStrings.restart,
-                        onPressed: _onReset,
-                      ),
-                      upgrades: layout.isWide
-                          ? null
-                          : IconButton(
-                              key: const ValueKey('upgrade-tab'),
-                              tooltip: UpgradePanelStrings.title,
-                              onPressed: () {
-                                _knifePosition.value = null;
-                                _crispContact = false;
-                                _audio.shave(false);
-                                setState(() => _upgradesOpen = !_upgradesOpen);
-                              },
-                              style: IconButton.styleFrom(
-                                backgroundColor: shopBlue,
-                                foregroundColor: const Color(0xFFFFD73B),
-                                minimumSize: const Size(44, 48),
-                              ),
-                              icon: const Icon(Icons.upgrade),
-                            ),
-                    ),
+                    builder: (context, _, _) => _footer(layout),
                   ),
                 ),
                 _newSpitOverlay(layout),
-                _cutterSpitButton(layout),
                 if (!_showMap) _farmButton(layout),
                 _mapButton(layout),
                 if (!layout.isWide && _upgradesOpen) ...[
@@ -473,6 +453,144 @@ class _GameScreenState extends State<GameScreen>
       ),
     );
   }
+
+  Widget _header(ShopLayout layout) {
+    final satisfaction = _counter(
+      key: const ValueKey('satisfaction'),
+      icon: Icons.sentiment_satisfied,
+      value: GameScreenStrings.satisfactionValue(_game.effectiveSatisfaction),
+      label: GameScreenStrings.satisfaction,
+      green: true,
+    );
+    final money = _counter(
+      key: const ValueKey('money'),
+      icon: Icons.euro,
+      value: formatEuro(_game.money).replaceAll(' €', ''),
+      label: GameScreenStrings.cash,
+    );
+    final stock = ValueListenableBuilder<int>(
+      valueListenable: _frame,
+      builder: (context, _, _) => ValueListenableBuilder<bool>(
+        valueListenable: _pop,
+        builder: (context, pop, _) => AnimatedScale(
+          scale: pop ? 1.08 : 1,
+          duration: const Duration(milliseconds: 80),
+          child: _counter(
+            key: _counterKey,
+            icon: Icons.kebab_dining,
+            value: GameScreenStrings.stockValue(_game.stock),
+            label: GameScreenStrings.stock,
+          ),
+        ),
+      ),
+    );
+    return _classicSkin
+        ? ClassicHeader(satisfaction: satisfaction, money: money, stock: stock)
+        : ShopHeader(
+            name: _playerName,
+            wide: layout.isWide,
+            satisfaction: satisfaction,
+            money: money,
+            stock: stock,
+          );
+  }
+
+  Widget _counter({
+    Key? key,
+    required IconData icon,
+    required String value,
+    required String label,
+    bool green = false,
+  }) => _classicSkin
+      ? ClassicCounter(
+          key: key,
+          icon: icon,
+          value: value,
+          label: label,
+          green: green,
+        )
+      : ShopCounter(
+          key: key,
+          icon: icon,
+          value: value,
+          label: label,
+          green: green,
+        );
+
+  Widget _footer(ShopLayout layout) {
+    final skin = IconButton(
+      key: const ValueKey('skin-toggle'),
+      tooltip: _classicSkin
+          ? GameScreenStrings.photoSkin
+          : GameScreenStrings.classicSkin,
+      onPressed: _toggleSkin,
+      style: IconButton.styleFrom(
+        backgroundColor: _classicSkin ? const Color(0xFF28201B) : shopBlue,
+        foregroundColor: const Color(0xFFFFDE96),
+        fixedSize: const Size(44, 48),
+        side: const BorderSide(color: Color(0xFFADB0AA), width: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      icon: Icon(_classicSkin ? Icons.photo_camera : Icons.draw),
+    );
+    final meat = _classicSkin
+        ? ClassicMeatCounter(
+            key: const ValueKey('meat'),
+            meatLeft: _game.meatLeft,
+            spits: _game.spits,
+          )
+        : _meatCounter();
+    final sound = _soundButton(layout.isWide);
+    final reset = _button(
+      label: _resetArmed
+          ? GameScreenStrings.confirmRestart
+          : GameScreenStrings.restart,
+      onPressed: _onReset,
+    );
+    final upgrades = layout.isWide
+        ? null
+        : IconButton(
+            key: const ValueKey('upgrade-tab'),
+            tooltip: UpgradePanelStrings.title,
+            onPressed: () {
+              _knifePosition.value = null;
+              _crispContact = false;
+              _audio.shave(false);
+              setState(() => _upgradesOpen = !_upgradesOpen);
+            },
+            style: IconButton.styleFrom(
+              backgroundColor: _classicSkin
+                  ? const Color(0xFF28201B)
+                  : shopBlue,
+              foregroundColor: const Color(0xFFFFD73B),
+              minimumSize: const Size(44, 48),
+            ),
+            icon: const Icon(Icons.upgrade),
+          );
+    return _classicSkin
+        ? ClassicFooter(
+            skin: skin,
+            meat: meat,
+            sound: sound,
+            reset: reset,
+            upgrades: upgrades,
+          )
+        : ShopFooter(
+            skin: skin,
+            meat: meat,
+            sound: sound,
+            reset: reset,
+            upgrades: upgrades,
+          );
+  }
+
+  Widget _button({
+    Key? key,
+    required String label,
+    required VoidCallback onPressed,
+  }) => _classicSkin
+      ? ClassicButton(key: key, label: label, onPressed: onPressed)
+      : ShopButton(key: key, label: label, onPressed: onPressed);
 
   Widget _playArea(ShopLayout layout) {
     final zone = layout.skewerZone;
@@ -538,7 +656,7 @@ class _GameScreenState extends State<GameScreen>
                   painter: GamePainter(
                     state: _game,
                     background: _bg,
-                    art: _art,
+                    art: _classicSkin ? null : _art,
                     reduceMotion: _reduceMotion,
                     repaint: _frame,
                   ),
@@ -620,9 +738,57 @@ class _GameScreenState extends State<GameScreen>
         final owned = hasFarmland(_game.levels);
         final highlight = owned && !_farmVisited;
         final ready = owned && _game.gateHasSpits;
+        void toggleFarm() {
+          if (!owned) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                const SnackBar(
+                  content: Text('Kaufe zuerst das Upgrade „Farmland“.'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            return;
+          }
+          _crispContact = false;
+          _audio.shave(false);
+          _knifePosition.value = null;
+          setState(() {
+            _farmOpen = !_farmOpen;
+            _farmVisited = true;
+            _mapOpen = false;
+          });
+          if (highlight) _save();
+        }
+
+        if (_classicSkin && owned) {
+          return AluSign(
+            key: const ValueKey('farm-button'),
+            width: (layout.size.width - 40).clamp(0.0, 190.0),
+            header: FarmButtonText.signHeader,
+            label: _farmOpen
+                ? FarmButtonText.back
+                : highlight
+                ? FarmButtonText.newlyUnlocked
+                : FarmButtonText.farms,
+            action: _farmOpen
+                ? FarmButtonText.signBack
+                : ready
+                ? FarmButtonText.harvestReady
+                : FarmButtonText.signAction,
+            icon: _farmOpen ? Icons.storefront : Icons.agriculture,
+            semanticsLabel: _farmOpen
+                ? FarmButtonText.back
+                : highlight
+                ? FarmButtonText.discover
+                : FarmButtonText.open,
+            highlight: highlight,
+            onPressed: toggleFarm,
+          );
+        }
         return Material(
           key: const ValueKey('farm-button'),
-          color: shopBlue,
+          color: _classicSkin ? const Color(0xFF28201B) : shopBlue,
           shape: RoundedRectangleBorder(
             side: BorderSide(
               color: highlight
@@ -636,28 +802,7 @@ class _GameScreenState extends State<GameScreen>
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              if (!owned) {
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    const SnackBar(
-                      content: Text('Kaufe zuerst das Upgrade „Farmland“.'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                return;
-              }
-              _crispContact = false;
-              _audio.shave(false);
-              _knifePosition.value = null;
-              setState(() {
-                _farmOpen = !_farmOpen;
-                _farmVisited = true;
-                _mapOpen = false;
-              });
-              if (highlight) _save();
-            },
+            onTap: toggleFarm,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minHeight: owned ? 104 : 44,
@@ -834,18 +979,31 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _upgradeBoard({VoidCallback? onClose}) => ValueListenableBuilder<int>(
     valueListenable: _stats,
-    builder: (context, _, _) => ShopUpgradeBoard(
-      game: _game,
-      onClose: onClose,
-      farmMode: _showFarmUpgrades,
-      chainMode: _showMap,
-      onBuy: (id) {
+    builder: (context, _, _) {
+      void onBuy(String id) {
         if (_game.buyUpgrade(id)) {
           HapticFeedback.mediumImpact();
           setState(() {});
         }
-      },
-    ),
+      }
+
+      return _classicSkin
+          ? ClassicUpgradeBoard(
+              game: _game,
+              onClose: onClose,
+              farmMode: _showFarmUpgrades,
+              chainMode: _showMap,
+              onBuy: onBuy,
+            )
+          : ShopUpgradeBoard(
+              game: _game,
+              showUnlockHint: !_game.layout!.isWide,
+              onClose: onClose,
+              farmMode: _showFarmUpgrades,
+              chainMode: _showMap,
+              onBuy: onBuy,
+            );
+    },
   );
 
   Widget _meatCounter() => IgnorePointer(
@@ -872,39 +1030,25 @@ class _GameScreenState extends State<GameScreen>
               GameScreenStrings.spitStatus(
                 (_game.meatLeft * 100).ceil(),
                 _game.spits,
-                compact: _game.config.cutterOwned,
               ),
               style: TextStyle(
-                fontSize: _game.config.cutterOwned ? 20 : 26,
+                fontSize: _game.layout!.footerHeight < 80 ? 17 : 26,
                 height: 1.15,
                 fontWeight: FontWeight.w900,
                 color: Color(0xFFFFEDCA),
               ),
             ),
           ),
-          const SizedBox(height: 5),
+          SizedBox(height: _game.layout!.footerHeight < 80 ? 3 : 5),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
               value: _game.meatLeft,
-              minHeight: 10,
+              minHeight: _game.layout!.footerHeight < 80 ? 6 : 10,
               backgroundColor: const Color(0xFF0B1019),
               color: const Color(0xFFFFCA00),
             ),
           ),
-          if (_game.config.cutterOwned) ...[
-            const SizedBox(height: 3),
-            FittedBox(
-              child: Text(
-                GameScreenStrings.cutterStatus(
-                  (_game.cutterSpit.meatLeft * 100).ceil(),
-                  compact: true,
-                ),
-                key: const ValueKey('cutter-meat'),
-                style: const TextStyle(fontSize: 12, color: Color(0xFFFFEDCA)),
-              ),
-            ),
-          ],
         ],
       ),
     ),
@@ -925,7 +1069,7 @@ class _GameScreenState extends State<GameScreen>
           }
         },
         style: IconButton.styleFrom(
-          backgroundColor: shopBlue,
+          backgroundColor: _classicSkin ? const Color(0xFF28201B) : shopBlue,
           foregroundColor: const Color(0xFFFFDE96),
           fixedSize: Size(wide ? 68 : 44, wide ? 68 : 48),
           side: const BorderSide(color: Color(0xFFADB0AA), width: 2),
@@ -936,45 +1080,6 @@ class _GameScreenState extends State<GameScreen>
         icon: Icon(
           enabled ? Icons.volume_up : Icons.volume_off,
           size: wide ? 38 : 24,
-        ),
-      );
-    },
-  );
-
-  Widget _cutterSpitButton(ShopLayout layout) => ValueListenableBuilder<int>(
-    valueListenable: _stats,
-    builder: (context, _, _) {
-      if (!_game.cutterSpitEmpty ||
-          _showFarmUpgrades ||
-          _showMap ||
-          !layout.withCutter) {
-        return const SizedBox.shrink();
-      }
-      final width = math.min(200.0, layout.stageBounds.width - 8);
-      final cx = layout.backSpit.cx.clamp(
-        layout.stageBounds.left + width / 2 + 4,
-        layout.stageBounds.right - width / 2 - 4,
-      );
-      return Positioned(
-        key: const ValueKey('cutter-spit'),
-        left: cx - width / 2,
-        width: width,
-        top: layout.backSpit.backCase.center.dy - 22,
-        height: 44,
-        child: Semantics(
-          button: true,
-          label: GameScreenStrings.cutterSpitSemantics,
-          child: ShopButton(
-            label: _game.spits > 0
-                ? GameScreenStrings.cutterSpitFromStock
-                : GameScreenStrings.cutterSpitBuy(
-                    formatEuro(math.min(_game.config.newSpitCost, _game.money)),
-                  ),
-            onPressed: () {
-              if (!_game.useStoredCutterSpit()) _game.buyCutterSpit();
-              HapticFeedback.mediumImpact();
-            },
-          ),
         ),
       );
     },
@@ -993,7 +1098,7 @@ class _GameScreenState extends State<GameScreen>
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 330),
-            child: ShopFrame(
+            child: _panel(
               child: SingleChildScrollView(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -1019,7 +1124,7 @@ class _GameScreenState extends State<GameScreen>
                       ),
                       const SizedBox(height: 12),
                       if (stored > 0) ...[
-                        ShopButton(
+                        _button(
                           key: const ValueKey('use-stored-spit'),
                           label: GameScreenStrings.useStoredSpit(stored),
                           onPressed: () {
@@ -1029,7 +1134,7 @@ class _GameScreenState extends State<GameScreen>
                         ),
                         const SizedBox(height: 8),
                       ],
-                      ShopButton(
+                      _button(
                         key: const ValueKey('buy-spit'),
                         label: GameScreenStrings.buySpit(
                           formatEuro(_game.money < cost ? _game.money : cost),
@@ -1049,4 +1154,7 @@ class _GameScreenState extends State<GameScreen>
       );
     },
   );
+
+  Widget _panel({required Widget child}) =>
+      _classicSkin ? ClassicPanel(child: child) : ShopFrame(child: child);
 }

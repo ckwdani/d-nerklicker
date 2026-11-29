@@ -29,11 +29,10 @@ class ShopLayout {
     this.rt,
     this.rb,
     this.t,
-    this.counter, {
-    this.withCutter = false,
-  });
+    this.counter,
+  );
 
-  factory ShopLayout.fromSize(Size s, {bool withCutter = false}) {
+  factory ShopLayout.fromSize(Size s) {
     final wide = s.width >= 900;
     final header = wide
         ? (s.height * 0.195).clamp(110.0, 215.0)
@@ -50,19 +49,15 @@ class ShopLayout {
     final rt = math.min(stage.width * 0.19, stage.height * 0.24);
     return ShopLayout._(
       s,
-      stage.left + stage.width * (withCutter && !wide ? 0.64 : 0.60),
+      stage.left + stage.width * 0.60,
       stage.top + stage.height * 0.17,
       stage.top + stage.height * 0.74,
       rt,
       rt * 0.6842,
       0.10,
       stage.top + stage.height * 0.85 + 26,
-      withCutter: withCutter,
     );
   }
-
-  /// Steht hinten der Spieß des Geräts?
-  final bool withCutter;
 
   final Size size;
 
@@ -121,121 +116,6 @@ class ShopLayout {
 
   double rowY(int k, int rows) => top + (bot - top) * k / rows;
   double radiusAt(double y) => rt + (rb - rt) * (y - top) / (bot - top);
-
-  /// Lage des hinteren Spießes, den nur der Gerät bedient: kleiner, höher
-  /// (auf einer Wandkonsole) und links neben dem Hauptgrill.
-  late final ShopLayout backSpit = _backSpit();
-
-  ShopLayout _backSpit() {
-    final m = skewerZone.left;
-    var rt2 = rt * ((m - 44) / (2.3 * rt)).clamp(0.30, 0.55);
-    final gap = (0.12 * m).clamp(4.0, 56.0);
-    var cx2 = m - 1.15 * rt2 - gap;
-    // Schiene des Geräts darf nicht aus dem Bild ragen.
-    double rail(double cx, double r) =>
-        cx - 1.15 * r - 16 * (r / 60).clamp(0.55, 1.0);
-    double minRail(double r) => 17 * (r / 60).clamp(0.55, 1.0) + 6;
-    final short = minRail(rt2) - rail(cx2, rt2);
-    if (short > 0) {
-      final shift = math.min(short, gap - 4);
-      cx2 += shift;
-      while (rt2 > 8 && rail(cx2, rt2) < minRail(rt2)) {
-        rt2 *= 0.95;
-      }
-    }
-    final top2 = size.height * 0.35, bot2 = size.height * 0.60;
-    final caseBottom = bot2 + 0.55 * rt2;
-    final scale = (rt2 / 60).clamp(0.55, 1.0);
-    return ShopLayout._(
-      size,
-      cx2,
-      top2,
-      bot2,
-      rt2,
-      rt2 * 0.58,
-      t,
-      // trayY (= counter - 26) liegt auf dem Boden des hinteren Gehäuses.
-      caseBottom - 18 * scale + 26,
-    );
-  }
-
-  /// Gehäuse des hinteren Grills (enger als [skewerZone]).
-  Rect get backCase => Rect.fromLTRB(
-    cx - 1.15 * rt,
-    top - 0.5 * rt,
-    cx + 1.15 * rt,
-    bot + 0.55 * rt,
-  );
-
-  /// Skalierung der festen Pixelmaße des Geräts am hinteren Spieß.
-  double get cutterScale => (rt / 60).clamp(0.55, 1.0);
-
-  /// Schiene des Geräts links neben dem hinteren Gehäuse.
-  double get cutterRailX => backCase.left - 16 * cutterScale;
-}
-
-/// Zweiter Spieß im Hintergrund: Nur der Gerät schneidet hier, er nutzt
-/// sich ab und braucht dann einen neuen Spieß vom Lager oder aus dem Kauf.
-class CutterSpit {
-  CutterSpit({this.meatLeft = 1}) {
-    _startVisual(meatLeft);
-  }
-
-  /// Restfleisch: 1 = voll, 0 = leer.
-  double meatLeft;
-
-  /// Garzustand und Farbrauschen je Segment, wie beim Hauptspieß.
-  Float32List done = Float32List(0), noise = Float32List(0);
-
-  /// Eigene Drehung, leicht versetzt zum Hauptspieß.
-  double rot = math.pi * 0.7;
-
-  bool get empty => meatLeft <= 0;
-
-  double _shown = 0, _wearPerSecond = 0;
-  bool _pending = false;
-
-  /// Sichtbarer Radius-Faktor, der Abnutzung weich hinterherläuft.
-  double get shownMeatScale => _shown <= 0 ? 0 : 0.3 + 0.7 * _shown;
-
-  void _startVisual(double fill) {
-    _shown = fill;
-    _wearPerSecond = fill / GameState._minSpitSeconds;
-    _pending = false;
-  }
-
-  void build(int cols, int rows, math.Random rng) {
-    final n = cols * rows;
-    done = Float32List(n)..fillRange(0, n, 1);
-    final rowNoise = List.generate(rows, (_) => rng.nextDouble() * 2 - 1);
-    noise = Float32List(n);
-    for (var id = 0; id < n; id++) {
-      noise[id] =
-          rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
-    }
-  }
-
-  void refill() {
-    meatLeft = 1;
-    done.fillRange(0, done.length, 1);
-    if (_shown <= 0) {
-      _startVisual(1);
-    } else {
-      _pending = true;
-    }
-  }
-
-  void reset() {
-    meatLeft = 1;
-    done.fillRange(0, done.length, 1);
-    _startVisual(1);
-  }
-
-  void updateVisual(double dt) {
-    final target = _pending ? 0.0 : meatLeft;
-    _shown = math.max(target, _shown - dt * _wearPerSecond);
-    if (_pending && _shown <= 0) _startVisual(empty ? 0 : 1);
-  }
 }
 
 /// Ein abgeschnittener Fleischspan: gekräuselte, unregelmäßige Form.
@@ -356,12 +236,10 @@ class GameState {
     int? farmAnimals,
     this.farmTimer = 0,
     this.spits = 0,
-    double cutterMeatLeft = 1,
     int gateSpits = 0,
     int farmWarehouse = 0,
     double truckProgress = 0,
     bool farmMeatActive = false,
-    bool cutterFarmMeatActive = false,
     bool farmSupplyLost = false,
     double farmQualityPenalty = 0,
     Map<String, double>? restaurants,
@@ -379,13 +257,11 @@ class GameState {
        restaurants = {
          for (final e in (restaurants ?? const <String, double>{}).entries)
            if (siteById(e.key) != null) e.key: math.max(0.0, e.value),
-       },
-       cutterSpit = CutterSpit(meatLeft: cutterMeatLeft) {
+       } {
     _farmPopulation = math.max(0, farmAnimals ?? config.farmStartAnimals);
     this.farmWarehouse = math.max(0, farmWarehouse);
     this.truckProgress = truckProgress.clamp(0.0, 1.0);
     _farmMeatActive = farmMeatActive;
-    _cutterFarmMeatActive = cutterFarmMeatActive;
     _farmSupplyLost = farmSupplyLost;
     _farmQualityPenalty = math.max(0.0, farmQualityPenalty);
     if (!geneticsUnlocked(this.levels) ||
@@ -545,9 +421,6 @@ class GameState {
   /// Restfleisch am Spieß: 1 = voll, 0 = leer. Jeder Schnitt nutzt ihn ab.
   double meatLeft;
 
-  /// Hinterer Spieß für den Gerät (nur sichtbar und aktiv, wenn gekauft).
-  final CutterSpit cutterSpit;
-
   static const _minSpitSeconds = 0.5;
   double _shownMeat = 0, _shownWearPerSecond = 0;
   bool _replacementPending = false;
@@ -561,6 +434,7 @@ class GameState {
   }
 
   void _refillSpit() {
+    _cutterShavings.clear();
     meatLeft = 1;
     done.fillRange(0, done.length, 1);
     if (_shownMeat <= 0) {
@@ -599,20 +473,15 @@ class GameState {
   late int farmWarehouse;
   late double truckProgress;
   bool _farmMeatActive = false;
-  bool _cutterFarmMeatActive = false;
   bool _farmSupplyLost = false;
   bool _farmSupplyWasActive = false;
   double _farmQualityPenalty = 0;
 
   bool get farmMeatActive => _farmMeatActive;
-  bool get cutterFarmMeatActive => _cutterFarmMeatActive;
   bool get farmSupplyLost => _farmSupplyLost;
   double get farmQualityPenalty => _farmQualityPenalty;
 
-  bool get farmQualityAvailable =>
-      spits > 0 ||
-      (_farmMeatActive && !spitEmpty) ||
-      (_cutterFarmMeatActive && !cutterSpit.empty);
+  bool get farmQualityAvailable => spits > 0 || (_farmMeatActive && !spitEmpty);
 
   void _syncFarmQuality() {
     if (config.animalTier == 0) return;
@@ -698,9 +567,6 @@ class GameState {
   final List<Flyer> flyers = [];
   final List<TrailPoint> trail = [];
 
-  /// Abdunkeln durch die flackernde Neonröhre (Restdauer in s).
-  double flicker = 0;
-
   /// Wird nach jedem gültigen Schnitt aufgerufen (zum Speichern).
   void Function()? onScored;
 
@@ -732,16 +598,12 @@ class GameState {
       noise[id] =
           rowNoise[id % rows] * 0.75 + (rng.nextDouble() * 2 - 1) * 0.25;
     }
-    cutterSpit.build(cols, rows, rng);
+    _cutterShavings.clear();
   }
 
   /// Neue Werte übernehmen (z. B. nach einem Upgrade-Kauf).
   void applyConfig(GameConfig c) {
     final rebuild = c.cols != config.cols || c.rows != config.rows;
-    if (c.cutterInterval != config.cutterInterval &&
-        config.cutterInterval > 0) {
-      cutterTimer = cutterTimer / config.cutterInterval * c.cutterInterval;
-    }
     final farmBought = c.farmOwned && !config.farmOwned;
     config = c;
     _syncGeneHerd();
@@ -750,9 +612,6 @@ class GameState {
   }
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
-
-  /// Fortschritt bis zum nächsten automatischen Schnitt in Sekunden.
-  double cutterTimer = 0;
 
   /// Position im Fahrzyklus: 0 oben, 0,5 unten, 1 wieder oben.
   double cutterMotionPhase = 0;
@@ -771,7 +630,7 @@ class GameState {
     Offset contact,
   })
   cutterPose({bool? reduceMotion, double? phase}) {
-    final g = cutterLayout!;
+    final g = layout!;
     final height = g.bot - g.top;
     final top = g.top + height * .1;
     final bottom = g.bot - height * .1;
@@ -779,11 +638,11 @@ class GameState {
         ? 0.0
         : phase ?? cutterMotionPhase;
     final y = top + (bottom - top) * (1 - math.cos(motionPhase * tau)) / 2;
-    final railX = g.cutterRailX;
+    final railX = math.max(g.stageBounds.left + 12, g.skewerZone.left - 18);
     final radius = (height * .065).clamp(12.0, 25.0);
-    final edge = cutterSpit.shownMeatScale == 0
+    final edge = shownMeatScale == 0
         ? railX + radius * 2
-        : g.cx - g.radiusAt(y) * cutterSpit.shownMeatScale * .87;
+        : g.cx - g.radiusAt(y) * shownMeatScale * .87;
     final centre = Offset(edge - radius, y);
     return (
       top: top,
@@ -795,10 +654,12 @@ class GameState {
     );
   }
 
-  List<int> _cutterCells({double? phase, double? rotation}) {
-    final g = cutterLayout;
-    final pose = g == null ? null : cutterPose(phase: phase);
-    final surfaceRotation = rotation ?? cutterSpit.rot;
+  List<int> _cutterCells({double? phase}) {
+    final g = layout;
+    final pose = g == null
+        ? null
+        : cutterPose(reduceMotion: false, phase: phase);
+    final surfaceRotation = rot;
     final row = g == null
         ? rows ~/ 2
         : ((pose!.contact.dy - g.top) / (g.bot - g.top) * rows).floor();
@@ -806,7 +667,7 @@ class GameState {
         ? 1
         : math.max(
             1,
-            ((pose!.radius + g.rt * cutterSpit.shownMeatScale * g.t) /
+            ((pose!.radius + g.rt * shownMeatScale * g.t) /
                     (g.bot - g.top) *
                     rows)
                 .ceil(),
@@ -825,7 +686,7 @@ class GameState {
           r++
         ) {
           final rowY = g.rowY(r, rows);
-          final radius = g.radiusAt(rowY) * cutterSpit.shownMeatScale;
+          final radius = g.radiusAt(rowY) * shownMeatScale;
           final y = rowY + radius * g.t * cosine;
           final x = g.cx + radius * sine;
           final dx = x - pose!.centre.dx, dy = y - pose.centre.dy;
@@ -847,21 +708,11 @@ class GameState {
     ];
   }
 
-  /// Lage des hinteren Spießes für den aktuellen Bildschirm.
-  ShopLayout? get cutterLayout => layout?.backSpit;
-
   /// Ergebnis eines automatischen Schnitts.
   CutResult? lastCutterResult;
 
   /// Wird nach jedem automatischen Schnitt aufgerufen.
   void Function(CutResult result)? onCutterCut;
-
-  /// Bei niedrigem Tempo folgt die Bewegung den Schnitten. Danach steigt
-  /// sie langsamer und erreicht bei 200 Schnitten/s maximal 30 Zyklen/s.
-  double get cutterMotionRate {
-    final rate = config.cutterCutsPerSecond;
-    return rate <= 1 ? rate : 1 + 29 * ((rate - 1) / 199).clamp(0.0, 1.0);
-  }
 
   ({double rawChance, double cookedMean}) _cutterDoneness(
     Iterable<double> samples,
@@ -881,109 +732,96 @@ class GameState {
     );
   }
 
-  /// Wahrscheinlichkeiten (zu wenig, normal, viel) für einen Wurf, wenn das
-  /// Fleisch gar ist. Zu wenig liegt beim Wurf ganz unten, viel ganz oben.
-  ({double short, double normal, double big}) cutterOdds() {
-    final remaining = cutterSpit.meatLeft.clamp(0.0, 1.0);
-    final short =
-        (config.cutterShortChance +
-                (1 - config.cutterShortChance) * (1 - remaining) * 0.5)
-            .clamp(0.0, 1 - config.cutterMinNormal);
-    final big = math.max(
-      0.0,
-      math.min(
-        config.cutterBigChance * remaining,
-        1 - short - config.cutterMinNormal,
-      ),
-    );
-    return (short: short, normal: 1 - short - big, big: big);
-  }
-
   void _updateCutter(double dt) {
     final interval = config.cutterInterval;
-    if (!config.cutterOwned || cutterSpit.empty || interval <= 0) {
-      cutterTimer = 0;
+    if (!config.cutterOwned || spitEmpty || interval <= 0) {
       cutterMotionPhase = 0;
       _cutterShavings.clear();
+      rot = (rot + config.rotSpeed * dt) % tau;
+      cook(dt);
       return;
     }
-    final previousPhase = cutterMotionPhase;
-    final travel = dt * cutterMotionRate;
-    cutterMotionPhase = (previousPhase + travel) % 1;
-    if (layout != null && dt > 0) {
-      // Sample at sub-cell spacing, including turnarounds and phase wrap. This
-      // prevents fast strokes from skipping the meat between rendered frames.
-      final steps = math.max(
-        1,
-        math
-            .max(
-              _cutterReducedMotion ? 0 : travel * rows * 4,
-              config.rotSpeed.abs() * dt / tau * cols * 2,
-            )
-            .ceil(),
-      );
+    var remaining = dt;
+    var produced = false;
+    // Split at every logical turnaround. No independent portion timer or
+    // visual speed cap can drift away from the stroke that produced the batch.
+    while (remaining > 0 && !spitEmpty) {
+      final start = cutterMotionPhase;
+      final turn = start < .5 ? .5 : 1.0;
+      final untilTurn = (turn - start) * 2 * interval;
+      final duration = math.min(remaining, untilTurn);
+      final reachesTurn = remaining + interval * 1e-9 >= untilTurn;
+      final end = reachesTurn ? turn : start + duration / (2 * interval);
+      final steps = layout == null
+          ? 1
+          : math.max(
+              1,
+              math
+                  .max(
+                    (end - start) * rows * 4,
+                    config.rotSpeed.abs() * duration / tau * cols * 2,
+                  )
+                  .ceil(),
+            );
+      final startRotation = rot;
       for (var step = 0; step <= steps; step++) {
         final fraction = step / steps;
+        if (step > 0) {
+          rot = (startRotation + config.rotSpeed * duration * fraction) % tau;
+          cook(duration / steps);
+        }
         for (final cell in _cutterCells(
-          phase: previousPhase + travel * fraction,
-          rotation: cutterSpit.rot - config.rotSpeed * dt * (1 - fraction),
+          phase: start + (end - start) * fraction,
         )) {
-          // Preserve pre-shave quality once per cell for the eventual portion.
-          _cutterShavings.putIfAbsent(cell, () => cutterSpit.done[cell]);
-          cutterSpit.done[cell] = 0;
+          _cutterShavings.putIfAbsent(cell, () => done[cell]);
+          done[cell] = 0;
         }
       }
-    }
-    cutterTimer += dt;
-    final tolerance = interval * 1e-9;
-    if (cutterTimer + tolerance < interval) return;
-    while (cutterTimer + tolerance >= interval && !cutterSpit.empty) {
-      cutterTimer -= interval;
-      final feedback = time >= _cutterFeedbackAt;
-      if (feedback) _cutterFeedbackAt = time + 0.25;
+      cutterMotionPhase = end % 1;
+      remaining = math.max(0.0, remaining - duration);
+      if (!reachesTurn) break;
+      if (remaining < interval * 1e-9) remaining = 0;
+      final eventTime = time - remaining;
+      final feedback = eventTime >= _cutterFeedbackAt;
+      if (feedback) _cutterFeedbackAt = eventTime + 0.25;
       _autoCut(
         rng.nextDouble(),
-        rng.nextDouble(),
         feedback,
-        sampledDoneness: _cutterShavings.isEmpty
-            ? null
-            : _cutterDoneness(_cutterShavings.values),
+        sampledDoneness: _cutterDoneness(_cutterShavings.values),
       );
       _cutterShavings.clear();
+      produced = true;
     }
-    cutterTimer = cutterSpit.empty ? 0 : math.max(0.0, cutterTimer);
-    onChanged?.call();
+    if (remaining > 0) {
+      rot = (rot + config.rotSpeed * remaining) % tau;
+      cook(remaining);
+    }
+    if (produced) onChanged?.call();
   }
 
-  /// Ein automatischer Schnitt. [rawRoll] und [sizeRoll] (0..1) sind für
-  /// Tests, sonst wird gewürfelt.
-  CutResult autoCut({double? rawRoll, double? sizeRoll}) {
-    if (cutterSpit.empty) return CutResult.missed;
-    final result = _autoCut(
-      rawRoll ?? rng.nextDouble(),
-      sizeRoll ?? rng.nextDouble(),
-      true,
-    );
+  /// Ein automatischer Schnitt. [rawRoll] (0..1) ist für Tests.
+  CutResult autoCut({double? rawRoll}) {
+    if (spitEmpty) return CutResult.missed;
+    final result = _autoCut(rawRoll ?? rng.nextDouble(), true);
     onChanged?.call();
     return result;
   }
 
   CutResult _autoCut(
     double rawRoll,
-    double sizeRoll,
     bool feedback, {
     ({double rawChance, double cookedMean})? sampledDoneness,
   }) {
-    final l = cutterLayout;
-    final contact = l == null ? Offset.zero : cutterPose().contact;
+    final l = layout;
+    final contact = l == null
+        ? Offset.zero
+        : cutterPose(reduceMotion: false).contact;
     final x = contact.dx, y = contact.dy;
     final cells = _cutterCells();
     final doneness =
-        sampledDoneness ??
-        _cutterDoneness(cells.map((cell) => cutterSpit.done[cell]));
+        sampledDoneness ?? _cutterDoneness(cells.map((cell) => done[cell]));
     CutResult result;
     PortionOutcome outcome;
-    final odds = cutterOdds();
     final raw = doneness.rawChance >= 1 || rawRoll < doneness.rawChance;
     late final double portion;
     late final String text;
@@ -997,17 +835,16 @@ class GameState {
       result = CutResult.tooRaw;
       outcome = PortionOutcome.raw;
     } else {
-      final big = odds.big > 0 && sizeRoll >= 1 - odds.big;
-      portion = big ? config.cutterBigPortion : config.cutterNormalPortion;
+      portion = config.cutterBigPortion;
       satisfaction = math.max(
         0.0,
         satisfaction + satisfactionChange(portion, doneness.cookedMean),
       );
       final n = math.max(1, config.cutterYield);
-      text = FeedbackText.cutterResult(n, big: big);
-      color = big ? const Color(0xFFB8F08F) : const Color(0xFFFFD38A);
+      text = FeedbackText.cutterResult(n, big: true);
+      color = const Color(0xFFB8F08F);
       result = CutResult.scored;
-      outcome = big ? PortionOutcome.extra : PortionOutcome.fresh;
+      outcome = PortionOutcome.extra;
     }
     final n = math.max(1, config.cutterYield);
     doener += n;
@@ -1021,13 +858,12 @@ class GameState {
       _cutterFlyer = flyer;
       flyers.add(flyer);
     }
-    final spit = cutterSpit;
-    spit.meatLeft = math.max(
+    meatLeft = math.max(
       0.0,
-      spit.meatLeft - config.wearPerFullCut * config.cutterWearFactor * portion,
+      meatLeft - config.wearPerFullCut * config.cutterWearFactor * portion,
     );
     for (final cell in cells) {
-      spit.done[cell] = 0;
+      done[cell] = 0;
     }
     if (feedback) _showFloat(FloatText(text, x, y, color));
     lastCutterResult = result;
@@ -1040,7 +876,6 @@ class GameState {
 
   void _updateBuyer() {
     if (!config.autoRestock) return;
-    // Erst der Hauptspieß, dann der Spieß des Geräts.
     if (spitEmpty) {
       var restocked = useStoredSpit();
       if (!restocked && money >= config.newSpitCost) {
@@ -1059,52 +894,6 @@ class GameState {
         );
       }
     }
-    if (config.cutterOwned && cutterSpit.empty) {
-      var restocked = useStoredCutterSpit();
-      if (!restocked && money >= config.newSpitCost) {
-        buyCutterSpit();
-        restocked = true;
-      }
-      if (restocked) {
-        final l = cutterLayout;
-        _showFloat(
-          FloatText(
-            FeedbackText.restocked,
-            l?.cx ?? 0,
-            l?.top ?? 0,
-            const Color(0xFFB8F08F),
-          ),
-        );
-      }
-    }
-  }
-
-  // ---------- Spieß des Geräts ----------
-
-  /// Braucht der Gerät einen neuen Spieß?
-  bool get cutterSpitEmpty => config.cutterOwned && cutterSpit.empty;
-
-  /// Leeren Spieß des Geräts durch einen Spieß vom Lager ersetzen.
-  bool useStoredCutterSpit() {
-    if (spits <= 0 || !cutterSpit.empty) return false;
-    spits--;
-    cutterSpit.refill();
-    _cutterShavings.clear();
-    _cutterFarmMeatActive = true;
-    _syncFarmQuality();
-    onChanged?.call();
-    return true;
-  }
-
-  /// Neuen Spieß für den Gerät kaufen. Wie beim Hauptspieß geht bei zu
-  /// wenig Geld die ganze Kasse drauf.
-  void buyCutterSpit() {
-    money = math.max(0.0, money - config.newSpitCost);
-    cutterSpit.refill();
-    _cutterShavings.clear();
-    _cutterFarmMeatActive = false;
-    _syncFarmQuality();
-    onChanged?.call();
   }
 
   // ---------- Farm ----------
@@ -1422,7 +1211,6 @@ class GameState {
     _truckSaveTimer = 0;
     _farmPopulation = 0;
     _farmMeatActive = false;
-    _cutterFarmMeatActive = false;
     _farmSupplyLost = false;
     _farmSupplyWasActive = false;
     _farmQualityPenalty = 0;
@@ -1430,9 +1218,8 @@ class GameState {
     herd.clear();
     farmArrivalTimer = 0;
     spits = 0;
-    cutterSpit.reset();
-    cutterTimer = 0;
     cutterMotionPhase = 0;
+    lastCutterResult = null;
     _cutterFeedbackAt = 0;
     _cutterShavings.clear();
     _cutterFlyer = null;
@@ -1444,36 +1231,19 @@ class GameState {
   void update(double dt, {bool reduceMotion = false}) {
     _cutterReducedMotion = reduceMotion;
     time += dt;
-    rot = (rot + config.rotSpeed * dt) % tau;
-    cook(dt);
-    if (config.cutterOwned) {
-      cutterSpit.rot = (cutterSpit.rot + config.rotSpeed * dt) % tau;
-      _cookGrid(cutterSpit.done, cutterSpit.rot, dt);
-    }
     _updateEffects(dt);
     _updateSales(dt);
     _updateFarm(dt);
     _updateBranches(dt);
     _updateCutter(dt);
     _updateSpitVisual(dt);
-    cutterSpit.updateVisual(dt);
     _updateBuyer();
     _syncFarmQuality();
-    if (!reduceMotion) {
-      if (flicker > 0) {
-        flicker -= dt;
-      } else if (config.renovation == 0 && rng.nextDouble() < 0.004) {
-        flicker = 0.12;
-      }
-    } else {
-      flicker = 0;
-    }
   }
 
   /// Der Grill sitzt hinter dem Spieß: Segmente auf der Rückseite garen.
-  void cook(double dt) => _cookGrid(done, rot, dt);
-
-  void _cookGrid(Float32List done, double rot, double dt) {
+  void cook(double dt) {
+    if (config.cookRate == 0) return;
     final step = tau / cols;
     for (var j = 0; j < cols; j++) {
       final heat = math.max(

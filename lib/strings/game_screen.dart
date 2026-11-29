@@ -1,4 +1,6 @@
 abstract final class GameScreenStrings {
+  static const classicSkin = 'Zum klassischen Look wechseln';
+  static const photoSkin = 'Zum Foto-Look wechseln';
   static const skewerSemantics =
       'Dönerspieß. Nach unten ziehen, um zu schneiden.';
   static const satisfaction = 'Zufriedenheit';
@@ -31,10 +33,8 @@ abstract final class GameScreenStrings {
     return result.toString();
   }
 
-  static String spitStatus(int percent, int stored, {bool compact = false}) =>
-      compact
-      ? '$percent %${stored > 0 ? ' · $stored' : ''}'
-      : 'Spieß $percent %${stored > 0 ? ' · $stored auf Lager' : ''}';
+  static String spitStatus(int percent, int stored) =>
+      'Spieß $percent %${stored > 0 ? ' · $stored auf Lager' : ''}';
 
   static String restockCost(String price, {required bool enough}) => enough
       ? 'Ein neuer Spieß kostet $price.'
@@ -43,13 +43,4 @@ abstract final class GameScreenStrings {
   static String useStoredSpit(int stored) =>
       'Spieß von der Farm ($stored auf Lager)';
   static String buySpit(String price) => 'Neuer Spieß ($price)';
-
-  static String cutterStatus(int percent, {required bool compact}) =>
-      percent <= 0
-      ? (compact ? 'leer' : 'Gerät leer')
-      : (compact ? '$percent %' : 'Gerät $percent %');
-  static const cutterSpitFromStock = 'Spieß vom Lager';
-  static String cutterSpitBuy(String price) => 'Neuer Spieß ($price)';
-  static const cutterSpitSemantics =
-      'Der Spieß des Geräts ist leer. Neuen Spieß einsetzen.';
 }

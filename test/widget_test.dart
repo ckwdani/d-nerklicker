@@ -55,6 +55,88 @@ Future<void> _revealPurchase(WidgetTester tester, String id) async {
 }
 
 void main() {
+  testWidgets('Photo upgrades fill the right panel above the stone slab', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpGame(tester);
+    final layout = _gamePainter(tester).state.layout!;
+    expect(
+      tester.getRect(find.byType(ShopUpgradeBoard)),
+      Rect.fromLTRB(
+        layout.stageBounds.right,
+        layout.headerHeight,
+        layout.size.width,
+        layout.stageBounds.bottom - layout.stageBounds.height * .079,
+      ),
+    );
+    final hint = find.text(
+      UpgradePanelStrings.tierUnlockHint(nextTierUnlockLevel),
+    );
+    expect(hint, findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(ShopUpgradeBoard), matching: hint),
+      findsNothing,
+    );
+    expect(
+      tester.getRect(hint).top,
+      greaterThan(tester.getRect(find.byType(ShopUpgradeBoard)).bottom),
+    );
+    expect(tester.getRect(hint).bottom, lessThan(layout.stageBounds.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final width in [280.0, 360.0, 640.0]) {
+    testWidgets('Compact photo upgrade rows preserve content at width $width', (
+      tester,
+    ) async {
+      final game = GameState(money: 1000);
+      String? purchased;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                height: 560,
+                child: ShopUpgradeBoard(
+                  game: game,
+                  onBuy: (id) => purchased = id,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final first = upgrades.first;
+      expect(find.text(first.name), findsOneWidget);
+      expect(find.text(first.description), findsOneWidget);
+      expect(
+        find.text(
+          UpgradePanelStrings.effectChange(
+            first.effect(game.config),
+            first.effect(buildConfig({first.id: 1})),
+          ),
+        ),
+        findsOneWidget,
+      );
+      final card = find.byKey(ValueKey('upgrade-${first.id}'));
+      final button = find.byKey(ValueKey('buy-${first.id}'));
+      expect(tester.getSize(card).height, lessThan(width < 360 ? 260 : 200));
+      if (width >= 360) {
+        expect(
+          tester.getRect(button).left,
+          greaterThan(tester.getRect(find.text(first.description)).right),
+        );
+      }
+      await tester.tap(button);
+      expect(purchased, first.id);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Oben stehen Zufriedenheit, Kasse und verfügbare Dürüm', (
     tester,
   ) async {
@@ -189,10 +271,16 @@ void main() {
     final nested = find.byKey(const ValueKey('subs-schneider'));
     await _revealPurchase(tester, 'schneider');
     expect(nested, findsNothing);
+    final previousLayout = _gamePainter(tester).state.layout;
+    final previousBackground = _gamePainter(tester).background;
     await tester.tap(find.byKey(const ValueKey('buy-schneider')));
     await tester.pump();
     expect(store.load().levels['schneider'], 1);
     expect(_gamePainter(tester).state.config.cutterOwned, isTrue);
+    expect(_gamePainter(tester).state.layout, same(previousLayout));
+    expect(_gamePainter(tester).background, same(previousBackground));
+    expect(find.byKey(const ValueKey('cutter-meat')), findsNothing);
+    expect(find.byKey(const ValueKey('cutter-spit')), findsNothing);
     await tester.scrollUntilVisible(
       nested,
       200,
@@ -880,7 +968,7 @@ void main() {
     const Size(390, 844),
     const Size(320, 568),
   ]) {
-    testWidgets('Independent cutter refill preserves manual meat at $size', (
+    testWidgets('Robot shares the main skewer and farm refill at $size', (
       tester,
     ) async {
       await tester.binding.setSurfaceSize(size);
@@ -890,24 +978,82 @@ void main() {
         data: const SaveData(
           playerName: 'Ali',
           levels: {'schneider': 1},
-          meatLeft: .5,
-          cutterMeatLeft: 0,
+          meatLeft: 0,
           spits: 1,
           money: 20,
         ),
       );
-      expect(find.byKey(const ValueKey('cutter-meat')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('cutter-spit')));
+      expect(find.byKey(const ValueKey('cutter-meat')), findsNothing);
+      expect(find.byKey(const ValueKey('cutter-spit')), findsNothing);
+      expect(
+        find.bySemanticsLabel(
+          'Der Spieß des Geräts ist leer. Neuen Spieß einsetzen.',
+        ),
+        findsNothing,
+      );
+      expect(find.text('Der Spieß ist leer!'), findsOneWidget);
+      expect(find.byKey(const ValueKey('buy-spit')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('use-stored-spit')));
       await tester.pump();
-      expect(store.load().cutterMeatLeft, 1);
-      expect(store.load().meatLeft, .5);
+      expect(store.load().meatLeft, 1);
       expect(store.load().spits, 0);
       expect(store.load().money, 20);
       expect(store.load().playerName, 'Ali');
+      expect(find.text('Der Spieß ist leer!'), findsNothing);
+      expect(find.text('Spieß 100 %'), findsOneWidget);
+      final game = _gamePainter(tester).state;
+      expect(game.layout!.skewerZone, ShopLayout.fromSize(size).skewerZone);
+      for (var i = 0; i < 81; i++) {
+        game.update(.05);
+      }
+      await tester.pump();
+      expect(game.meatLeft, lessThan(1));
+      expect(store.load().meatLeft, game.meatLeft);
+      expect(game.total, greaterThan(0));
+      expect(find.byKey(const ValueKey('cutter-meat')), findsNothing);
       expect(find.byKey(const ValueKey('cutter-spit')), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Robot uses the main purchased refill and resets with it', (
+    tester,
+  ) async {
+    final store = await _pumpGame(
+      tester,
+      data: const SaveData(
+        playerName: 'Ali',
+        levels: {'schneider': 1},
+        meatLeft: 0,
+        money: 20,
+      ),
+    );
+    final game = _gamePainter(tester).state;
+    for (var i = 0; i < 100; i++) {
+      game.update(.05);
+    }
+    expect(game.total, 0, reason: 'The robot cannot cut an empty main skewer');
+    expect(find.byKey(const ValueKey('cutter-spit')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('buy-spit')));
+    await tester.pump();
+    expect(store.load().meatLeft, 1);
+    expect(store.load().money, 0);
+    for (var i = 0; i < 81; i++) {
+      game.update(.05);
+    }
+    expect(game.total, greaterThan(0));
+    await tester.tap(find.text('Neu starten'));
+    await tester.pump();
+    await tester.tap(find.text('Wirklich?'));
+    await tester.pump();
+    expect(store.load().meatLeft, 1);
+    expect(store.load().levels, isEmpty);
+    expect(store.load().total, 0);
+    expect(store.load().playerName, 'Ali');
+    expect(find.byKey(const ValueKey('cutter-meat')), findsNothing);
+    expect(find.byKey(const ValueKey('cutter-spit')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final size in [
     const Size(1448, 1086),

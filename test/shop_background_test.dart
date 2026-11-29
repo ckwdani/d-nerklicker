@@ -107,10 +107,6 @@ void main() {
       final bare = await rasterGame(empty, art: photo);
       expect(bare, isNot(orderedEquals(full)));
       state.config = state.config.copyWith(cutterOwned: true);
-      state.layout = ShopLayout.fromSize(
-        const ui.Size(390, 844),
-        withCutter: true,
-      );
       final cutter = await rasterGame(state, art: photo);
       expect(cutter, isNot(orderedEquals(full)));
       expect(await rasterGame(state, art: photo), orderedEquals(cutter));

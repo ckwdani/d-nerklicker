@@ -266,7 +266,7 @@ class GameConfig {
   /// Ist der automatische Dönerschneider gekauft?
   final bool cutterOwned;
 
-  /// Sekunden zwischen zwei automatischen Schnitten (Standard: 4 s).
+  /// Sekunden pro vollständiger Abwärts- oder Aufwärtsfahrt (Standard: 4 s).
   final double cutterInterval;
 
   double get cutterCutsPerSecond => 1 / cutterInterval;
@@ -294,7 +294,7 @@ class GameConfig {
 
   final double cutterShortPortion;
 
-  /// Abnutzung des hinteren Spießes je Schnitt, relativ zu einem
+  /// Abnutzung des gemeinsamen Spießes je Geräteschnitt, relativ zu einem
   /// Handschnitt gleicher Größe ([wearPerFullCut]).
   final double cutterWearFactor;
 

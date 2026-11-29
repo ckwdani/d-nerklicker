@@ -440,12 +440,14 @@ class ShopUpgradeBoard extends StatelessWidget {
     this.onClose,
     this.farmMode = false,
     this.chainMode = false,
+    this.showUnlockHint = true,
   });
   final GameState game;
   final ValueChanged<String> onBuy;
   final VoidCallback? onClose;
   final bool farmMode;
   final bool chainMode;
+  final bool showUnlockHint;
 
   static const _pictures = {
     'drehung': 'upgrade_rotation.png',
@@ -453,7 +455,7 @@ class ShopUpgradeBoard extends StatelessWidget {
     'messer': 'upgrade_knife.png',
   };
 
-  Widget _card(Upgrade upgrade, {required double minHeight}) {
+  Widget _card(Upgrade upgrade) {
     final level = game.levelOf(upgrade.id);
     final maxed = upgrade.isMaxed(level);
     final golden = !maxed && upgrade.goldenLevel == level + 1;
@@ -469,171 +471,203 @@ class ShopUpgradeBoard extends StatelessWidget {
         : _pictures[upgrade.id];
     return Container(
       key: ValueKey('upgrade-${upgrade.id}'),
-      constraints: BoxConstraints(minHeight: minHeight),
-      margin: const EdgeInsets.fromLTRB(5, 0, 5, 4),
-      padding: const EdgeInsets.all(8),
+      margin: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2EADD),
+        color: const Color(0xFFE6E0D8),
         image: const DecorationImage(
           image: AssetImage('assets/images/shop/paper.png'),
           fit: BoxFit.cover,
-          opacity: .65,
+          opacity: .25,
         ),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: golden ? const Color(0xFFE8A400) : const Color(0xFF7A2924),
+          color: golden ? const Color(0xFFE8A400) : const Color(0xFFFAF5EC),
           width: golden ? 3 : 1,
         ),
         boxShadow: golden
             ? const [BoxShadow(color: Color(0x99FFC83A), blurRadius: 14)]
-            : null,
+            : const [
+                BoxShadow(
+                  color: Color(0x99000000),
+                  offset: Offset(0, 1),
+                  blurRadius: 2,
+                ),
+              ],
       ),
       child: LayoutBuilder(
-        builder: (context, constraints) => IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: (constraints.maxWidth * .25).clamp(58.0, 100.0),
-                constraints: const BoxConstraints(minHeight: 108),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFBEB09A),
-                  borderRadius: BorderRadius.circular(9),
+        builder: (context, constraints) {
+          final horizontal = constraints.maxWidth >= 310;
+          final purchase = ShopButton(
+            key: ValueKey('buy-${upgrade.id}'),
+            label: maxed
+                ? (upgrade.maxLevel == 1
+                      ? UpgradePanelStrings.purchased
+                      : UpgradePanelStrings.allPurchased)
+                : upgrade.maxLevel == 1
+                ? UpgradePanelStrings.buy(formatEuro(upgrade.nextCost(level)))
+                : UpgradePanelStrings.buyLevel(
+                    level + 1,
+                    formatEuro(upgrade.nextCost(level)),
+                  ),
+            onPressed: game.canBuyUpgrade(upgrade)
+                ? () => onBuy(upgrade.id)
+                : null,
+            small: true,
+          );
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: (constraints.maxWidth * .15).clamp(48.0, 100.0),
+                  constraints: const BoxConstraints(minHeight: 78),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFBEB09A),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: picture != null
+                      ? Image.asset(
+                          'assets/images/shop/$picture',
+                          fit: BoxFit.cover,
+                        )
+                      : Icon(
+                          switch (upgrade.id) {
+                            'zutaten' => Icons.eco,
+                            'farmland' => Icons.grass,
+                            'farm' => Icons.agriculture,
+                            'farmbesser' => Icons.speed,
+                            'schneider' => Icons.precision_manufacturing,
+                            'schneider_qualitaet' => Icons.verified,
+                            'schneider_tempo' => Icons.speed,
+                            'schneider_messer' => Icons.content_cut,
+                            'premium' => Icons.workspace_premium,
+                            'dichte' => Icons.compress,
+                            'renovierung' => Icons.format_paint,
+                            'einkaeufer' => Icons.shopping_cart,
+                            _ => Icons.upgrade,
+                          },
+                          size: 32,
+                          color: shopBlue,
+                        ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: picture != null
-                    ? Image.asset(
-                        'assets/images/shop/$picture',
-                        fit: BoxFit.cover,
-                      )
-                    : Icon(
-                        switch (upgrade.id) {
-                          'zutaten' => Icons.eco,
-                          'farmland' => Icons.grass,
-                          'farm' => Icons.agriculture,
-                          'farmbesser' => Icons.speed,
-                          'schneider' => Icons.precision_manufacturing,
-                          'schneider_qualitaet' => Icons.verified,
-                          'schneider_tempo' => Icons.speed,
-                          'schneider_messer' => Icons.content_cut,
-                          'premium' => Icons.workspace_premium,
-                          'dichte' => Icons.compress,
-                          'renovierung' => Icons.format_paint,
-                          'einkaeufer' => Icons.shopping_cart,
-                          _ => Icons.upgrade,
-                        },
-                        size: 44,
-                        color: shopBlue,
-                      ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            upgrade.name,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              height: 1.05,
-                              fontWeight: FontWeight.w900,
-                              color: shopInk,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              upgrade.name,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                height: 1.05,
+                                fontWeight: FontWeight.w900,
+                                color: shopInk,
+                              ),
                             ),
+                          ),
+                          if (!horizontal) const SizedBox(width: 3),
+                          if (!horizontal)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: shopRed,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                UpgradePanelStrings.level(level),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      if (levelName != null)
+                        Text(
+                          levelName,
+                          key: ValueKey('level-name-${upgrade.id}'),
+                          style: const TextStyle(
+                            color: shopBlue,
+                            fontWeight: FontWeight.w800,
+                            fontStyle: FontStyle.italic,
                           ),
                         ),
-                        const SizedBox(width: 3),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: shopRed,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            UpgradePanelStrings.level(level),
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                            ),
+                      Text(
+                        upgrade.description,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.15,
+                          color: shopInk,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        maxed
+                            ? now
+                            : UpgradePanelStrings.effectChange(now, next),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.1,
+                          color: Color(0xFF20571F),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (hint != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          hint,
+                          key: golden ? ValueKey('golden-${upgrade.id}') : null,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: golden ? const Color(0xFF865500) : shopBlue,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 5),
-                    if (levelName != null)
-                      Text(
-                        levelName,
-                        key: ValueKey('level-name-${upgrade.id}'),
-                        style: const TextStyle(
-                          color: shopBlue,
-                          fontWeight: FontWeight.w800,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    Text(
-                      upgrade.description,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.15,
-                        color: shopInk,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      maxed ? now : UpgradePanelStrings.effectChange(now, next),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.1,
-                        color: Color(0xFF20571F),
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (hint != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        hint,
-                        key: golden ? ValueKey('golden-${upgrade.id}') : null,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: golden ? const Color(0xFF865500) : shopBlue,
-                        ),
-                      ),
+                      if (!horizontal) ...[const SizedBox(height: 7), purchase],
                     ],
-                    const Spacer(),
-                    const SizedBox(height: 7),
-                    ShopButton(
-                      key: ValueKey('buy-${upgrade.id}'),
-                      label: maxed
-                          ? (upgrade.maxLevel == 1
-                                ? UpgradePanelStrings.purchased
-                                : UpgradePanelStrings.allPurchased)
-                          : upgrade.maxLevel == 1
-                          ? UpgradePanelStrings.buy(
-                              formatEuro(upgrade.nextCost(level)),
-                            )
-                          : UpgradePanelStrings.buyLevel(
-                              level + 1,
-                              formatEuro(upgrade.nextCost(level)),
-                            ),
-                      onPressed: game.canBuyUpgrade(upgrade)
-                          ? () => onBuy(upgrade.id)
-                          : null,
-                      small: true,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
+                if (horizontal) ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: (constraints.maxWidth * .29).clamp(105.0, 210.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          UpgradePanelStrings.level(level),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: shopRed,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        purchase,
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -642,11 +676,12 @@ class ShopUpgradeBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     return ShopFrame(
       paper: true,
+      padding: const EdgeInsets.all(7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            constraints: const BoxConstraints(minHeight: 82),
+            constraints: const BoxConstraints(minHeight: 68),
             padding: const EdgeInsets.fromLTRB(15, 8, 8, 8),
             decoration: const BoxDecoration(
               image: DecorationImage(
@@ -688,7 +723,7 @@ class ShopUpgradeBoard extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) => ListView(
                   key: const ValueKey('upgrade-list'),
-                  padding: const EdgeInsets.only(top: 5),
+                  padding: const EdgeInsets.symmetric(vertical: 7),
                   children: [
                     for (final upgrade
                         in farmMode
@@ -715,13 +750,7 @@ class ShopUpgradeBoard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      _card(
-                        upgrade,
-                        minHeight: ((constraints.maxHeight - 5) / 3 - 4).clamp(
-                          128.0,
-                          double.infinity,
-                        ),
-                      ),
+                      _card(upgrade),
                       if (game.levelOf(upgrade.id) > 0 &&
                           cutterUpgrades.any((sub) => sub.parent == upgrade.id))
                         ExpansionTile(
@@ -739,8 +768,7 @@ class ShopUpgradeBoard extends StatelessWidget {
                               ),
                             ),
                             for (final sub in cutterUpgrades)
-                              if (sub.parent == upgrade.id)
-                                _card(sub, minHeight: 128),
+                              if (sub.parent == upgrade.id) _card(sub),
                           ],
                         ),
                     ],
@@ -754,25 +782,19 @@ class ShopUpgradeBoard extends StatelessWidget {
               ),
             ),
           ),
-          if (!farmMode && !chainMode)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-              child: Text(
-                nextTierUnlocked(game.levels)
-                    ? (hasFarmland(game.levels)
-                          ? UpgradePanelStrings.newlyUnlocked
-                          : UpgradePanelStrings.proUnlockHint)
-                    : UpgradePanelStrings.tierUnlockHint(nextTierUnlockLevel),
-                key: nextTierUnlocked(game.levels)
-                    ? const ValueKey('next-tier')
-                    : null,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.2,
-                  color: shopInk,
+          if (showUnlockHint && !farmMode && !chainMode)
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 16),
+              decoration: const BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage('assets/images/shop/metal.png'),
+                  fit: BoxFit.fill,
+                ),
+                border: Border(
+                  top: BorderSide(color: Color(0xFFFAF5EC), width: 2),
                 ),
               ),
+              child: ShopUpgradeHint(game: game),
             ),
         ],
       ),
@@ -780,15 +802,43 @@ class ShopUpgradeBoard extends StatelessWidget {
   }
 }
 
+class ShopUpgradeHint extends StatelessWidget {
+  const ShopUpgradeHint({super.key, required this.game, this.onStone = false});
+
+  final GameState game;
+  final bool onStone;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    nextTierUnlocked(game.levels)
+        ? (hasFarmland(game.levels)
+              ? UpgradePanelStrings.newlyUnlocked
+              : UpgradePanelStrings.proUnlockHint)
+        : UpgradePanelStrings.tierUnlockHint(nextTierUnlockLevel),
+    key: nextTierUnlocked(game.levels) ? const ValueKey('next-tier') : null,
+    textAlign: TextAlign.center,
+    style: TextStyle(
+      fontSize: 13,
+      height: 1.2,
+      color: onStone ? const Color(0xFFFFF3DA) : shopInk,
+      shadows: onStone
+          ? const [Shadow(color: Colors.black, blurRadius: 4)]
+          : null,
+    ),
+  );
+}
+
 class ShopFooter extends StatelessWidget {
   const ShopFooter({
     super.key,
     required this.meat,
+    required this.skin,
     required this.sound,
     required this.reset,
     this.upgrades,
   });
   final Widget meat;
+  final Widget skin;
   final Widget sound;
   final Widget reset;
   final Widget? upgrades;
@@ -809,24 +859,32 @@ class ShopFooter extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 820),
-              child: Row(
-                children: [
-                  Expanded(flex: 5, child: meat),
-                  const SizedBox(width: 10),
-                  if (upgrades != null) ...[
-                    upgrades!,
-                    const SizedBox(width: 6),
-                  ],
-                  sound,
-                  const SizedBox(width: 10),
-                  Expanded(flex: 4, child: reset),
-                ],
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              skin,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 820),
+                    child: Row(
+                      children: [
+                        Expanded(flex: 5, child: meat),
+                        const SizedBox(width: 10),
+                        if (upgrades != null) ...[
+                          upgrades!,
+                          const SizedBox(width: 6),
+                        ],
+                        sound,
+                        const SizedBox(width: 10),
+                        Expanded(flex: 4, child: reset),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

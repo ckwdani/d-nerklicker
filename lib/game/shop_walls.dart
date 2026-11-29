@@ -16,8 +16,7 @@ void _drawShopWall(Canvas c, ShopLayout g, int level, {Rect? bounds}) {
   final a = _WallInk(c);
   a.room(w, stage);
   final scale = math.min(wing / 104, 1.23);
-  // Hinter dem Grill des Geräts entfällt die linke Wandnische.
-  for (final right in [if (!g.withCutter) false, true]) {
+  for (final right in [false, true]) {
     final center = right ? w - wing / 2 : wing / 2;
     c.save();
     c.translate(center - 50 * scale, 175 - 64 * scale);
