@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -28,6 +29,14 @@ class ShopArt {
   final ui.Image robotRail, robotArm, robotBlade;
   final ui.Image shaft;
   final List<ui.Image> ingredients;
+  ui.ImageShader? _meatShader;
+
+  ui.ImageShader get meatShader => _meatShader ??= ui.ImageShader(
+    meatTexture,
+    ui.TileMode.repeated,
+    ui.TileMode.clamp,
+    Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  );
 
   static const ingredientNames = [
     'lettuce',
@@ -38,33 +47,38 @@ class ShopArt {
     'herbs',
   ];
 
-  static Future<ShopArt> load() async {
+  static Future<ShopArt> load({
+    void Function(int loaded, int total)? onProgress,
+  }) async {
     final images = <ui.Image>[];
+    final names = [
+      'scene',
+      'meat',
+      'meat_texture',
+      'menu',
+      'chef',
+      'metal',
+      'yellow',
+      'counter',
+      'upgrade_rotation',
+      'upgrade_heater',
+      'upgrade_knife',
+      'robot_rail',
+      'robot_arm',
+      'robot_blade',
+      'skewer_shaft',
+      ...ingredientNames.map((name) => 'ingredient_$name'),
+    ];
     try {
-      for (final name in [
-        'scene',
-        'meat',
-        'meat_texture',
-        'menu',
-        'chef',
-        'metal',
-        'yellow',
-        'counter',
-        'upgrade_rotation',
-        'upgrade_heater',
-        'upgrade_knife',
-        'robot_rail',
-        'robot_arm',
-        'robot_blade',
-        'skewer_shaft',
-        ...ingredientNames.map((name) => 'ingredient_$name'),
-      ]) {
+      onProgress?.call(0, names.length);
+      for (final name in names) {
         final bytes = await rootBundle.load('assets/images/shop/$name.png');
         final codec = await ui.instantiateImageCodec(
           bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
         );
         try {
           images.add((await codec.getNextFrame()).image);
+          onProgress?.call(images.length, names.length);
         } finally {
           codec.dispose();
         }
@@ -79,6 +93,7 @@ class ShopArt {
   }
 
   void dispose() {
+    _meatShader?.dispose();
     for (final image in [
       scene,
       meat,

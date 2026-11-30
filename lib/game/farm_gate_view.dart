@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm.dart';
+import 'farm/comic.dart';
+import 'farm/farm_layout.dart';
 import 'farm_gate.dart';
 import 'game_state.dart';
 
@@ -46,9 +48,7 @@ class FarmGateView extends StatelessWidget {
                     painter: _GatePainter(
                       geo: geo,
                       time: game.time,
-                      walkers: [
-                        for (final w in gate.walkers) (w.fromX, w.fromY, w.t),
-                      ],
+                      walkers: const [],
                       busy: gate.inside.isNotEmpty,
                     ),
                   ),
@@ -61,7 +61,7 @@ class FarmGateView extends StatelessWidget {
                   child: Text(
                     gate.output.isNotEmpty
                         ? FarmText.gateCollect
-                        : gate.walkers.isNotEmpty || gate.inside.isNotEmpty
+                        : gate.reserved > 0 || gate.inside.isNotEmpty
                         ? FarmText.gateBusy
                         : FarmText.gateIdle,
                     textAlign: TextAlign.center,
@@ -484,5 +484,172 @@ void paintFarmAnimal(
       height: bodyH * 0.24,
     ),
     Paint()..color = k(0xF0A7A0),
+  );
+}
+
+/// Gate attached to the left side of the comic pen, with a chute below it.
+class GatePainter extends CustomPainter {
+  GatePainter({
+    required this.layout,
+    required this.stage,
+    required this.time,
+    required this.busy,
+    required this.hasSpits,
+  });
+
+  final FarmLayout layout;
+  final int stage;
+  final double time;
+  final bool busy, hasSpits;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final g = layout.gate;
+    final k = farmStroke(layout.size);
+    final pipe = stage >= 2 ? const Color(0xFFB9C2C7) : const Color(0xFFC9A26B);
+    comicRect(c, layout.chute, pipe, k);
+    for (var y = layout.chute.top + 14; y < layout.chute.bottom - 6; y += 16) {
+      c.drawLine(
+        Offset(layout.chute.left, y),
+        Offset(layout.chute.right, y),
+        inkPaint(k * 0.7),
+      );
+    }
+    comicRect(
+      c,
+      layout.tray,
+      const Color(0xFF9AA4AA),
+      k,
+      radius: layout.tray.height / 2,
+    );
+    final roofHeight = (layout.stable.height * 0.36).roundToDouble() + k;
+    final body = Rect.fromLTRB(g.left, g.top + roofHeight, g.right, g.bottom);
+    final wall = stage <= 1
+        ? const Color(0xFFB0703E)
+        : stage == 2
+        ? const Color(0xFF9DA7AD)
+        : const Color(0xFF6E777D);
+    comicRect(c, body, wall, k, radius: 2 * k);
+    for (
+      var y = body.top + body.height / 5;
+      y < body.bottom - 2;
+      y += body.height / 5
+    ) {
+      c.drawLine(
+        Offset(body.left + k, y),
+        Offset(body.right - k, y),
+        inkPaint(k * 0.5, darker(wall)),
+      );
+    }
+    final funnel = Path()
+      ..moveTo(body.left + body.width * 0.18, body.bottom - k)
+      ..lineTo(body.right - body.width * 0.18, body.bottom - k)
+      ..lineTo(layout.chute.right + 2, body.bottom + body.height * 0.12)
+      ..lineTo(layout.chute.left - 2, body.bottom + body.height * 0.12)
+      ..close();
+    comicPath(c, funnel, darker(pipe), k);
+    final roof = Path()
+      ..moveTo(g.left - 3 * k, body.top)
+      ..lineTo(g.left + g.width * 0.22, g.top)
+      ..lineTo(g.right - g.width * 0.22, g.top)
+      ..lineTo(g.right + 3 * k, body.top)
+      ..close();
+    comicPath(
+      c,
+      roof,
+      stage < 2
+          ? const Color(0xFFC0392B)
+          : stage == 2
+          ? const Color(0xFF5E7C8A)
+          : const Color(0xFF3B4246),
+      k,
+    );
+    final doorHeight = math.min(body.height * 0.55, layout.pen.height * 0.42);
+    final door = Rect.fromLTRB(
+      body.right - body.width * 0.42,
+      layout.door.dy - doorHeight / 2,
+      body.right + k,
+      layout.door.dy + doorHeight / 2,
+    );
+    comicRect(c, door, const Color(0xFF1A100C), k, radius: door.width * 0.3);
+    for (var i = 1; i < 4; i++) {
+      final x = door.left + door.width * i / 4;
+      c.drawLine(
+        Offset(x, door.top + k),
+        Offset(x, door.bottom - k),
+        inkPaint(k * 0.9, const Color(0x99C8E0E8)),
+      );
+    }
+    final lamp = Offset(door.center.dx, door.top - 3.5 * k);
+    final on = busy && (time * 3).floor().isEven;
+    comicCircle(
+      c,
+      lamp,
+      2.4 * k,
+      on ? const Color(0xFFFFC04D) : const Color(0xFF7A5A3A),
+      k * 0.8,
+    );
+    final sign = Rect.fromLTWH(
+      body.left + 3 * k,
+      body.top + 3 * k,
+      body.width - 6 * k,
+      math.max(13, 6 * k),
+    );
+    comicRect(c, sign, const Color(0xFFFFD34D), k * 0.8, radius: k);
+    final text = TextPainter(
+      text: TextSpan(
+        text: FarmText.gateSign,
+        style: TextStyle(
+          fontSize: (sign.height * 0.52).clamp(6.0, 12.0),
+          fontWeight: FontWeight.w900,
+          color: ink,
+        ),
+      ),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: sign.width - 2 * k);
+    text.paint(c, sign.center - Offset(text.width / 2, text.height / 2));
+    if (hasSpits) {
+      final hint = TextPainter(
+        text: const TextSpan(
+          text: FarmText.gateCollect,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w900,
+            color: Color(0xFFFFF3C4),
+            shadows: [Shadow(color: ink, blurRadius: 3)],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      hint.paint(
+        c,
+        Offset(
+          layout.tray.right - hint.width,
+          layout.tray.top - hint.height - 2,
+        ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(GatePainter old) => true;
+}
+
+class GateSpitButton extends StatelessWidget {
+  const GateSpitButton({super.key, required this.time, required this.onTap});
+
+  final double time;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: FarmText.gateSpit,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: CustomPaint(painter: _SpitPainter(time: time)),
+    ),
   );
 }

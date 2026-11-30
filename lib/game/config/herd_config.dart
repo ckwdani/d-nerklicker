@@ -8,7 +8,7 @@ library;
 
 class HerdConfig {
   const HerdConfig({
-    this.walkSpeed = 0.05,
+    this.walkSpeed = 0.2,
     this.babySpeedFactor = 1.4,
     this.turnInterval = 2.5,
     this.turnSpread = 1.4,
@@ -18,13 +18,16 @@ class HerdConfig {
     this.babyScale = 0.55,
     this.growTime = 25,
     this.loveChance = 0.35,
-    this.loveCooldown = 15,
+    this.loveCooldown = 5,
     this.bumpCooldown = 1.2,
     this.heartDelay = 1.2,
     this.heartCount = 5,
     this.heartLife = 1.6,
     this.minBirths = 2,
     this.maxBirths = 3,
+    this.attractionRange = 0.9,
+    this.attractionTurn = 2.5,
+    this.leaveSpeedFactor = 1.4,
   });
 
   /// Laufgeschwindigkeit eines ausgewachsenen Tiers (Weidehöhen pro Sekunde).
@@ -83,6 +86,13 @@ class HerdConfig {
   final int minBirths;
   final int maxBirths;
 
+  /// Range and turning rate used to draw eligible mates together.
+  final double attractionRange;
+  final double attractionTurn;
+
+  /// Speed multiplier for animals walking toward the gate.
+  final double leaveSpeedFactor;
+
   HerdConfig copyWith({
     double? walkSpeed,
     double? loveChance,
@@ -90,6 +100,8 @@ class HerdConfig {
     double? growTime,
     int? minBirths,
     int? maxBirths,
+    double? attractionRange,
+    double? leaveSpeedFactor,
   }) {
     return HerdConfig(
       walkSpeed: walkSpeed ?? this.walkSpeed,
@@ -109,6 +121,9 @@ class HerdConfig {
       heartLife: heartLife,
       minBirths: minBirths ?? this.minBirths,
       maxBirths: maxBirths ?? this.maxBirths,
+      attractionRange: attractionRange ?? this.attractionRange,
+      attractionTurn: attractionTurn,
+      leaveSpeedFactor: leaveSpeedFactor ?? this.leaveSpeedFactor,
     );
   }
 }

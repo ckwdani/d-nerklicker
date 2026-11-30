@@ -13,6 +13,7 @@ class HerdView extends StatelessWidget {
     required this.herd,
     required this.frame,
     this.animalTier = 0,
+    this.doorY,
   });
 
   final Herd herd;
@@ -20,6 +21,9 @@ class HerdView extends StatelessWidget {
 
   /// Tierart der Farm (`GameConfig.animalTier`): 0 = Huhn, ab 1 Rinder.
   final int animalTier;
+
+  /// Height of the gate entrance relative to the pen.
+  final double? doorY;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +33,7 @@ class HerdView extends StatelessWidget {
           if (box.maxHeight > 0 && box.maxWidth.isFinite) {
             herd.resize(box.maxWidth / box.maxHeight);
           }
+          if (doorY != null) herd.doorY = doorY!;
           return CustomPaint(
             size: Size.infinite,
             painter: HerdPainter(herd, frame, animalTier: animalTier),
@@ -63,6 +68,13 @@ class HerdPainter extends CustomPainter {
     final cfg = herd.config;
     final sorted = [...herd.animals]..sort((a, b) => a.y.compareTo(b.y));
     for (final a in sorted) {
+      final fade = a.leaving
+          ? (a.x / (cfg.bodyRadius * 2)).clamp(0.0, 1.0)
+          : 1.0;
+      if (fade <= 0.05) continue;
+      if (fade < 1) {
+        c.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, fade));
+      }
       if (animalTier > 0) {
         final colors = _cowColors[(animalTier - 1).clamp(0, 4)];
         _cow(
@@ -76,6 +88,7 @@ class HerdPainter extends CustomPainter {
           love: a.inLove > 0,
           seed: a.id,
         );
+        if (fade < 1) c.restore();
         continue;
       }
       _chicken(
@@ -87,6 +100,7 @@ class HerdPainter extends CustomPainter {
         step: a.standing ? 0 : a.step / cfg.bodyRadius,
         love: a.inLove > 0,
       );
+      if (fade < 1) c.restore();
     }
     for (final h in herd.hearts) {
       if (h.age < 0) continue;

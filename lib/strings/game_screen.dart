@@ -1,6 +1,8 @@
 abstract final class GameScreenStrings {
   static const classicSkin = 'Zum klassischen Look wechseln';
   static const photoSkin = 'Zum Foto-Look wechseln';
+  static const photoLabel = 'Foto';
+  static const comicLabel = 'Comic';
   static const skewerSemantics =
       'Dönerspieß. Nach unten ziehen, um zu schneiden.';
   static const satisfaction = 'Zufriedenheit';
@@ -15,6 +17,11 @@ abstract final class GameScreenStrings {
       'Frisch geschnittene Stellen müssen erst wieder braten.';
   static const restart = 'Neu starten';
   static const confirmRestart = 'Wirklich?';
+  static const loadingImages = 'Bilder werden geladen';
+  static const loadingFailed = 'Bilder konnten nicht geladen werden.';
+  static const retryLoading = 'Erneut versuchen';
+  static String loadingProgress(int loaded, int total) =>
+      '$loaded von $total Bildern';
 
   static String satisfactionValue(double value) {
     final rounded = (value * 10).round() / 10;

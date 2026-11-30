@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/game_screen.dart';
 import 'game/save_store.dart';
+import 'game/shop_art.dart';
 import 'strings/shop.dart';
 
 Future<void> main() async {
@@ -14,9 +15,10 @@ Future<void> main() async {
 }
 
 class DoenerklickerApp extends StatelessWidget {
-  const DoenerklickerApp({super.key, this.store});
+  const DoenerklickerApp({super.key, this.store, this.preloadedArt});
 
   final SaveStore? store;
+  final ShopArt? preloadedArt;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +30,7 @@ class DoenerklickerApp extends StatelessWidget {
         colorSchemeSeed: const Color(0xFFF0A23A),
         splashFactory: InkRipple.splashFactory,
       ),
-      home: GameScreen(store: store),
+      home: GameScreen(store: store, preloadedArt: preloadedArt),
     );
   }
 }

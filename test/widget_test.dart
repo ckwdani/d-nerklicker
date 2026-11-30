@@ -1,18 +1,23 @@
 import 'package:doenerklicker/game/config.dart';
+import 'package:doenerklicker/game/classic_ui.dart';
 import 'package:doenerklicker/game/game_painter.dart';
 import 'package:doenerklicker/game/game_state.dart';
+import 'package:doenerklicker/game/farm_view.dart';
 import 'package:doenerklicker/game/knife_cursor.dart';
 import 'package:doenerklicker/game/player_name_prompt.dart';
 import 'package:doenerklicker/game/save_store.dart';
 import 'package:doenerklicker/game/shop_ui.dart';
 import 'package:doenerklicker/main.dart';
 import 'package:doenerklicker/strings/farm_button.dart';
+import 'package:doenerklicker/strings/game_screen.dart';
 import 'package:doenerklicker/strings/upgrade_panel.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'preloaded_shop_art.dart';
 
 Future<SaveStore> _pumpGame(
   WidgetTester tester, {
@@ -21,7 +26,9 @@ Future<SaveStore> _pumpGame(
   SharedPreferences.setMockInitialValues({});
   final store = await SaveStore.open();
   await store.save(data);
-  await tester.pumpWidget(DoenerklickerApp(store: store));
+  await tester.pumpWidget(
+    DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+  );
   return store;
 }
 
@@ -55,6 +62,27 @@ Future<void> _revealPurchase(WidgetTester tester, String id) async {
 }
 
 void main() {
+  setUpAll(preloadedShopArt);
+  tearDownAll(disposePreloadedShopArt);
+
+  testWidgets('Closed farm does not rebuild on every shop frame', (
+    tester,
+  ) async {
+    await _pumpGame(
+      tester,
+      data: const SaveData(playerName: 'Test', levels: {'farmland': 1}),
+    );
+    final paused = tester.widget<FarmMeadow>(find.byType(FarmMeadow)).frame;
+    final before = paused.value;
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(paused.value, before);
+    await tester.tap(find.byKey(const ValueKey('farm-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    final active = tester.widget<FarmMeadow>(find.byType(FarmMeadow)).frame;
+    final frame = active.value;
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(active.value, greaterThan(frame));
+  });
   testWidgets('Photo upgrades fill the right panel above the stone slab', (
     tester,
   ) async {
@@ -176,7 +204,9 @@ void main() {
     );
     Future<void> reload() async {
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(DoenerklickerApp(store: store));
+      await tester.pumpWidget(
+        DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+      );
     }
 
     final button = find.byKey(const ValueKey('farm-button'));
@@ -228,7 +258,7 @@ void main() {
   });
 
   for (final size in [const Size(390, 844), const Size(320, 568)]) {
-    testWidgets('Owned farm sign remains visible and at least 104px at $size', (
+    testWidgets('Owned photo farm sign remains visible at $size', (
       tester,
     ) async {
       await tester.binding.setSurfaceSize(size);
@@ -247,6 +277,102 @@ void main() {
       expect(find.text(FarmButtonText.signAction), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final size in [const Size(390, 844), const Size(320, 568)]) {
+    for (final classic in [false, true]) {
+      testWidgets(
+        'Right upgrade rail and skin toggle at $size classic=$classic',
+        (tester) async {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await _pumpGame(
+            tester,
+            data: SaveData(
+              playerName: 'Ali',
+              classicSkin: classic,
+              levels: const {'farmland': 1},
+            ),
+          );
+          final rail = find.byKey(const ValueKey('upgrade-tab'));
+          final footer = classic
+              ? find.byType(ClassicFooter)
+              : find.byType(ShopFooter);
+          final railRect = tester.getRect(rail);
+          expect(railRect.right, size.width);
+          expect(railRect.height, greaterThan(railRect.width));
+          expect(railRect.bottom, lessThan(tester.getRect(footer).top));
+          expect(find.descendant(of: footer, matching: rail), findsNothing);
+          final farm = find.byKey(const ValueKey('farm-button'));
+          if (classic) {
+            expect(tester.getSize(farm).height, lessThan(104));
+            expect(tester.getSize(farm).height, greaterThanOrEqualTo(44));
+          }
+          await tester.tap(farm);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(
+            tester.getRect(find.byKey(const ValueKey('farm-panel'))).left,
+            0,
+          );
+          await tester.tap(rail);
+          await tester.pump();
+          expect(
+            find.byType(classic ? ClassicUpgradeBoard : ShopUpgradeBoard),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('upgrade-list')), findsOneWidget);
+          expect(
+            tester
+                .getRect(
+                  find.byType(classic ? ClassicUpgradeBoard : ShopUpgradeBoard),
+                )
+                .right,
+            lessThan(tester.getRect(rail).left),
+          );
+          await tester.tap(rail);
+          await tester.pump();
+          expect(find.byKey(const ValueKey('upgrade-list')), findsNothing);
+          await tester.tap(rail);
+          await tester.pump();
+          await tester.tap(find.byTooltip('Upgrades schließen'));
+          await tester.pump();
+          final toggle = find.byKey(const ValueKey('skin-toggle'));
+          expect(
+            find.descendant(
+              of: toggle,
+              matching: find.byIcon(classic ? Icons.photo_camera : Icons.draw),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: toggle,
+              matching: find.text(
+                classic
+                    ? GameScreenStrings.photoLabel
+                    : GameScreenStrings.comicLabel,
+              ),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(toggle);
+          await tester.pump();
+          expect(
+            find.descendant(
+              of: toggle,
+              matching: find.text(
+                classic
+                    ? GameScreenStrings.comicLabel
+                    : GameScreenStrings.photoLabel,
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   }
 
   testWidgets('Photo cutter card expands nested upgrades and saves purchases', (
@@ -362,7 +488,9 @@ void main() {
         stock: 2,
       ),
     );
-    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.pumpWidget(
+      DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+    );
     final money = find.byKey(const ValueKey('money'));
     expect(
       find.descendant(of: money, matching: find.text('15,00')),
@@ -670,7 +798,9 @@ void main() {
         gateSpits: 1,
       ),
     );
-    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.pumpWidget(
+      DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     final panel = find.byKey(const ValueKey('farm-panel'));
     expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
@@ -701,7 +831,9 @@ void main() {
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final store = await SaveStore.open();
-      await tester.pumpWidget(DoenerklickerApp(store: store));
+      await tester.pumpWidget(
+        DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+      );
       expect(find.byType(PlayerNamePrompt), findsOneWidget);
       final painter =
           tester
@@ -724,7 +856,9 @@ void main() {
       expect(find.textContaining('Beste Döner'), findsOneWidget);
       expect(store.load().playerName, 'Moritz');
       await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(DoenerklickerApp(store: store));
+      await tester.pumpWidget(
+        DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+      );
       expect(find.byType(PlayerNamePrompt), findsNothing);
       expect(find.text("MORITZ'S"), findsOneWidget);
     },
@@ -950,7 +1084,9 @@ void main() {
       expect(store.load().mapVisited, isTrue);
       expect(store.load().playerName, 'Ali');
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(DoenerklickerApp(store: store));
+      await tester.pumpWidget(
+        DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+      );
       expect(_gamePainter(tester).state.ownsSite('vorstadt'), isTrue);
       await tester.tap(find.text('Neu starten'));
       await tester.pump();

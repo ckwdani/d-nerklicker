@@ -19,7 +19,7 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "example art"
 AUDIO = ROOT / "assets/audio"
-RATE = 44100
+RATE = 22050
 CEILING = 10 ** (-3 / 20)
 
 
@@ -47,7 +47,7 @@ def prepare_audio(filename, source_name, start, end, target_rms, loop=False):
         seam = audio[-count:] * (1 - weight) + audio[:count] * weight
         audio = np.concatenate((audio[count:-count], seam))
         processing = (
-            "Mono 44100 Hz; source slice 0.08-2.94 s; gentle second-order "
+            "Mono 22050 Hz; source slice 0.08-2.94 s; gentle second-order "
             "75 Hz high-pass and 4.3 kHz low-pass; tanh transient rounding "
             "at 5x filtered RMS; 180 ms linear wrap crossfade; DC removal; "
             "RMS target -23 dBFS; peak ceiling -3 dBFS; near-zero circular "
@@ -58,7 +58,7 @@ def prepare_audio(filename, source_name, start, end, target_rms, loop=False):
         audio[:count] *= np.linspace(0, 1, count)
         audio[-count:] *= np.linspace(1, 0, count)
         processing = (
-            "Mono 44100 Hz; one natural mmm, source slice 0.44-1.34 s "
+            "Mono 22050 Hz; one natural mmm, source slice 0.44-1.34 s "
             "including its decay; 12 ms edge fades; DC removal; RMS target "
             "-18 dBFS; peak ceiling -3 dBFS; no pitch/time modification."
         )
@@ -77,8 +77,9 @@ def prepare_audio(filename, source_name, start, end, target_rms, loop=False):
     actual, actual_rate = sf.read(destination)
     peak = float(20 * np.log10(np.max(np.abs(actual))))
     rms = float(20 * np.log10(np.sqrt(np.mean(actual ** 2))))
-    blocks = [np.sqrt(np.mean(actual[i:i + 4410] ** 2))
-              for i in range(0, len(actual) - 4410 + 1, 4410)]
+    block_size = RATE // 10
+    blocks = [np.sqrt(np.mean(actual[i:i + block_size] ** 2))
+              for i in range(0, len(actual) - block_size + 1, block_size)]
     assert actual_rate == RATE and np.isfinite(actual).all()
     assert peak <= -2.999 and rms > -35
     if loop:
@@ -105,7 +106,7 @@ def main():
     image = Image.open(SOURCES / "knife.png").convert("RGBA")
     bounds = image.getchannel("A").getbbox()
     cropped = image.crop(bounds)
-    cropped.save(ROOT / "assets/images/shop/knife.png")
+    cropped.save(ROOT / "assets/images/shop/knife.png", optimize=True, compress_level=9)
     print(f"Knife: source={image.size}, crop={bounds}, output={cropped.size}; "
           "blade hotspot=(23, 131); suggested display width=192 px")
     cutting = prepare_audio("knife_cutting.wav", "08_sawing_loop_natural.wav",

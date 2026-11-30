@@ -13,12 +13,6 @@ import 'dart:math' as math;
 
 import '../config/herd_config.dart';
 
-/// Lage des Geheges in der Farm-Szene als Anteil ihrer Breite (links und
-/// Breite). Zeichnung und Tor nutzen dieselben Werte, damit ein Tier dort
-/// zum Tor losläuft, wo es gerade stand.
-const double penLeftFraction = 0.02;
-const double penWidthFraction = 0.96;
-
 class Animal {
   Animal({
     required this.id,
@@ -47,6 +41,9 @@ class Animal {
 
   /// > 0: braucht nach Nachwuchs noch Pause.
   double loveCooldown = 0;
+
+  /// On the way to the gate door at the left fence.
+  bool leaving = false;
 
   /// Laufphase für die Beinchen-Animation.
   double step = 0;
@@ -91,9 +88,13 @@ class Herd {
   final List<_Love> _loves = [];
   final Map<int, double> _bumps = {};
   int _nextId = 0;
+  int _arrived = 0;
 
   /// Breite durch Höhe der Weide. Die Ansicht setzt sie über [resize].
-  double aspect = 1.6;
+  double aspect = 2.6;
+
+  /// Door location along the left fence.
+  double doorY = 0.5;
 
   /// Platz in den Behausungen. Mehr Tiere werden nicht geboren.
   int capacity = 0;
@@ -108,6 +109,8 @@ class Herd {
   int births = 0;
 
   int get count => animals.length;
+
+  int get leavingCount => animals.where((a) => a.leaving).length;
 
   /// Jungtiere, die gerade unterwegs sind (Paar mit Herzen).
   int get _pending => _loves.fold(0, (sum, love) => sum + love.pending);
@@ -130,14 +133,19 @@ class Herd {
   }
 
   /// Ein Tier auf die Weide setzen, ohne Ort zufällig.
-  Animal spawn({double? x, double? y, bool baby = false}) {
+  Animal spawn({
+    double? x,
+    double? y,
+    bool baby = false,
+    double ageSpread = 0,
+  }) {
     final r = config.bodyRadius;
     final a = Animal(
       id: _nextId++,
       x: (x ?? r + rng.nextDouble() * (aspect - 2 * r)).clamp(r, aspect - r),
       y: (y ?? r + rng.nextDouble() * (1 - 2 * r)).clamp(r, 1 - r),
       heading: rng.nextDouble() * math.pi * 2,
-      age: baby ? 0 : config.growTime,
+      age: baby ? 0 : config.growTime + rng.nextDouble() * ageSpread,
     );
     a.turnTimer = config.turnInterval * (0.5 + rng.nextDouble());
     animals.add(a);
@@ -145,26 +153,57 @@ class Herd {
   }
 
   /// Herde auf [n] Tiere bringen (zum Laden eines Spielstands).
-  void setCount(int n) {
+  void setCount(int n, {double ageSpread = 0}) {
     n = math.max(0, n);
-    while (animals.length > n) {
-      animals.removeLast();
+    for (var i = animals.length - 1; i >= 0 && animals.length > n; i--) {
+      if (!animals[i].leaving) animals.removeAt(i);
     }
     while (animals.length < n) {
-      spawn();
+      spawn(ageSpread: ageSpread);
     }
   }
 
   /// Ein ausgewachsenes Tier von der Weide nehmen, z. B. weil es durchs
   /// Tor läuft. Nimmt das älteste, das gerade nicht verliebt ist.
   Animal? takeAnimal() {
-    Animal? best;
-    for (final a in animals) {
-      if (!a.grown(config) || a.inLove > 0) continue;
-      if (best == null || a.age > best.age) best = a;
-    }
+    final best = _oldestFree(0);
     if (best != null) animals.remove(best);
     return best;
+  }
+
+  Animal? _oldestFree(double minFarmTime) {
+    Animal? best;
+    for (final a in animals) {
+      if (a.leaving || a.inLove > 0) continue;
+      if (a.age < config.growTime + minFarmTime) continue;
+      if (best == null || a.age > best.age) best = a;
+    }
+    return best;
+  }
+
+  Animal? nextReady(double farmTime) => _oldestFree(farmTime);
+
+  double? nextReadyIn(double farmTime) {
+    double? best;
+    for (final a in animals) {
+      if (a.leaving) continue;
+      final left = math.max(0.0, config.growTime + farmTime - a.age);
+      if (best == null || left < best) best = left;
+    }
+    return best;
+  }
+
+  void sendToGate(Animal a) {
+    a
+      ..leaving = true
+      ..idle = 0
+      ..inLove = 0;
+  }
+
+  int takeArrived() {
+    final n = _arrived;
+    _arrived = 0;
+    return n;
   }
 
   void clear() {
@@ -173,6 +212,7 @@ class Herd {
     _loves.clear();
     _bumps.clear();
     births = 0;
+    _arrived = 0;
   }
 
   void update(double dt) {
@@ -184,9 +224,14 @@ class Herd {
 
   void _move(double dt) {
     final c = config;
-    for (final a in animals) {
+    final attract = c.attractionRange > 0 && capacity - count - _pending > 0;
+    for (final a in List.of(animals)) {
       a.age += dt;
       if (a.loveCooldown > 0) a.loveCooldown -= dt;
+      if (a.leaving) {
+        _walkToDoor(a, dt);
+        continue;
+      }
       if (a.inLove > 0) continue;
       if (a.idle > 0) {
         a.idle -= dt;
@@ -201,12 +246,51 @@ class Herd {
         }
         a.heading += (rng.nextDouble() * 2 - 1) * c.turnSpread;
       }
+      if (attract && _ready(a)) _turnToMate(a, dt);
       final speed = c.walkSpeed * (a.grown(c) ? 1 : c.babySpeedFactor);
       a.x += math.cos(a.heading) * speed * dt;
       a.y += math.sin(a.heading) * speed * dt;
       a.step += speed * dt;
       _keepInside(a);
     }
+  }
+
+  bool _ready(Animal a) =>
+      a.grown(config) && !a.leaving && a.inLove <= 0 && a.loveCooldown <= 0;
+
+  void _turnToMate(Animal a, double dt) {
+    Animal? best;
+    var bestD = config.attractionRange * config.attractionRange;
+    for (final b in animals) {
+      if (identical(a, b) || !_ready(b)) continue;
+      final dx = b.x - a.x, dy = b.y - a.y;
+      final d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    if (best == null) return;
+    final want = math.atan2(best.y - a.y, best.x - a.x);
+    var diff = (want - a.heading) % (math.pi * 2);
+    if (diff > math.pi) diff -= math.pi * 2;
+    final turn = config.attractionTurn * dt;
+    a.heading += diff.clamp(-turn, turn);
+  }
+
+  void _walkToDoor(Animal a, double dt) {
+    final dx = -a.x, dy = doorY - a.y;
+    final d = math.sqrt(dx * dx + dy * dy);
+    final speed = config.walkSpeed * config.leaveSpeedFactor;
+    if (d <= speed * dt + a.radius(config) * 0.5) {
+      animals.remove(a);
+      _arrived++;
+      return;
+    }
+    a.heading = math.atan2(dy, dx);
+    a.x += dx / d * speed * dt;
+    a.y += dy / d * speed * dt;
+    a.step += speed * dt;
   }
 
   /// An den Zäunen abprallen.
@@ -239,8 +323,10 @@ class Herd {
     }
     for (var i = 0; i < animals.length; i++) {
       final a = animals[i];
+      if (a.leaving) continue;
       for (var j = i + 1; j < animals.length; j++) {
         final b = animals[j];
+        if (b.leaving) continue;
         final dx = b.x - a.x, dy = b.y - a.y;
         final min = a.radius(c) + b.radius(c);
         final d2 = dx * dx + dy * dy;
@@ -260,14 +346,7 @@ class Herd {
   }
 
   bool _canLove(Animal a, Animal b) {
-    final c = config;
-    return a.grown(c) &&
-        b.grown(c) &&
-        a.inLove <= 0 &&
-        b.inLove <= 0 &&
-        a.loveCooldown <= 0 &&
-        b.loveCooldown <= 0 &&
-        capacity - count - _pending > 0;
+    return _ready(a) && _ready(b) && capacity - count - _pending > 0;
   }
 
   /// Einfacher Zusammenstoß: beide laufen voneinander weg.

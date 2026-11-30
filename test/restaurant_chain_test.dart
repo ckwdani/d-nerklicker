@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preloaded_shop_art.dart';
+
 const _palast = {
   'drehung': 5,
   'heizung': 5,
@@ -18,6 +20,8 @@ GameState _game(Map<String, int> levels, {double money = 0}) =>
     GameState(config: buildConfig(levels), levels: {...levels}, money: money);
 
 void main() {
+  setUpAll(preloadedShopArt);
+  tearDownAll(disposePreloadedShopArt);
   test('Restaurant-Kette erscheint erst mit dem Döner-Palast', () {
     final franchise = upgradeById('franchise')!;
     final almost = {..._palast, 'renovierung': 4};
@@ -106,7 +110,9 @@ void main() {
         money: 50000,
       ),
     );
-    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.pumpWidget(
+      DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     final panel = find.byKey(const ValueKey('map-panel'));
     expect(tester.getRect(panel).right, lessThanOrEqualTo(0));
@@ -136,7 +142,9 @@ void main() {
     );
     await tester.binding.setSurfaceSize(const Size(1100, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(DoenerklickerApp(store: store));
+    await tester.pumpWidget(
+      DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byKey(const ValueKey('map-button')), findsNothing);
     // Die Lizenz bleibt auf dem fotografischen Upgrade-Board erreichbar.

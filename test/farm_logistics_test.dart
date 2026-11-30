@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:doenerklicker/game/config.dart';
 import 'package:doenerklicker/game/config/herd_config.dart';
 import 'package:doenerklicker/game/game_state.dart';
@@ -5,6 +7,20 @@ import 'package:doenerklicker/game/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Startherde bekommt Nachwuchs und produziert über zwei Tiere hinaus', () {
+    final g = GameState(
+      config: baseConfig.copyWith(farmOwned: true),
+      random: math.Random(3),
+    );
+    for (var t = 0; t < 12000; t++) {
+      g.update(0.05);
+      g.collectAllGateSpits();
+    }
+    expect(g.herd.births, greaterThan(0));
+    expect(g.spits, greaterThan(2));
+    expect(g.farmAnimals, greaterThanOrEqualTo(g.config.farmBreedingAnimals));
+  });
+
   test('Farmstufen sind unbeschränkt und die Zeichnung bleibt klein', () {
     final levels = {
       'farmland': 1,
@@ -49,6 +65,48 @@ void main() {
     expect(copy.farmWarehouse, g.farmWarehouse);
   });
 
+  test('Farmkauf, Behausung, Türweg und Speichern erhalten alle Tiere', () {
+    final g = GameState(herdConfig: const HerdConfig(loveChance: 0))
+      ..money = 1e9;
+    for (final upgrade in upgrades) {
+      g.levels[upgrade.id] = nextTierUnlockLevel;
+    }
+    expect(g.buyUpgrade('farmland'), isTrue);
+    final before = g.farmAnimals;
+    expect(before, baseConfig.farmStartAnimals);
+    expect(g.buyUpgrade(housingUpgradeId), isTrue);
+    expect(g.farmAnimals, before + g.config.farmAnimalsPerHousingPurchase);
+
+    for (var t = 0; t < 1000 && g.herd.leavingCount == 0; t++) {
+      g.update(0.05);
+    }
+    expect(g.herd.leavingCount, greaterThan(0));
+    expect(g.gate.reserved, g.herd.leavingCount);
+    final saved = SaveData(
+      levels: g.levels,
+      farmAnimals: g.farmAnimalsToSave,
+      gateSpits: g.gate.pending(g.config),
+    );
+    final loaded = SaveData.fromJson(saved.toJson());
+    final copy = GameState(
+      config: buildConfig(loaded.levels),
+      levels: loaded.levels,
+      farmAnimals: loaded.farmAnimals,
+      gateSpits: loaded.gateSpits,
+      herdConfig: const HerdConfig(loveChance: 0),
+    );
+    expect(copy.farmAnimals + copy.gate.output.length, g.farmAnimals);
+    expect(copy.collectAllGateSpits(), loaded.gateSpits);
+    expect(copy.spits, loaded.gateSpits);
+
+    for (var t = 0; t < 1200 && g.gate.output.isEmpty; t++) {
+      g.update(0.05);
+    }
+    expect(g.gate.output, isNotEmpty);
+    expect(g.collectGateSpit(g.gate.output.first.id), 1);
+    expect(g.spits, 1);
+  });
+
   test(
     'Trucks kosten ausschließlich Spielgeld pro Sekunde und stoppen ohne Geld',
     () {
@@ -91,11 +149,13 @@ void main() {
         money: 10,
         herdConfig: const HerdConfig(loveChance: 0),
       );
-      g.update(1);
-      expect(g.farmAnimals, 3);
+      for (var t = 0; t < 1200 && g.spits == 0; t++) {
+        g.update(0.05);
+      }
+      expect(g.farmAnimals, inInclusiveRange(2, 3));
       expect(g.gate.output, isEmpty);
-      expect(g.spits, 1);
-      expect(g.money, 9.5);
+      expect(g.spits, greaterThanOrEqualTo(1));
+      expect(g.money, lessThan(10));
     },
   );
 

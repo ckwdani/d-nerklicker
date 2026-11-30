@@ -16,9 +16,9 @@ class GameConfig {
     this.yieldPerCut = 1,
     this.basePrice = 3,
     //this.pricePerSatisfaction = 0.0225,
-    this.pricePerSatisfaction = 0.225,
+    this.pricePerSatisfaction = 0.09,
     this.saleInterval = 2,
-    this.saleSpeedPerSatisfaction = 0.35,
+    this.saleSpeedPerSatisfaction = 0.3,
     //this.saleSpeedPerSatisfaction = 0.035,
     this.shortCutPenalty = 1,
     this.satisfactionBonus = 0,
@@ -34,14 +34,16 @@ class GameConfig {
     this.knifeWearShare = 0.5,
     this.knifeWidthPerLevel = 0.04,
     this.farmOwned = false,
-    this.farmInterval = 180,
+    this.farmInterval = 40,
     this.farmSpeedPerLevel = 0.25,
     this.farmSpeedLevel = 0,
     this.truckLevel = 0,
     this.housingLevel = 0,
-    this.farmBaseAnimals = 4,
-    this.farmAnimalsPerHousing = 4,
-    this.farmStartAnimals = 2,
+    this.farmBaseAnimals = 6,
+    this.farmAnimalsPerHousing = 5,
+    this.farmStartAnimals = 4,
+    this.farmBreedingAnimals = 2,
+    this.farmAnimalsPerHousingPurchase = 3,
     this.farmAnimalArrivalInterval = 20,
     this.farmIndustryThresholds = const [0, 3, 6, 10, 15],
     this.gateWalkSeconds = 6,
@@ -207,11 +209,16 @@ class GameConfig {
   /// So viele Tiere mehr fasst jede weitere Behausung.
   final int farmAnimalsPerHousing;
 
-  /// So viele Tiere stehen auf der Farm, wenn man sie kauft. So viele
-  /// bleiben auch immer als Zuchttiere da und laufen nicht ins Tor.
+  /// So viele Tiere stehen auf der Farm, wenn man sie kauft.
   final int farmStartAnimals;
 
-  /// Hat die Farm weniger als [farmStartAnimals] Tiere (zu wenige zum
+  /// Minimum retained as breeders, even if no new animals arrive.
+  final int farmBreedingAnimals;
+
+  /// Animals arriving immediately with each housing upgrade.
+  final int farmAnimalsPerHousingPurchase;
+
+  /// Hat die Farm weniger als [farmBreedingAnimals] Tiere (zu wenige zum
   /// Vermehren), kommt alle so viele Sekunden eins dazu. 0 schaltet das aus.
   /// Sonst wächst die Herde nur durch Geburten.
   final double farmAnimalArrivalInterval;
@@ -366,6 +373,8 @@ class GameConfig {
     int? farmBaseAnimals,
     int? farmAnimalsPerHousing,
     int? farmStartAnimals,
+    int? farmBreedingAnimals,
+    int? farmAnimalsPerHousingPurchase,
     double? farmAnimalArrivalInterval,
     List<int>? farmIndustryThresholds,
     double? gateWalkSeconds,
@@ -429,6 +438,9 @@ class GameConfig {
       farmAnimalsPerHousing:
           farmAnimalsPerHousing ?? this.farmAnimalsPerHousing,
       farmStartAnimals: farmStartAnimals ?? this.farmStartAnimals,
+      farmBreedingAnimals: farmBreedingAnimals ?? this.farmBreedingAnimals,
+      farmAnimalsPerHousingPurchase:
+          farmAnimalsPerHousingPurchase ?? this.farmAnimalsPerHousingPurchase,
       farmAnimalArrivalInterval:
           farmAnimalArrivalInterval ?? this.farmAnimalArrivalInterval,
       farmIndustryThresholds:

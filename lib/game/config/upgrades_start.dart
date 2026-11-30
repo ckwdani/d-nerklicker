@@ -19,8 +19,8 @@ final List<Upgrade> upgrades = [
     id: 'drehung',
     name: StartUpgradeText.rotationName,
     description: StartUpgradeText.rotationDescription,
-    baseCost: 15,
-    costGrowth: 1.1,
+    baseCost: 55,
+    costGrowth: 1.2,
     // +20 % Drehgeschwindigkeit je Stufe: 12 s → 6 s pro Runde auf Stufe 5.
     apply: (c, l) => c.copyWith(rotSpeed: c.rotSpeed * (1 + 0.2 * l)),
     effect: (c) => StartUpgradeText.rotation(math.pi * 2 / c.rotSpeed),
@@ -29,8 +29,8 @@ final List<Upgrade> upgrades = [
     id: 'heizung',
     name: StartUpgradeText.heatingName,
     description: StartUpgradeText.heatingDescription,
-    baseCost: 20,
-    costGrowth: 1.1,
+    baseCost: 140,
+    costGrowth: 1.2,
     // +30 % Bratgeschwindigkeit je Stufe: 2,5× auf Stufe 5.
     apply: (c, l) => c.copyWith(cookRate: c.cookRate * (1 + 0.3 * l)),
     effect: (c) => StartUpgradeText.heating(c.cookRate / baseConfig.cookRate),
@@ -39,8 +39,8 @@ final List<Upgrade> upgrades = [
     id: 'messer',
     name: UpgradeText.knifeName,
     description: StartUpgradeText.knifeDescription,
-    baseCost: 25,
-    costGrowth: 1.1,
+    baseCost: 55,
+    costGrowth: 1.3,
     // +1 Dürüm pro Schnitt je Stufe. Ausnahme Stufe 6 ([messerBothWaysLevel]):
     // die schaltet das Schneiden in beide Richtungen frei statt +1.
     // Dazu wird der Schnitt je Stufe [GameConfig.knifeWidthPerLevel]

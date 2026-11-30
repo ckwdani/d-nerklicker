@@ -4,8 +4,8 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#2A2320",
-    "theme_color": "#0175C2",
-    "description": "Dönerklicker: Klicker-Spiel am Dönerspieß.",
+    "theme_color": "#35251F",
+    "description": "Führe deinen eigenen Dönerladen, schneide Döner, bediene Gäste und baue deinen Imbiss mit Upgrades aus.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

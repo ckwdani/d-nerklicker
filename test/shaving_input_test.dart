@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preloaded_shop_art.dart';
+
 class _Voice implements GameAudioVoice {
   final _completed = StreamController<void>.broadcast();
   bool playing = false;
@@ -65,6 +67,8 @@ Future<void> _flush(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(preloadedShopArt);
+  tearDownAll(disposePreloadedShopArt);
   for (final kind in [
     PointerDeviceKind.mouse,
     PointerDeviceKind.touch,
@@ -87,7 +91,11 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData(splashFactory: InkRipple.splashFactory),
-            home: GameScreen(store: store, audio: audio),
+            home: GameScreen(
+              store: store,
+              audio: audio,
+              preloadedArt: await preloadedShopArt(),
+            ),
           ),
         );
         unawaited(audio.unlock());

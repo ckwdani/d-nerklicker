@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preloaded_shop_art.dart';
+
 class _SilentVoice implements GameAudioVoice {
   @override
   Stream<void> get completed => const Stream.empty();
@@ -54,11 +56,15 @@ Future<SaveStore> _pumpGame(WidgetTester tester, SaveData data) async {
   SharedPreferences.setMockInitialValues({});
   final store = await SaveStore.open();
   await store.save(data);
-  await tester.pumpWidget(DoenerklickerApp(store: store));
+  await tester.pumpWidget(
+    DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+  );
   return store;
 }
 
 void main() {
+  setUpAll(preloadedShopArt);
+  tearDownAll(disposePreloadedShopArt);
   const toggle = ValueKey('skin-toggle');
   const levels = {
     'drehung': 5,
@@ -159,7 +165,9 @@ void main() {
       expect(_painter(tester).art, isNull);
       expect(find.byType(ClassicHeader), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(DoenerklickerApp(store: store));
+      await tester.pumpWidget(
+        DoenerklickerApp(store: store, preloadedArt: await preloadedShopArt()),
+      );
       expect(find.byType(ClassicHeader), findsOneWidget);
       await tester.tap(find.text(GameScreenStrings.restart));
       await tester.pump();
@@ -285,7 +293,11 @@ void main() {
             brightness: Brightness.dark,
             colorSchemeSeed: const Color(0xFFF0A23A),
           ),
-          home: GameScreen(store: store, audio: audio),
+          home: GameScreen(
+            store: store,
+            audio: audio,
+            preloadedArt: await preloadedShopArt(),
+          ),
         ),
       ),
     );

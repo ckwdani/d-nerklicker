@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../strings/farm_button.dart';
 import '../strings/game_screen.dart';
+import '../strings/shop.dart';
 import '../strings/restaurant_map.dart';
 import '../strings/upgrade_panel.dart';
 import 'alu_sign.dart';
@@ -26,12 +27,15 @@ import 'shop_background.dart';
 import 'shop_ui.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, this.store, this.audio});
+  const GameScreen({super.key, this.store, this.audio, this.preloadedArt});
 
   final SaveStore? store;
 
   /// Owned and disposed by this screen, including when injected in input tests.
   final GameAudio? audio;
+
+  /// An already decoded scene, supplied by a host that owns its lifetime.
+  final ShopArt? preloadedArt;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -43,6 +47,7 @@ class _GameScreenState extends State<GameScreen>
   late final GameState _game;
   late final Ticker _ticker;
   final _frame = ValueNotifier<int>(0);
+  final _pausedFarmFrame = ValueNotifier<int>(0);
   final _pop = ValueNotifier<bool>(false);
   final _stats = ValueNotifier<int>(0);
   final _knifePosition = ValueNotifier<Offset?>(null);
@@ -52,6 +57,10 @@ class _GameScreenState extends State<GameScreen>
   late bool _classicSkin;
   Duration _last = Duration.zero;
   ShopArt? _art;
+  int _imagesLoaded = 0;
+  int _imagesTotal = 0;
+  bool _artLoading = false;
+  bool _artFailed = false;
   ui.Picture? _bg;
   Size? _bgSize;
   int _bgIngredients = 0;
@@ -80,6 +89,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     final save = widget.store?.load() ?? const SaveData();
     _playerName = save.playerName;
+    _art = widget.preloadedArt;
     _classicSkin = save.classicSkin;
     _farmVisited = save.farmVisited;
     _mapVisited = save.mapVisited;
@@ -105,7 +115,7 @@ class _GameScreenState extends State<GameScreen>
       farmSupplyLost: save.farmSupplyLost,
       farmQualityPenalty: save.farmQualityPenalty,
     );
-    _audio.setActive(!_needsName);
+    _audio.setActive(_art != null && !_needsName);
     _audio.setFlyEnabled(_game.config.renovation < 2);
     _hintVisible = _game.total == 0;
     _game.onChanged = () {
@@ -129,21 +139,123 @@ class _GameScreenState extends State<GameScreen>
         if (mounted) _pop.value = false;
       });
     };
-    _ticker = createTicker(_tick)..start();
-    unawaited(_loadArt());
+    _ticker = createTicker(_tick);
+    if (_art == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadArt());
+      });
+    } else {
+      _ticker.start();
+    }
   }
 
   Future<void> _loadArt() async {
-    final art = await ShopArt.load();
-    if (!mounted) {
-      art.dispose();
-      return;
-    }
+    if (_artLoading) return;
     setState(() {
-      _art = art;
-      _bgSize = null;
+      _artLoading = true;
+      _artFailed = false;
+      _imagesLoaded = 0;
+      _imagesTotal = 0;
     });
+    try {
+      final art = await ShopArt.load(
+        onProgress: (loaded, total) {
+          if (mounted) {
+            setState(() {
+              _imagesLoaded = loaded;
+              _imagesTotal = total;
+            });
+          }
+        },
+      );
+      if (!mounted) {
+        art.dispose();
+        return;
+      }
+      setState(() {
+        _art = art;
+        _artLoading = false;
+        _bgSize = null;
+      });
+      _audio.setActive(!_needsName);
+      _ticker.start();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _artLoading = false;
+          _artFailed = true;
+        });
+      }
+    }
   }
+
+  Widget _loadingScreen() => ColoredBox(
+    key: const ValueKey('shop-loading'),
+    color: const Color(0xFF261E23),
+    child: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.restaurant,
+                    size: 64,
+                    color: Color(0xFFF0BE78),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    ShopText.appTitle,
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFFFFF1D9),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    _artFailed
+                        ? GameScreenStrings.loadingFailed
+                        : GameScreenStrings.loadingImages,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFFFFF1D9)),
+                  ),
+                  const SizedBox(height: 14),
+                  if (_artFailed)
+                    FilledButton.icon(
+                      onPressed: () => unawaited(_loadArt()),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text(GameScreenStrings.retryLoading),
+                    )
+                  else ...[
+                    LinearProgressIndicator(
+                      value: _imagesTotal == 0
+                          ? null
+                          : _imagesLoaded / _imagesTotal,
+                      color: const Color(0xFFF0BE78),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_imagesTotal > 0)
+                      Text(
+                        GameScreenStrings.loadingProgress(
+                          _imagesLoaded,
+                          _imagesTotal,
+                        ),
+                        style: const TextStyle(color: Color(0xFFFFF1D9)),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   void _save() {
     unawaited(
@@ -158,7 +270,7 @@ class _GameScreenState extends State<GameScreen>
           satisfaction: _game.satisfaction,
           meatLeft: _game.meatLeft,
           stock: _game.stock,
-          farmAnimals: _game.farmAnimals,
+          farmAnimals: _game.farmAnimalsToSave,
           farmTimer: _game.farmTimer,
           farmVisited: _farmVisited,
           spits: _game.spits,
@@ -261,8 +373,9 @@ class _GameScreenState extends State<GameScreen>
     _ticker.dispose();
     _resetTimer?.cancel();
     _bg?.dispose();
-    _art?.dispose();
+    if (widget.preloadedArt == null) _art?.dispose();
     _frame.dispose();
+    _pausedFarmFrame.dispose();
     _pop.dispose();
     _stats.dispose();
     _knifePosition.removeListener(_syncKnife);
@@ -295,6 +408,7 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_art == null) return _loadingScreen();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       backgroundColor: const Color(0xFF2A2320),
@@ -425,15 +539,62 @@ class _GameScreenState extends State<GameScreen>
                     ),
                   ),
                   Positioned(
-                    right: 8,
+                    right: 56,
                     top: layout.headerHeight + 8,
                     bottom: layout.footerHeight + 8,
-                    width: (constraints.maxWidth - 24).clamp(220.0, 360.0),
+                    width: (constraints.maxWidth - 64).clamp(0.0, 360.0),
                     child: _upgradeBoard(
                       onClose: () => setState(() => _upgradesOpen = false),
                     ),
                   ),
                 ],
+                if (!layout.isWide)
+                  Positioned(
+                    right: 0,
+                    top:
+                        layout.headerHeight +
+                        (layout.stageBounds.height - 150) / 2,
+                    child: Material(
+                      key: const ValueKey('upgrade-tab'),
+                      color: _classicSkin ? const Color(0xFF28201B) : shopBlue,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.horizontal(
+                          left: Radius.circular(12),
+                        ),
+                        side: BorderSide(color: Color(0xFFFFD73B), width: 2),
+                      ),
+                      child: InkWell(
+                        onTap: () {
+                          _knifePosition.value = null;
+                          _crispContact = false;
+                          _audio.shave(false);
+                          setState(() => _upgradesOpen = !_upgradesOpen);
+                        },
+                        child: const SizedBox(
+                          width: 48,
+                          height: 150,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.upgrade, color: Color(0xFFFFD73B)),
+                              SizedBox(height: 8),
+                              RotatedBox(
+                                quarterTurns: 1,
+                                child: Text(
+                                  UpgradePanelStrings.title,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned.fill(child: KnifeCursor(position: _knifePosition)),
                 if (_needsName) ...[
                   const Positioned.fill(
@@ -518,20 +679,31 @@ class _GameScreenState extends State<GameScreen>
         );
 
   Widget _footer(ShopLayout layout) {
-    final skin = IconButton(
-      key: const ValueKey('skin-toggle'),
-      tooltip: _classicSkin
+    final skin = Tooltip(
+      message: _classicSkin
           ? GameScreenStrings.photoSkin
           : GameScreenStrings.classicSkin,
-      onPressed: _toggleSkin,
-      style: IconButton.styleFrom(
-        backgroundColor: _classicSkin ? const Color(0xFF28201B) : shopBlue,
-        foregroundColor: const Color(0xFFFFDE96),
-        fixedSize: const Size(44, 48),
-        side: const BorderSide(color: Color(0xFFADB0AA), width: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      child: TextButton.icon(
+        key: const ValueKey('skin-toggle'),
+        onPressed: _toggleSkin,
+        style: TextButton.styleFrom(
+          backgroundColor: _classicSkin ? const Color(0xFF28201B) : shopBlue,
+          foregroundColor: const Color(0xFFFFDE96),
+          minimumSize: const Size(80, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          side: const BorderSide(color: Color(0xFFADB0AA), width: 2),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        icon: Icon(_classicSkin ? Icons.photo_camera : Icons.draw, size: 20),
+        label: Text(
+          _classicSkin
+              ? GameScreenStrings.photoLabel
+              : GameScreenStrings.comicLabel,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
       ),
-      icon: Icon(_classicSkin ? Icons.photo_camera : Icons.draw),
     );
     final meat = _classicSkin
         ? ClassicMeatCounter(
@@ -547,41 +719,9 @@ class _GameScreenState extends State<GameScreen>
           : GameScreenStrings.restart,
       onPressed: _onReset,
     );
-    final upgrades = layout.isWide
-        ? null
-        : IconButton(
-            key: const ValueKey('upgrade-tab'),
-            tooltip: UpgradePanelStrings.title,
-            onPressed: () {
-              _knifePosition.value = null;
-              _crispContact = false;
-              _audio.shave(false);
-              setState(() => _upgradesOpen = !_upgradesOpen);
-            },
-            style: IconButton.styleFrom(
-              backgroundColor: _classicSkin
-                  ? const Color(0xFF28201B)
-                  : shopBlue,
-              foregroundColor: const Color(0xFFFFD73B),
-              minimumSize: const Size(44, 48),
-            ),
-            icon: const Icon(Icons.upgrade),
-          );
     return _classicSkin
-        ? ClassicFooter(
-            skin: skin,
-            meat: meat,
-            sound: sound,
-            reset: reset,
-            upgrades: upgrades,
-          )
-        : ShopFooter(
-            skin: skin,
-            meat: meat,
-            sound: sound,
-            reset: reset,
-            upgrades: upgrades,
-          );
+        ? ClassicFooter(skin: skin, meat: meat, sound: sound, reset: reset)
+        : ShopFooter(skin: skin, meat: meat, sound: sound, reset: reset);
   }
 
   Widget _button({
@@ -718,7 +858,7 @@ class _GameScreenState extends State<GameScreen>
           ),
           child: FarmMeadow(
             game: _game,
-            frame: _frame,
+            frame: _showFarmUpgrades ? _frame : _pausedFarmFrame,
             insets: const EdgeInsets.fromLTRB(10, 126, 10, 12),
             onCollect: (id) {
               if (_game.collectGateSpit(id) > 0) HapticFeedback.mediumImpact();
@@ -765,6 +905,7 @@ class _GameScreenState extends State<GameScreen>
           return AluSign(
             key: const ValueKey('farm-button'),
             width: (layout.size.width - 40).clamp(0.0, 190.0),
+            height: layout.isWide ? 104 : 68,
             header: FarmButtonText.signHeader,
             label: _farmOpen
                 ? FarmButtonText.back
@@ -941,7 +1082,14 @@ class _GameScreenState extends State<GameScreen>
           ? Duration.zero
           : const Duration(milliseconds: 220),
       left: 12,
-      top: layout.headerHeight + 8 + (_showMap ? 0 : 128),
+      top:
+          layout.headerHeight +
+          8 +
+          (_showMap
+              ? 0
+              : layout.isWide
+              ? 128
+              : 96),
       child: !hasChain(_game.levels) || _showFarmUpgrades
           ? const SizedBox.shrink()
           : AluSign(

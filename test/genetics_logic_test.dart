@@ -77,7 +77,7 @@ void main() {
     expect(game.config.wearPerFullCut, lessThan(before.wearPerFullCut / 1.2));
     expect(game.researchTrait('riesenwuchs'), isTrue);
     expect(game.config.gateSpitsPerAnimal, 2);
-    game.gate.send();
+    game.gate.enter(game.config);
     game.gate.update(30, game.config);
     expect(game.gate.output, hasLength(2));
     expect(game.collectAllGateSpits(), 2);

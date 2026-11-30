@@ -14,8 +14,8 @@ const double franchiseCost = 100000;
 /// Filialleiter: Preis, Faktor je Stufe und Gewinnplus je Stufe
 /// (0,25 = +25 % auf den positiven Ertrag aller Filialen).
 const double managerCost = 40000;
-const double managerCostGrowth = 2.2;
-const double managerIncomePerLevel = 0.25;
+const double managerCostGrowth = 1.8;
+const double managerIncomePerLevel = 1.8;
 
 /// Marketing: Preis, Faktor je Stufe und wie stark die Anlaufzeit
 /// umkämpfter Standorte sinkt (Anlaufzeit ÷ (1 + Stufe × Wert)).
@@ -102,7 +102,7 @@ const List<RestaurantSite> restaurantSites = [
     name: 'Vorstadt',
     kind: SiteKind.cheap,
     cost: 15000,
-    income: 3,
+    income: 80,
     x: 0.14,
     y: 0.80,
   ),
@@ -111,7 +111,7 @@ const List<RestaurantSite> restaurantSites = [
     name: 'Gewerbegebiet',
     kind: SiteKind.cheap,
     cost: 25000,
-    income: 5,
+    income: 200,
     x: 0.84,
     y: 0.78,
   ),
@@ -119,8 +119,8 @@ const List<RestaurantSite> restaurantSites = [
     id: 'bahnhof',
     name: 'Bahnhofsviertel',
     kind: SiteKind.cheap,
-    cost: 45000,
-    income: 9,
+    cost: 245000,
+    income: 300,
     x: 0.66,
     y: 0.58,
   ),
@@ -129,7 +129,7 @@ const List<RestaurantSite> restaurantSites = [
     name: 'Altstadt',
     kind: SiteKind.premium,
     cost: 180000,
-    income: 32,
+    income: 500,
     x: 0.30,
     y: 0.34,
   ),
@@ -138,7 +138,7 @@ const List<RestaurantSite> restaurantSites = [
     name: 'Einkaufsmeile',
     kind: SiteKind.premium,
     cost: 400000,
-    income: 75,
+    income: 500,
     x: 0.56,
     y: 0.22,
   ),
@@ -147,8 +147,8 @@ const List<RestaurantSite> restaurantSites = [
     name: 'Uni-Campus',
     kind: SiteKind.contested,
     cost: 90000,
-    income: 30,
-    startIncome: -6,
+    income: 5000,
+    startIncome: -1000,
     rampTime: 480,
     x: 0.82,
     y: 0.30,
@@ -158,8 +158,8 @@ const List<RestaurantSite> restaurantSites = [
     name: 'Kebab-Kreuzung',
     kind: SiteKind.contested,
     cost: 220000,
-    income: 90,
-    startIncome: -18,
+    income: 900,
+    startIncome: -180,
     rampTime: 720,
     x: 0.20,
     y: 0.58,

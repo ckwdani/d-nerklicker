@@ -21,10 +21,10 @@ const int cutterQualityMaxLevel = 10;
 
 /// Jede Stufe multipliziert die Schnittrate mit diesem Faktor
 /// (1,2 = +20 % je Stufe, 2 = Verdopplung).
-const double cutterSpeedFactor = 1.2;
+const double cutterSpeedFactor = 1.5;
 
 /// Besseres Messer für den Gerät: so viele Dürüm mehr pro Schnitt je Stufe.
-const int cutterYieldStep = 1;
+const int cutterYieldStep = 2;
 
 // ---------- Dichteres Dönerfleisch ----------
 
@@ -46,14 +46,14 @@ const List<String> renovationNames = ProfiUpgradeText.renovationNames;
 
 /// Preis der ersten Renovierung und Faktor je weitere Stufe.
 //const double renovationCost = 5000;
-const double renovationCost = 50;
-const double renovationCostGrowth = 2.5;
+const double renovationCost = 5000;
+const double renovationCostGrowth = 1.8;
 
 /// Fester Zufriedenheitsbonus je Renovierungsstufe.
-const double renovationSatisfaction = 40;
+const double renovationSatisfaction = 400;
 
 /// Zusätzlicher Faktor je Stufe auf die Zufriedenheit pro Schnitt.
-const double renovationGainPerLevel = 0.2;
+const double renovationGainPerLevel = 1.2;
 
 /// Profi-Upgrades in der Reihenfolge der Leiste.
 final List<Upgrade> profiUpgrades = [
@@ -138,7 +138,7 @@ final List<Upgrade> cutterUpgrades = [
     name: ProfiUpgradeText.speedName,
     description: ProfiUpgradeText.speedDescription,
     baseCost: 600,
-    costGrowth: 1.7,
+    costGrowth: 1.4,
     parent: 'schneider',
     apply: (c, l) => c.copyWith(
       cutterInterval: c.cutterInterval / math.pow(cutterSpeedFactor, l),
@@ -150,10 +150,10 @@ final List<Upgrade> cutterUpgrades = [
     name: UpgradeText.knifeName,
     description: ProfiUpgradeText.knifeDescription,
     baseCost: 1000,
-    costGrowth: 2.2,
+    costGrowth: 1.4,
     parent: 'schneider',
     apply: (c, l) =>
-        c.copyWith(cutterYield: c.cutterYield + cutterYieldStep * l),
+        c.copyWith(cutterYield: (c.cutterYield + cutterYieldStep * (l * 0.7)).toInt()),
     effect: (c) => UpgradeText.perCut(c.cutterYield),
   ),
 ];

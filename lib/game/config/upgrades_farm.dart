@@ -10,12 +10,12 @@ import 'upgrade.dart';
 const String housingUpgradeId = 'behausung';
 
 /// Preis der ersten Ausbaustufe und Faktor je weitere Stufe.
-const double housingCost = 500;
-const double housingCostGrowth = 1.6;
+const double housingCost = 600;
+const double housingCostGrowth = 1.4;
 
 /// Preis „Bessere Farm“ und Faktor je weitere Stufe.
-const double farmSpeedCost = 300;
-const double farmSpeedCostGrowth = 2;
+const double farmSpeedCost = 500;
+const double farmSpeedCostGrowth = 1.6;
 
 /// Upgrades auf der Wiese. Sie erscheinen nur dort, und erst nach Farmland.
 final List<Upgrade> farmUpgrades = [

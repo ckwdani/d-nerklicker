@@ -26,6 +26,9 @@ class GamePainter extends CustomPainter {
   final ShopArt? art;
 
   Float32List _pos = Float32List(0);
+  Float32List _averagedDone = Float32List(0);
+  Float32List _averagedNoise = Float32List(0);
+  Float32List _rowJitter = Float32List(0);
   Int32List _col = Int32List(0);
   Int32List _raw = Int32List(0);
   Float32List _uv = Float32List(0);
@@ -314,19 +317,39 @@ class GamePainter extends CustomPainter {
     // Fleisch: alle sichtbaren Segmente als ein Dreiecksnetz. Die Farben
     // sitzen an den Ecken und werden dazwischen weich überblendet, damit
     // Schnittkanten fließend statt kästchenförmig aussehen.
-    final vd = Float32List(n * (rows + 1)), vn = Float32List(n * (rows + 1));
+    final averageCount = n * (rows + 1);
+    if (_averagedDone.length != averageCount) {
+      _averagedDone = Float32List(averageCount);
+      _averagedNoise = Float32List(averageCount);
+    }
+    if (_rowJitter.length != rows + 1) {
+      _rowJitter = Float32List.fromList([
+        for (var k = 0; k <= rows; k++) math.sin(k * 2.19) * 0.008,
+      ]);
+    }
+    final vd = _averagedDone, vn = _averagedNoise;
     for (var j = 0; j < n; j++) {
       final jl = (j - 1) % n;
+      final current = j * rows, left = jl * rows;
       for (var k = 0; k <= rows; k++) {
-        var d = 0.0, nz = 0.0, c = 0;
-        for (final kk in [k - 1, k]) {
-          if (kk < 0 || kk >= rows) continue;
-          d += done[j * rows + kk] + done[jl * rows + kk];
-          nz += noise[j * rows + kk] + noise[jl * rows + kk];
-          c += 2;
-        }
-        vd[j * (rows + 1) + k] = d / c;
-        vn[j * (rows + 1) + k] = nz / c;
+        final upper = k == 0 ? 0 : k - 1;
+        final lower = k == rows ? rows - 1 : k;
+        final index = j * (rows + 1) + k;
+        final divisor = upper == lower ? 2 : 4;
+        vd[index] =
+            (done[current + upper] +
+                done[left + upper] +
+                (upper == lower
+                    ? 0
+                    : done[current + lower] + done[left + lower])) /
+            divisor;
+        vn[index] =
+            (noise[current + upper] +
+                noise[left + upper] +
+                (upper == lower
+                    ? 0
+                    : noise[current + lower] + noise[left + lower])) /
+            divisor;
       }
     }
     // Puffer wiederverwenden, damit pro Frame kaum Speicher anfällt.
@@ -338,19 +361,20 @@ class GamePainter extends CustomPainter {
       _uv = Float32List(cap * 2);
     }
     final pos = _pos, col = _col;
+    final texture = art?.meatTexture;
     var vc = 0;
     void corner(int j, int k, double ang, double r, double y) {
       final vi = (j % n) * (rows + 1) + k;
-      final photoRadius = art == null
+      final photoRadius = texture == null
           ? r
-          : r * (1 + 0.008 * math.sin(k * 2.19) + vn[vi] * 0.008);
+          : r * (1 + _rowJitter[k] + vn[vi] * 0.008);
       pos[vc * 2] = cx + photoRadius * math.sin(ang);
       pos[vc * 2 + 1] =
           y +
           photoRadius * t * math.cos(ang) * (art != null && k == 0 ? -1 : 1);
-      col[vc] = meatArgb(vd[vi], vn[vi], 0.5 + 0.5 * math.cos(ang));
-      final texture = art?.meatTexture;
-      if (texture != null) {
+      if (texture == null) {
+        col[vc] = meatArgb(vd[vi], vn[vi], 0.5 + 0.5 * math.cos(ang));
+      } else {
         // UVs follow material columns, not screen x, so grain rotates with cuts.
         _uv[vc * 2] = (j / n + 0.25) * texture.width;
         _uv[vc * 2 + 1] = k / rows * texture.height;
@@ -410,41 +434,16 @@ class GamePainter extends CustomPainter {
             ? null
             : Float32List.sublistView(_uv, 0, vc * 2),
       );
-      final texture = art?.meatTexture;
       if (texture == null) {
         c.drawVertices(v, BlendMode.dst, Paint());
       } else {
-        final shader = ui.ImageShader(
-          texture,
-          TileMode.repeated,
-          TileMode.clamp,
-          Float64List.fromList([
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-            1,
-          ]),
-        );
         c.drawVertices(
           v,
           BlendMode.modulate,
           Paint()
-            ..shader = shader
+            ..shader = art!.meatShader
             ..filterQuality = FilterQuality.medium,
         );
-        shader.dispose();
         final raw = ui.Vertices.raw(
           ui.VertexMode.triangles,
           Float32List.sublistView(pos, 0, vc * 2),

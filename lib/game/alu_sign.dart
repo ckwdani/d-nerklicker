@@ -5,6 +5,7 @@ class AluSign extends StatelessWidget {
   const AluSign({
     super.key,
     required this.width,
+    this.height = 104,
     required this.header,
     required this.label,
     required this.action,
@@ -15,6 +16,7 @@ class AluSign extends StatelessWidget {
   });
 
   final double width;
+  final double height;
   final String header;
   final String label;
   final String action;
@@ -60,7 +62,7 @@ class AluSign extends StatelessWidget {
         children: [
           FilledButton(
             style: FilledButton.styleFrom(
-              fixedSize: Size(width, 104),
+              fixedSize: Size(width, height),
               backgroundColor: highlight
                   ? const Color(0xFF5D4523)
                   : const Color(0xFF2B3340),
@@ -74,7 +76,7 @@ class AluSign extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(4),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: height < 104 ? 6 : 14),
             ),
             onPressed: onPressed,
             child: Column(
@@ -91,19 +93,19 @@ class AluSign extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 3),
+                SizedBox(height: height < 104 ? 1 : 3),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 34),
+                    Icon(icon, size: height < 104 ? 24 : 34),
                     const SizedBox(width: 7),
                     Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 20,
+                        style: TextStyle(
+                          fontSize: height < 104 ? 16 : 20,
                           fontWeight: FontWeight.w900,
                         ),
                         semanticsLabel: semanticsLabel,
@@ -111,7 +113,7 @@ class AluSign extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: height < 104 ? 1 : 4),
                 ExcludeSemantics(
                   child: Text(
                     action,
