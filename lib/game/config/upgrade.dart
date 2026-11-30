@@ -5,6 +5,39 @@ import 'game_config.dart';
 
 export '../../strings/upgrades_common.dart' show deNum, deDuration;
 
+/// Wie der Preis eines Upgrades von Stufe zu Stufe wächst. `g` ist der
+/// Wachstumswert des Upgrades ([Upgrade.costGrowth]), `l` die schon gekaufte
+/// Stufe. Alle Funktionen liefern einen Faktor auf den Grundpreis und starten
+/// bei Stufe 0 mit 1. Exponentiell, linear und quadratisch kosten auf Stufe 1
+/// gleich viel (`g`-mal der Grundpreis), danach wachsen sie verschieden.
+///
+/// Austauschbar: einfach beim Upgrade [Upgrade.costFunction] setzen oder
+/// [Upgrade.nextCost] eine Funktion mitgeben.
+enum CostGrowth {
+  /// g^l: jede Stufe kostet g-mal so viel wie die vorige (Standard).
+  exponential,
+
+  /// 1 + (g − 1)·l: jede Stufe kostet gleich viel mehr.
+  linear,
+
+  /// 1 + (g − 1)·l²: der Aufschlag wächst mit dem Quadrat der Stufe.
+  quadratic,
+
+  /// 1 + (g − 1)·ln(1 + l)·1,4427 (log₂): wird immer flacher.
+  logarithmic;
+
+  /// Faktor auf den Grundpreis bei Wachstumswert [g] und Stufe [level].
+  double factor(double g, int level) {
+    final l = math.max(0, level);
+    return switch (this) {
+      CostGrowth.exponential => math.pow(g, l).toDouble(),
+      CostGrowth.linear => 1 + (g - 1) * l,
+      CostGrowth.quadratic => 1 + (g - 1) * l * l,
+      CostGrowth.logarithmic => 1 + (g - 1) * math.log(1 + l) / math.ln2,
+    };
+  }
+}
+
 /// Ein Upgrade mit Stufen. Jede Stufe kostet mehr Geld und verändert die
 /// Basiswerte etwas mehr. Ohne [maxLevel] sind die Stufen nach oben offen.
 class Upgrade {
@@ -21,6 +54,7 @@ class Upgrade {
     this.nextHint,
     this.levelNames,
     this.parent,
+    this.costFunction = CostGrowth.exponential,
   });
 
   final String id;
@@ -30,9 +64,12 @@ class Upgrade {
   final String description;
 
   /// Preis für Stufe 1 in Euro. Jede weitere Stufe kostet [costGrowth]-mal
-  /// so viel wie die vorige.
+  /// so viel wie die vorige (bei [CostGrowth.exponential]).
   final double baseCost;
   final double costGrowth;
+
+  /// Wie [costGrowth] wirkt, siehe [CostGrowth]. Standard: exponentiell.
+  final CostGrowth costFunction;
 
   /// Wendet das Upgrade auf der angegebenen Stufe (ab 1) an.
   final GameConfig Function(GameConfig c, int level) apply;
@@ -75,7 +112,10 @@ class Upgrade {
     return name == null ? null : UpgradeText.nextLevel(name);
   }
 
-  /// Preis der nächsten Stufe, wenn gerade [level] gekauft ist.
-  double nextCost(int level) =>
-      (baseCost * math.pow(costGrowth, level) * 100).roundToDouble() / 100;
+  /// Preis der nächsten Stufe, wenn gerade [level] gekauft ist. Ohne
+  /// [growth] gilt [costFunction] des Upgrades (Standard: exponentiell).
+  double nextCost(int level, [CostGrowth? growth]) =>
+      (baseCost * (growth ?? costFunction).factor(costGrowth, level) * 100)
+          .roundToDouble() /
+      100;
 }

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import '../../strings/upgrades_common.dart';
 import '../../strings/upgrades_profi.dart';
+import 'game_config.dart';
 import 'upgrade.dart';
 
 // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -33,6 +34,28 @@ const List<String> densityNames = ProfiUpgradeText.densityNames;
 
 /// Je Stufe hält der Spieß so viel länger (0,25 = +25 %).
 const double densityPerLevel = 0.25;
+
+/// Preis eines neuen Spießes je Dichte-Stufe: Kurve und Wachstumswert.
+/// Standard: exponentiell ×2, also eine Verdopplung je Stufe.
+const CostGrowth densitySpitCostGrowth = CostGrowth.exponential;
+const double densitySpitCostStep = 2;
+
+/// Faktor auf [GameConfig.newSpitCost] bei Dichte-Stufe [level].
+double densitySpitCostFactor(int level) =>
+    densitySpitCostGrowth.factor(densitySpitCostStep, level);
+
+/// Farm-Spieße je Füllung je Dichte-Stufe: Kurve und Wachstumswert. Muss
+/// langsamer steigen als der Preis, damit sich die Farm lohnt. Standard:
+/// linear +0,5 je Stufe (abgerundet), also 1, 1, 2, 2, 3 … 18 auf Stufe 35.
+const CostGrowth densityFarmSpitGrowth = CostGrowth.linear;
+const double densityFarmSpitStep = 1.5;
+
+/// Farm-Spieße, die ein leerer Spieß bei Dichte-Stufe [level] braucht.
+/// Zum Austauschen nur diese Funktion (oder die beiden Werte oben) ändern.
+int densityFarmSpits(int level) => math.max(
+  1,
+  densityFarmSpitGrowth.factor(densityFarmSpitStep, level).floor(),
+);
 
 // ---------- Einkäufer ----------
 
@@ -79,8 +102,13 @@ final List<Upgrade> profiUpgrades = [
     levelNames: densityNames,
     apply: (c, l) => c.copyWith(
       wearPerFullCut: c.wearPerFullCut / (1 + densityPerLevel * l),
+      newSpitCost: c.newSpitCost * densitySpitCostFactor(l),
+      farmSpitsPerRefill: densityFarmSpits(l),
     ),
-    effect: (c) => ProfiUpgradeText.fullCuts((0.999 / c.wearPerFullCut).ceil()),
+    effect: (c) => ProfiUpgradeText.density(
+      (0.999 / c.wearPerFullCut).ceil(),
+      c.farmSpitsPerRefill,
+    ),
   ),
   Upgrade(
     id: 'renovierung',
@@ -152,8 +180,9 @@ final List<Upgrade> cutterUpgrades = [
     baseCost: 1000,
     costGrowth: 1.4,
     parent: 'schneider',
-    apply: (c, l) =>
-        c.copyWith(cutterYield: (c.cutterYield + cutterYieldStep * (l * 0.7)).toInt()),
+    apply: (c, l) => c.copyWith(
+      cutterYield: (c.cutterYield + cutterYieldStep * (l * 0.7)).toInt(),
+    ),
     effect: (c) => UpgradeText.perCut(c.cutterYield),
   ),
 ];

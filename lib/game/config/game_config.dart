@@ -25,6 +25,7 @@ class GameConfig {
     this.satisfactionGain = 1,
     this.wearPerFullCut = 0.012,
     this.newSpitCost = 120,
+    this.farmSpitsPerRefill = 1,
     this.rawPenalty = 2,
     this.lengthBonus = 1.2,
     this.wellDoneBonus = 0.3,
@@ -134,6 +135,10 @@ class GameConfig {
 
   /// Preis für einen neuen Spieß in Euro.
   final double newSpitCost;
+
+  /// So viele Farm-Spieße vom Lager braucht ein leerer Spieß
+  /// (steigt mit dem dichteren Dönerfleisch).
+  final int farmSpitsPerRefill;
 
   /// Zufriedenheitsverlust für einen zu rohen Dürüm (Punkte,
   /// wird bei sehr rohem Fleisch bis zu doppelt so hoch).
@@ -352,6 +357,7 @@ class GameConfig {
     double? satisfactionGain,
     double? wearPerFullCut,
     double? newSpitCost,
+    int? farmSpitsPerRefill,
     double? rawPenalty,
     double? lengthBonus,
     double? wellDoneBonus,
@@ -415,6 +421,7 @@ class GameConfig {
       satisfactionGain: satisfactionGain ?? this.satisfactionGain,
       wearPerFullCut: wearPerFullCut ?? this.wearPerFullCut,
       newSpitCost: newSpitCost ?? this.newSpitCost,
+      farmSpitsPerRefill: farmSpitsPerRefill ?? this.farmSpitsPerRefill,
       rawPenalty: rawPenalty ?? this.rawPenalty,
       lengthBonus: lengthBonus ?? this.lengthBonus,
       wellDoneBonus: wellDoneBonus ?? this.wellDoneBonus,

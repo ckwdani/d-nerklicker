@@ -731,7 +731,7 @@ class ShopUpgradeBoard extends StatelessWidget {
                             : chainMode
                             ? chainUpgrades
                             : [
-                                ...upgrades,
+                                ...offeredStartUpgrades(game.levels),
                                 if (nextTierUnlocked(game.levels))
                                   ...tierTwoUpgrades,
                                 if (hasFarmland(game.levels)) ...profiUpgrades,

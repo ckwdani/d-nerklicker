@@ -47,7 +47,10 @@ abstract final class GameScreenStrings {
       ? 'Ein neuer Spieß kostet $price.'
       : 'Ein neuer Spieß kostet $price. Das Geld reicht nicht, der Lieferant nimmt deine ganze Kasse.';
 
-  static String useStoredSpit(int stored) =>
-      'Spieß von der Farm ($stored auf Lager)';
+  static String useStoredSpit(int stored, {int needed = 1}) => needed == 1
+      ? 'Spieß von der Farm ($stored auf Lager)'
+      : '$needed Spieße von der Farm ($stored auf Lager)';
+  static String notEnoughStored(int stored, int needed) =>
+      'Dichtes Fleisch braucht $needed Farm-Spieße, auf Lager sind $stored.';
   static String buySpit(String price) => 'Neuer Spieß ($price)';
 }

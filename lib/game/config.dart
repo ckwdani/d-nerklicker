@@ -3,7 +3,7 @@
 ///
 /// * `game_config.dart`: Basiswerte ([GameConfig])
 /// * `upgrade.dart`: die Upgrade-Klasse
-/// * `upgrades_start.dart`: Drehung, Heating, Messer
+/// * `upgrades_start.dart`: Drehung, Heating (+ Zweiseitig ab Stufe 20), Messer
 /// * `upgrades_tier_two.dart`: Zutaten, Farmland (ab Stufe 5 überall)
 /// * `upgrades_farm.dart`: Upgrades auf der Wiese
 /// * `upgrades_animals.dart`: Tierart der Farm (Fleischqualität, Gen-Labor)
@@ -12,8 +12,6 @@
 /// * `upgrades_chain.dart`: Restaurant-Kette und Standorte der
 ///   Restaurantkarte (ab fertig renovierter Bude)
 library;
-
-
 
 import 'dart:math' as math;
 
@@ -39,6 +37,7 @@ export 'config/upgrades_tier_two.dart';
 /// Alle Upgrades, Start-Upgrades zuerst.
 List<Upgrade> get allUpgrades => [
   ...upgrades,
+  ...heatingUpgrades,
   ...tierTwoUpgrades,
   ...profiUpgrades,
   ...cutterUpgrades,
@@ -58,6 +57,7 @@ bool upgradeAvailable(Upgrade u, Map<String, int> levels) {
       cutterUpgrades.contains(u)) {
     return hasFarmland(levels);
   }
+  if (heatingUpgrades.contains(u)) return twoSidedUnlocked(levels);
   if (tierTwoUpgrades.contains(u)) return nextTierUnlocked(levels);
   if (chainUpgrades.contains(u)) {
     if (!chainUnlocked(levels)) return false;

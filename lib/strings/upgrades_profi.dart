@@ -19,8 +19,40 @@ abstract final class ProfiUpgradeText {
     'Marathon-Kühe',
     'Genmodifikation',
     'Schwarzes-Loch-Presse',
+    'Neutronenstern-Fleisch',
+    'Weißer-Zwerg-Kebab',
+    'Quark-Gluon-Hack',
+    'Ereignishorizont',
+    'Singularitäts-Spieß',
+    'Raumzeit-Falte',
+    'Dunkle Materie',
+    'Hawking-Grill',
+    'Wurmloch-Füllung',
+    'Pulsar-Kalb',
+    'Quasar-Glut',
+    'Supernova-Presse',
+    'Antimaterie-Lamm',
+    'Higgs-Hack',
+    'Gravitationswelle',
+    'Tachyonen-Teller',
+    'Planck-Portion',
+    'Kosmische Saite',
+    'Galaxien-Gyros',
+    'Zeitkristall',
+    'Vakuum-Verdichter',
+    'Entropie-Bremse',
+    'Fraktal-Fleisch',
+    'Paralleluniversum',
+    'Multiversum-Marinade',
+    'Urknall-Rezept',
+    'Gottesteilchen',
+    'Omega-Punkt',
+    'Unendlichkeitsspieß',
+    'Der Eine Döner',
   ];
   static String fullCuts(int count) => '$count volle Schnitte pro Spieß';
+  static String density(int cuts, int farmSpits) =>
+      '${fullCuts(cuts)}, ${farmSpits == 1 ? '1 Farm-Spieß' : '$farmSpits Farm-Spieße'} je Füllung';
 
   static const String renovationName = 'Bude renovieren';
   static const String renovationDescription =
