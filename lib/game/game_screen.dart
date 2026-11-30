@@ -1257,10 +1257,23 @@ class _GameScreenState extends State<GameScreen>
                         style: const TextStyle(color: shopInk),
                       ),
                       const SizedBox(height: 12),
-                      if (stored > 0) ...[
+                      if (stored > 0 && !_game.canUseStoredSpit) ...[
+                        Text(
+                          GameScreenStrings.notEnoughStored(
+                            stored,
+                            _game.config.farmSpitsPerRefill,
+                          ),
+                          style: const TextStyle(color: shopInk),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (_game.canUseStoredSpit) ...[
                         _button(
                           key: const ValueKey('use-stored-spit'),
-                          label: GameScreenStrings.useStoredSpit(stored),
+                          label: GameScreenStrings.useStoredSpit(
+                            stored,
+                            needed: _game.config.farmSpitsPerRefill,
+                          ),
                           onPressed: () {
                             _game.useStoredSpit();
                             HapticFeedback.mediumImpact();

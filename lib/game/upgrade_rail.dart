@@ -18,7 +18,7 @@ List<Upgrade> offeredUpgrades(
     : chainMode
     ? chainUpgrades
     : [
-        ...upgrades,
+        ...offeredStartUpgrades(game.levels),
         if (nextTierUnlocked(game.levels)) ...tierTwoUpgrades,
         if (hasFarmland(game.levels)) ...profiUpgrades,
         if (chainUnlocked(game.levels)) ...chainUpgrades,
@@ -28,6 +28,7 @@ List<Upgrade> offeredUpgrades(
 IconData upgradeIcon(String id) => switch (id) {
   'drehung' => Icons.rotate_right,
   'heizung' => Icons.local_fire_department,
+  'heizung_zweiseitig' => Icons.whatshot,
   'messer' => Icons.content_cut,
   'zutaten' => Icons.eco,
   'farmland' => Icons.grass,

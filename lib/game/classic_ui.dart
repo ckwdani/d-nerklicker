@@ -344,9 +344,11 @@ class _ClassicUpgradeBoardState extends State<ClassicUpgradeBoard> {
       children.addAll([
         BoardCategory(
           title: UpgradePanelStrings.categoryShop,
-          note: UpgradePanelStrings.articles(upgrades.length),
+          note: UpgradePanelStrings.articles(
+            offeredStartUpgrades(game.levels).length,
+          ),
         ),
-        ...rows(upgrades),
+        ...rows(offeredStartUpgrades(game.levels)),
         if (nextTierUnlocked(game.levels)) ...[
           BoardCategory(
             key: const ValueKey('next-tier'),

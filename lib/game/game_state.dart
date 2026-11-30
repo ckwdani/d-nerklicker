@@ -505,7 +505,12 @@ class GameState {
   bool get farmSupplyLost => _farmSupplyLost;
   double get farmQualityPenalty => _farmQualityPenalty;
 
-  bool get farmQualityAvailable => spits > 0 || (_farmMeatActive && !spitEmpty);
+  bool get farmQualityAvailable =>
+      spits >= config.farmSpitsPerRefill || (_farmMeatActive && !spitEmpty);
+
+  /// Reicht das Lager für einen leeren Spieß (siehe
+  /// [GameConfig.farmSpitsPerRefill])?
+  bool get canUseStoredSpit => spits >= config.farmSpitsPerRefill;
 
   void _syncFarmQuality() {
     if (config.animalTier == 0) return;
@@ -1175,10 +1180,11 @@ class GameState {
     return n;
   }
 
-  /// Leeren Spieß durch einen Spieß vom Lager ersetzen.
+  /// Leeren Spieß durch Spieße vom Lager ersetzen. Je dichter das Fleisch,
+  /// desto mehr Farm-Spieße braucht eine Füllung.
   bool useStoredSpit() {
-    if (spits <= 0 || !spitEmpty) return false;
-    spits--;
+    if (!canUseStoredSpit || !spitEmpty) return false;
+    spits -= config.farmSpitsPerRefill;
     _refillSpit();
     _farmMeatActive = true;
     _syncFarmQuality();
