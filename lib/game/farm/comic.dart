@@ -1,7 +1,13 @@
+/// Kleine Helfer für den Comic-Look der Farm: kräftige Flächen mit dicker,
+/// dunkler Kontur und weißen Glanzlichtern.
+library;
+
 import 'package:material_ui/material_ui.dart';
 
-const ink = Color(0xFF2B1B14);
+/// Konturfarbe: fast schwarzes Braun, wie Tusche.
+const Color ink = Color(0xFF2B1B14);
 
+/// Tusche-Pinsel mit runden Enden.
 Paint inkPaint(double width, [Color color = ink]) => Paint()
   ..style = PaintingStyle.stroke
   ..strokeWidth = width
@@ -9,41 +15,47 @@ Paint inkPaint(double width, [Color color = ink]) => Paint()
   ..strokeCap = StrokeCap.round
   ..color = color;
 
-void comicPath(Canvas canvas, Path path, Color fill, double stroke) {
-  canvas.drawPath(path, Paint()..color = fill);
-  canvas.drawPath(path, inkPaint(stroke));
+/// Fläche füllen und mit Tusche umranden.
+void comicPath(Canvas c, Path p, Color fill, double stroke) {
+  c.drawPath(p, Paint()..color = fill);
+  c.drawPath(p, inkPaint(stroke));
 }
 
 void comicRect(
-  Canvas canvas,
-  Rect rect,
+  Canvas c,
+  Rect r,
   Color fill,
   double stroke, {
   double radius = 0,
 }) => comicPath(
-  canvas,
-  Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius))),
+  c,
+  Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(radius))),
   fill,
   stroke,
 );
 
-void comicCircle(
-  Canvas canvas,
-  Offset center,
-  double radius,
-  Color fill,
-  double stroke,
-) => comicPath(
-  canvas,
-  Path()..addOval(Rect.fromCircle(center: center, radius: radius)),
-  fill,
-  stroke,
-);
+void comicOval(Canvas c, Rect r, Color fill, double stroke) =>
+    comicPath(c, Path()..addOval(r), fill, stroke);
 
-Color darker(Color color, [double amount = 0.25]) =>
-    Color.lerp(color, const Color(0xFF000000), amount)!;
+void comicCircle(Canvas c, Offset o, double r, Color fill, double stroke) =>
+    comicOval(c, Rect.fromCircle(center: o, radius: r), fill, stroke);
 
-Color lighter(Color color, [double amount = 0.3]) =>
-    Color.lerp(color, const Color(0xFFFFFFFF), amount)!;
+/// Weicher Schatten unter einem Gegenstand.
+void groundShadow(Canvas c, Rect r) =>
+    c.drawOval(r, Paint()..color = const Color(0x40000000));
 
-double farmStroke(Size size) => size.width >= 640 ? 3 : 2;
+/// Glanzlicht: kurzer, weißer Strich.
+void shine(Canvas c, Offset a, Offset b, double width, [double alpha = 0.7]) =>
+    c.drawLine(a, b, inkPaint(width, Color.fromRGBO(255, 255, 255, alpha)));
+
+/// Dunklere Variante einer Farbe für Schattenseiten.
+Color darker(Color c, [double k = 0.25]) =>
+    Color.lerp(c, const Color(0xFF000000), k)!;
+
+/// Hellere Variante einer Farbe für Lichtkanten.
+Color lighter(Color c, [double k = 0.3]) =>
+    Color.lerp(c, const Color(0xFFFFFFFF), k)!;
+
+/// Konturbreite der Farm in Pixeln: überall gleich, damit alles aus einem
+/// Guss wirkt.
+double farmStroke(Size s) => s.width >= 640 ? 3 : 2;

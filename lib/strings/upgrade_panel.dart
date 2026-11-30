@@ -27,6 +27,12 @@ abstract final class UpgradePanelStrings {
   static const goldCaption = 'Gold-Stufe';
   static const buyCaption = 'Kaufen';
 
+  // Upgrade-Leiste rechts am Handy.
+  static const railFarm = 'Farm';
+  static const railChain = 'Kette';
+  static const railAll = 'Alle';
+  static const railOpenAll = 'Alle Upgrades mit Details öffnen';
+
   static String articles(int count) =>
       count == 1 ? '1 Artikel' : '$count Artikel';
   static String fromLevel(int level) => 'ab Stufe $level';

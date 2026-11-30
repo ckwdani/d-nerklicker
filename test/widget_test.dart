@@ -257,26 +257,36 @@ void main() {
     expect(find.text(FarmButtonText.signAction), findsNothing);
   });
 
-  for (final size in [const Size(390, 844), const Size(320, 568)]) {
-    testWidgets('Owned photo farm sign remains visible at $size', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(size);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await _pumpGame(
-        tester,
-        data: const SaveData(playerName: 'Ali', levels: {'farmland': 1}),
+  for (final classic in [false, true]) {
+    for (final size in [const Size(390, 844), const Size(320, 568)]) {
+      testWidgets(
+        'Owned farm sign stays visible and compact at $size, classic=$classic',
+        (tester) async {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await _pumpGame(
+            tester,
+            data: SaveData(
+              playerName: 'Ali',
+              levels: const {'farmland': 1},
+              classicSkin: classic,
+            ),
+          );
+          final sign = find.byKey(const ValueKey('farm-button'));
+          expect(sign, findsOneWidget);
+          final rect = tester.getRect(sign);
+          // Handy: groß genug zum Tippen, aber kein Riesenschild mehr.
+          expect(rect.height, greaterThanOrEqualTo(48));
+          expect(rect.height, lessThan(classic ? 80 : 104));
+          expect(rect.width, lessThanOrEqualTo(size.width * .45));
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(size.width));
+          expect(rect.bottom, lessThanOrEqualTo(size.height));
+          expect(find.text(FarmButtonText.signAction), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
       );
-      final sign = find.byKey(const ValueKey('farm-button'));
-      expect(sign, findsOneWidget);
-      final rect = tester.getRect(sign);
-      expect(rect.height, greaterThanOrEqualTo(104));
-      expect(rect.left, greaterThanOrEqualTo(0));
-      expect(rect.right, lessThanOrEqualTo(size.width));
-      expect(rect.bottom, lessThanOrEqualTo(size.height));
-      expect(find.text(FarmButtonText.signAction), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    }
   }
 
   for (final size in [const Size(390, 844), const Size(320, 568)]) {
@@ -294,14 +304,18 @@ void main() {
               levels: const {'farmland': 1},
             ),
           );
-          final rail = find.byKey(const ValueKey('upgrade-tab'));
+          final rail = find.byKey(const ValueKey('upgrade-rail'));
+          final tab = find.byKey(const ValueKey('upgrade-tab'));
           final footer = classic
               ? find.byType(ClassicFooter)
               : find.byType(ShopFooter);
           final railRect = tester.getRect(rail);
           expect(railRect.right, size.width);
           expect(railRect.height, greaterThan(railRect.width));
-          expect(railRect.bottom, lessThan(tester.getRect(footer).top));
+          expect(
+            railRect.bottom,
+            lessThanOrEqualTo(tester.getRect(footer).top),
+          );
           expect(find.descendant(of: footer, matching: rail), findsNothing);
           final farm = find.byKey(const ValueKey('farm-button'));
           if (classic) {
@@ -315,7 +329,7 @@ void main() {
             tester.getRect(find.byKey(const ValueKey('farm-panel'))).left,
             0,
           );
-          await tester.tap(rail);
+          await tester.tap(tab);
           await tester.pump();
           expect(
             find.byType(classic ? ClassicUpgradeBoard : ShopUpgradeBoard),
@@ -328,12 +342,12 @@ void main() {
                   find.byType(classic ? ClassicUpgradeBoard : ShopUpgradeBoard),
                 )
                 .right,
-            lessThan(tester.getRect(rail).left),
+            lessThanOrEqualTo(tester.getRect(rail).left),
           );
-          await tester.tap(rail);
+          await tester.tap(tab);
           await tester.pump();
           expect(find.byKey(const ValueKey('upgrade-list')), findsNothing);
-          await tester.tap(rail);
+          await tester.tap(tab);
           await tester.pump();
           await tester.tap(find.byTooltip('Upgrades schließen'));
           await tester.pump();
@@ -916,7 +930,13 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('farm-button')));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byIcon(Icons.local_shipping), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('farm-panel')),
+        matching: find.byIcon(Icons.local_shipping),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('3 warten'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('upgrade-tab')));
     await tester.pump();
@@ -1224,4 +1244,54 @@ void main() {
       },
     );
   }
+
+  for (final classic in [false, true]) {
+    testWidgets(
+      'Phone shows upgrades as a bar on the right, classic=$classic',
+      (tester) async {
+        const size = Size(390, 844);
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final store = await _pumpGame(
+          tester,
+          data: SaveData(playerName: 'Ali', money: 100, classicSkin: classic),
+        );
+        final rail = find.byKey(const ValueKey('upgrade-rail'));
+        expect(rail, findsOneWidget);
+        final rect = tester.getRect(rail);
+        expect(rect.right, size.width);
+        expect(rect.width, lessThan(size.width * .25));
+        final layout = ShopLayout.fromSize(
+          tester.getSize(find.byType(Scaffold)),
+        );
+        expect(layout.skewerZone.right, lessThanOrEqualTo(rect.left));
+        // Ein Tipp auf eine bezahlbare Kachel kauft direkt.
+        await tester.tap(find.byKey(const ValueKey('rail-drehung')));
+        await tester.pump();
+        expect(store.load().levels['drehung'], 1);
+        // „Alle“ öffnet das große Menü links neben der Leiste und schließt es.
+        await tester.tap(find.byKey(const ValueKey('upgrade-tab')));
+        await tester.pump();
+        final board = find.byType(
+          classic ? ClassicUpgradeBoard : ShopUpgradeBoard,
+        );
+        expect(board, findsOneWidget);
+        expect(tester.getRect(board).right, lessThanOrEqualTo(rect.left));
+        await tester.tap(find.byKey(const ValueKey('upgrade-tab')));
+        await tester.pump();
+        expect(board, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('Wide screens keep the upgrade column without the bar', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1448, 1086));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpGame(tester, data: const SaveData(playerName: 'Ali'));
+    expect(find.byKey(const ValueKey('upgrade-rail')), findsNothing);
+    expect(find.byType(ShopUpgradeBoard), findsOneWidget);
+  });
 }

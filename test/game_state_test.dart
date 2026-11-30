@@ -593,8 +593,15 @@ void main() {
     expect(baseConfig.knifeWidthPerLevel, 0.04);
   });
 
+  /// Spielt [g] in kleinen Schritten, bis [done] stimmt (höchstens [max] s).
+  void runUntil(GameState g, bool Function() done, {double max = 600}) {
+    for (var t = 0.0; t < max && !done(); t += 0.05) {
+      g.update(0.05);
+    }
+  }
+
   test(
-    'Farmland schickt reife Tiere sichtbar zur Tür und produziert Spieße',
+    'Farmland gibt eine Farm, jedes Tier läuft nach einer Weile ins Tor',
     () {
       final g = newGame(herd: noLove);
       g.money = 1e9;
@@ -611,20 +618,36 @@ void main() {
       expect(baseConfig.farmInterval, 40);
       // Für den Test feste Grundherde, ohne zulaufende Tiere.
       g.applyConfig(g.config.copyWith(farmAnimalArrivalInterval: 0));
-      for (var t = 0; t < 900 && g.herd.leavingCount == 0; t++) {
-        g.update(0.05);
-      }
-      expect(g.herd.leavingCount, greaterThan(0));
-      expect(g.gate.reserved, greaterThan(0));
+      // Spätestens nach farmInterval ist ein Tier reif und läuft los.
+      runUntil(
+        g,
+        () => g.herd.leavingCount > 0,
+        max: g.config.farmInterval + 1,
+      );
+      expect(g.herd.leavingCount, 1);
+      expect(g.gate.reserved, 1);
       final walker = g.herd.animals.firstWhere((a) => a.leaving);
-      final x = walker.x;
-      g.update(0.05);
-      expect(walker.x, lessThan(x));
-      final c = g.config;
-      for (var t = 0; t < 1200 && g.gate.output.isEmpty; t++) {
-        g.update(0.05);
+      final d0 = math.sqrt(
+        walker.x * walker.x + math.pow(walker.y - g.herd.doorY, 2),
+      );
+      g.update(0.5);
+      if (g.herd.animals.contains(walker)) {
+        final d1 = math.sqrt(
+          walker.x * walker.x + math.pow(walker.y - g.herd.doorY, 2),
+        );
+        expect(d1, lessThan(d0), reason: 'läuft zur Tür');
       }
-      expect(g.gate.output, hasLength(c.gateSpitsPerAnimal));
+      // An der Tür verschwindet es im Tor, kurz danach fällt der Spieß raus.
+      runUntil(g, () => g.gate.output.isNotEmpty, max: 60);
+      expect(g.gate.output, hasLength(g.config.gateSpitsPerAnimal));
+      // Das Tier ist weg; inzwischen kann schon das nächste unterwegs sein.
+      expect(
+        g.farmAnimals,
+        inInclusiveRange(
+          baseConfig.farmBreedingAnimals,
+          baseConfig.farmStartAnimals - 1,
+        ),
+      );
       expect(g.gateHasSpits, isTrue);
       expect(g.spits, 0);
       final id = g.gate.output.first.id;
@@ -637,7 +660,7 @@ void main() {
     },
   );
 
-  test('Die letzten Tiere bleiben als Zuchttiere auf der Farm', () {
+  test('Die Zuchttiere bleiben auf der Farm', () {
     final g = newGame(herd: noLove)..money = 1e9;
     for (final u in upgrades) {
       g.levels[u.id] = nextTierUnlockLevel;
@@ -651,6 +674,7 @@ void main() {
     expect(g.farmAnimals, g.config.farmBreedingAnimals);
     expect(g.herd.leavingCount, 0);
     expect(g.farmNextAnimalIn, isNull);
+    expect(g.spits, g.config.farmStartAnimals - g.config.farmBreedingAnimals);
   });
 
   test('Ist der Ausgang am Tor voll, warten die Tiere', () {
@@ -664,7 +688,6 @@ void main() {
         housingLevel: 5,
         farmInterval: 1,
         farmAnimalArrivalInterval: 0,
-        gateWalkSeconds: 1,
         gateProcessSeconds: 1,
         gateOutputCapacity: 3,
       ),
@@ -679,7 +702,7 @@ void main() {
     expect(g.collectAllGateSpits(), 3);
     expect(g.spits, 3);
     g.update(0.05);
-    expect(g.herd.leavingCount, greaterThan(0));
+    expect(g.herd.leavingCount, 3);
     expect(g.farmWaiting, isFalse);
   });
 
@@ -692,8 +715,20 @@ void main() {
     expect(g.gate.pending(g.config), 2);
     g.gate.reserve();
     expect(g.gate.pending(g.config), 2 + g.config.gateSpitsPerAnimal);
+    g.gate.enter(g.config);
+    expect(g.gate.pending(g.config), 2 + g.config.gateSpitsPerAnimal);
     g.reset();
     expect(g.gate.pending(g.config), 0);
+  });
+
+  test('Tiere auf dem Weg ins Tor werden nicht mitgespeichert', () {
+    final g = GameState(
+      config: baseConfig.copyWith(farmOwned: true, farmInterval: 0),
+      farmAnimals: 4,
+    );
+    g.update(0.05);
+    expect(g.herd.leavingCount, 2);
+    expect(g.farmAnimalsToSave, 2);
   });
 
   test('Geburten füllen die Farm, nie über die Kapazität', () {
@@ -732,6 +767,7 @@ void main() {
       g.config.farmAnimalCapacity,
       c0.farmBaseAnimals + c0.farmAnimalsPerHousing,
     );
+    // Jeder Kauf bringt gleich ein paar neue Tiere mit.
     expect(
       g.farmAnimals,
       c0.farmBaseAnimals + c0.farmAnimalsPerHousingPurchase,
@@ -908,7 +944,6 @@ void main() {
         total: 9,
         levels: {'messer': 2},
         farmAnimals: 7,
-        farmTimer: 12.5,
         gateSpits: 2,
         spits: 3,
         money: 12.5,
@@ -924,7 +959,6 @@ void main() {
     expect(d.total, 9);
     expect(d.levels, {'messer': 2});
     expect(d.farmAnimals, 7);
-    expect(d.farmTimer, 12.5);
     expect(d.gateSpits, 2);
     expect(d.spits, 3);
     expect(d.stock, 2);

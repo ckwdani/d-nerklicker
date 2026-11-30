@@ -1,12 +1,15 @@
-/// Die Tierherde auf der Farm: Tiere laufen herum, stoßen manchmal
-/// zusammen und verlieben sich. Dann steigen Herzen auf und es kommen
-/// mehrere Jungtiere zur Welt, solange die Behausungen Platz haben.
+/// Die Tierherde auf der Farm: Tiere wuseln im Gehege herum, ziehen sich
+/// gegenseitig an, stoßen zusammen und verlieben sich. Dann steigen Herzen
+/// auf und es kommen mehrere Jungtiere zur Welt, solange die Behausungen
+/// Platz haben. Nach einiger Zeit auf der Farm läuft jedes Tier selbst zur
+/// Tür des Döner-Tors links am Gehege.
 ///
 /// Reine Spiellogik ohne Flutter, damit sie sich testen lässt. Gezeichnet
 /// wird sie von `herd_view.dart`.
 ///
-/// Koordinaten zählen in Weidehöhen: y läuft von 0 (oben) bis 1 (unten),
-/// x von 0 bis [Herd.aspect] (Breite durch Höhe der Weide).
+/// Koordinaten zählen in Gehegehöhen: y läuft von 0 (oben) bis 1 (unten),
+/// x von 0 (linker Zaun mit der Tor-Tür) bis [Herd.aspect] (Breite durch
+/// Höhe des Geheges).
 library;
 
 import 'dart:math' as math;
@@ -42,7 +45,7 @@ class Animal {
   /// > 0: braucht nach Nachwuchs noch Pause.
   double loveCooldown = 0;
 
-  /// On the way to the gate door at the left fence.
+  /// Läuft gerade zur Tür des Tors.
   bool leaving = false;
 
   /// Laufphase für die Beinchen-Animation.
@@ -90,10 +93,10 @@ class Herd {
   int _nextId = 0;
   int _arrived = 0;
 
-  /// Breite durch Höhe der Weide. Die Ansicht setzt sie über [resize].
+  /// Breite durch Höhe des Geheges. Die Ansicht setzt es über [resize].
   double aspect = 2.6;
 
-  /// Door location along the left fence.
+  /// Höhe der Tor-Tür am linken Zaun (0 = oben, 1 = unten).
   double doorY = 0.5;
 
   /// Platz in den Behausungen. Mehr Tiere werden nicht geboren.
@@ -110,6 +113,7 @@ class Herd {
 
   int get count => animals.length;
 
+  /// Tiere, die gerade zum Tor laufen.
   int get leavingCount => animals.where((a) => a.leaving).length;
 
   /// Jungtiere, die gerade unterwegs sind (Paar mit Herzen).
@@ -118,7 +122,7 @@ class Herd {
   /// Freie Plätze in den Behausungen.
   int get freeSpace => math.max(0, capacity - count);
 
-  /// Weide mit neuem Seitenverhältnis: Tiere bleiben an ihrer relativen
+  /// Gehege mit neuem Seitenverhältnis: Tiere bleiben an ihrer relativen
   /// Stelle.
   void resize(double newAspect) {
     if (newAspect <= 0 || (newAspect - aspect).abs() < 1e-6) return;
@@ -132,7 +136,9 @@ class Herd {
     aspect = newAspect;
   }
 
-  /// Ein Tier auf die Weide setzen, ohne Ort zufällig.
+  /// Ein Tier ins Gehege setzen, ohne Ort zufällig. Ausgewachsene Tiere
+  /// sind zusätzlich bis zu [ageSpread] Sekunden älter, damit nicht alle
+  /// gleichzeitig zum Tor laufen.
   Animal spawn({
     double? x,
     double? y,
@@ -155,6 +161,7 @@ class Herd {
   /// Herde auf [n] Tiere bringen (zum Laden eines Spielstands).
   void setCount(int n, {double ageSpread = 0}) {
     n = math.max(0, n);
+    // Tiere auf dem Weg ins Tor bleiben, sie sind schon im Tor angemeldet.
     for (var i = animals.length - 1; i >= 0 && animals.length > n; i--) {
       if (!animals[i].leaving) animals.removeAt(i);
     }
@@ -163,12 +170,12 @@ class Herd {
     }
   }
 
-  /// Ein ausgewachsenes Tier von der Weide nehmen, z. B. weil es durchs
-  /// Tor läuft. Nimmt das älteste, das gerade nicht verliebt ist.
+  /// Ein ausgewachsenes Tier sofort aus dem Gehege nehmen. Nimmt das
+  /// älteste, das gerade nicht verliebt ist.
   Animal? takeAnimal() {
-    final best = _oldestFree(0);
-    if (best != null) animals.remove(best);
-    return best;
+    final a = _oldestFree(0);
+    if (a != null) animals.remove(a);
+    return a;
   }
 
   Animal? _oldestFree(double minFarmTime) {
@@ -181,8 +188,12 @@ class Herd {
     return best;
   }
 
+  /// Das älteste Tier, das schon [farmTime] Sekunden ausgewachsen auf der
+  /// Farm ist und ins Tor darf, oder null.
   Animal? nextReady(double farmTime) => _oldestFree(farmTime);
 
+  /// Sekunden, bis das nächste Tier [farmTime] Sekunden ausgewachsen ist,
+  /// oder null ohne Tiere.
   double? nextReadyIn(double farmTime) {
     double? best;
     for (final a in animals) {
@@ -193,6 +204,7 @@ class Herd {
     return best;
   }
 
+  /// Tier [a] läuft jetzt zur Tür des Tors.
   void sendToGate(Animal a) {
     a
       ..leaving = true
@@ -200,6 +212,7 @@ class Herd {
       ..inLove = 0;
   }
 
+  /// Tiere, die seit dem letzten Aufruf durch die Tür ins Tor gelaufen sind.
   int takeArrived() {
     final n = _arrived;
     _arrived = 0;
@@ -221,6 +234,9 @@ class Herd {
     _updateLoves(dt);
     _updateHearts(dt);
   }
+
+  bool _ready(Animal a) =>
+      a.grown(config) && !a.leaving && a.inLove <= 0 && a.loveCooldown <= 0;
 
   void _move(double dt) {
     final c = config;
@@ -255,9 +271,7 @@ class Herd {
     }
   }
 
-  bool _ready(Animal a) =>
-      a.grown(config) && !a.leaving && a.inLove <= 0 && a.loveCooldown <= 0;
-
+  /// Zum nächsten Tier hindrehen, das auch bereit ist.
   void _turnToMate(Animal a, double dt) {
     Animal? best;
     var bestD = config.attractionRange * config.attractionRange;
@@ -279,10 +293,11 @@ class Herd {
   }
 
   void _walkToDoor(Animal a, double dt) {
+    final c = config;
     final dx = -a.x, dy = doorY - a.y;
     final d = math.sqrt(dx * dx + dy * dy);
-    final speed = config.walkSpeed * config.leaveSpeedFactor;
-    if (d <= speed * dt + a.radius(config) * 0.5) {
+    final speed = c.walkSpeed * c.leaveSpeedFactor;
+    if (d <= speed * dt + a.radius(c) * 0.5) {
       animals.remove(a);
       _arrived++;
       return;
@@ -345,9 +360,8 @@ class Herd {
     }
   }
 
-  bool _canLove(Animal a, Animal b) {
-    return _ready(a) && _ready(b) && capacity - count - _pending > 0;
-  }
+  bool _canLove(Animal a, Animal b) =>
+      _ready(a) && _ready(b) && capacity - count - _pending > 0;
 
   /// Einfacher Zusammenstoß: beide laufen voneinander weg.
   void _bump(Animal a, Animal b, double dx, double dy, double d, double min) {
@@ -390,7 +404,7 @@ class Herd {
         Heart(
           mx + (rng.nextDouble() - 0.5) * c.bodyRadius,
           my - c.bodyRadius,
-          (rng.nextDouble() - 0.5) * 0.06,
+          (rng.nextDouble() - 0.5) * 0.12,
           0.6 + rng.nextDouble() * 0.6,
         )..age = -k * c.heartDelay / (c.heartCount + 1),
       );
@@ -441,7 +455,7 @@ class Herd {
     for (final h in hearts) {
       h.age += dt;
       if (h.age > 0) {
-        h.y -= 0.12 * dt;
+        h.y -= 0.25 * dt;
         h.x += h.drift * dt;
       }
     }

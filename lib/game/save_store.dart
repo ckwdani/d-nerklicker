@@ -16,7 +16,6 @@ class SaveData {
     this.meatLeft = 1,
     this.stock = 0,
     this.farmAnimals,
-    this.farmTimer = 0,
     this.farmVisited = false,
     this.spits = 0,
     this.playerName = '',
@@ -64,9 +63,6 @@ class SaveData {
   /// es die Startherde.
   final int? farmAnimals;
 
-  /// Fortschritt bis zum nächsten Spieß der Farm in Sekunden.
-  final double farmTimer;
-
   final bool farmVisited;
 
   /// Eingesammelte Dönerspieße auf Lager.
@@ -98,7 +94,6 @@ class SaveData {
     'meatLeft': meatLeft,
     'stock': stock,
     'farmAnimals': ?farmAnimals,
-    'farmTimer': farmTimer,
     'farmVisited': farmVisited,
     'spits': spits,
     'playerName': playerName,
@@ -154,7 +149,6 @@ class SaveData {
       meatLeft: ((j['meatLeft'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
       stock: (j['stock'] as num?)?.toInt() ?? 0,
       farmAnimals: (j['farmAnimals'] as num?)?.toInt(),
-      farmTimer: (j['farmTimer'] as num?)?.toDouble() ?? 0,
       spits: (j['spits'] as num?)?.toInt() ?? 0,
       playerName: normalizePlayerName(
         j['playerName'] is String ? j['playerName'] as String : '',

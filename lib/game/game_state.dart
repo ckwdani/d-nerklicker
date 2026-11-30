@@ -43,7 +43,7 @@ class ShopLayout {
     final stage = Rect.fromLTRB(
       wide ? s.width * 0.185 : 0,
       header,
-      wide ? s.width * 0.67 : s.width,
+      wide ? s.width * 0.67 : s.width - railWidthFor(s),
       math.max(header + 1, s.height - footer),
     );
     final rt = math.min(stage.width * 0.19, stage.height * 0.24);
@@ -61,6 +61,23 @@ class ShopLayout {
 
   final Size size;
 
+  /// Breite der Upgrade-Leiste rechts auf schmalen Bildschirmen (Handy).
+  /// Breit stehen die Upgrades in einer eigenen Spalte, dort ist sie 0.
+  static double railWidthFor(Size s) =>
+      s.width >= 900 ? 0 : (s.width * 0.19).clamp(64.0, 92.0);
+
+  double get railWidth => railWidthFor(size);
+
+  /// Fläche der Upgrade-Leiste rechts (nur schmal, sonst leer).
+  Rect get railBounds => isWide
+      ? Rect.zero
+      : Rect.fromLTRB(
+          size.width - railWidth,
+          headerHeight,
+          size.width,
+          stageBounds.bottom,
+        );
+
   bool get isWide => size.width >= 900;
   double get headerHeight => isWide
       ? (size.height * 0.195).clamp(110.0, 215.0)
@@ -71,7 +88,7 @@ class ShopLayout {
   Rect get stageBounds => Rect.fromLTRB(
     isWide ? size.width * 0.185 : 0,
     headerHeight,
-    isWide ? size.width * 0.67 : size.width,
+    isWide ? size.width * 0.67 : size.width - railWidth,
     math.max(headerHeight + 1, size.height - footerHeight),
   );
   Rect get menuBounds => isWide
@@ -234,7 +251,6 @@ class GameState {
     this.meatLeft = 1,
     this.stock = 0,
     int? farmAnimals,
-    this.farmTimer = 0,
     this.spits = 0,
     int gateSpits = 0,
     int farmWarehouse = 0,
@@ -380,9 +396,6 @@ class GameState {
         base.cutterRawChance *
         (1 - 0.1 * geneStrength('saftdruesen')).clamp(0.0, 1.0),
     priceFactor: base.priceFactor * (1 + 0.25 * geneStrength('goldfett')),
-    gateWalkSeconds:
-        base.gateWalkSeconds *
-        (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
     gateSpitsPerAnimal: base.gateSpitsPerAnimal + geneStrength('riesenwuchs'),
     farmInterval: base.farmInterval / math.pow(2, geneStrength('zeitraffer')),
   );
@@ -392,6 +405,7 @@ class GameState {
       growTime:
           _baseHerdConfig.growTime *
           (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
+      // Schnellwuchs: die Tiere laufen auch schneller zum Tor.
       leaveSpeedFactor:
           _baseHerdConfig.leaveSpeedFactor /
           (1 - 0.15 * geneStrength('schnellwuchs')).clamp(0.1, 1.0),
@@ -473,9 +487,10 @@ class GameState {
   /// Tierbestand; oberhalb des Zeichenlimits läuft die Produktion aggregiert.
   int get farmAnimals => _farmPopulation;
 
-  /// Animals already walking to the gate are saved as pending gate spits.
-  int get farmAnimalsToSave => math.max(0, _farmPopulation - herd.leavingCount);
   static const _drawnHerdLimit = 24;
+
+  /// Takt der gerechneten Produktion großer Herden mit Trucks.
+  double farmTimer = 0;
   late int _farmPopulation;
 
   /// Fertige Farmspieße, die auf einen Truck warten.
@@ -510,10 +525,7 @@ class GameState {
     _farmSupplyWasActive = farmQualityAvailable;
   }
 
-  /// Fortschritt bis zum nächsten Tier, das ins Tor läuft, in Sekunden.
-  double farmTimer;
-
-  /// Das Tor auf der Wiese: Tiere laufen hinein, Spieße kommen heraus.
+  /// Das Tor links an der Farm: Tiere laufen hinein, Spieße fallen unten heraus.
   final FarmGate gate = FarmGate();
 
   /// Übergang bis zu den Geburten: Zeit bis zum nächsten neuen Tier.
@@ -614,16 +626,13 @@ class GameState {
   void applyConfig(GameConfig c) {
     final rebuild = c.cols != config.cols || c.rows != config.rows;
     final farmBought = c.farmOwned && !config.farmOwned;
-    final housingBought = c.farmOwned && c.housingLevel > config.housingLevel
-        ? c.housingLevel - config.housingLevel
+    final newHousings = c.farmOwned && config.farmOwned
+        ? math.max(0, c.housingLevel - config.housingLevel)
         : 0;
     config = c;
     _syncGeneHerd();
     if (rebuild) _buildGrid();
-    _syncFarm(farmBought: farmBought);
-    if (housingBought > 0) {
-      addFarmAnimals(housingBought * config.farmAnimalsPerHousingPurchase);
-    }
+    _syncFarm(farmBought: farmBought, newHousings: newHousings);
   }
 
   // ---------- Automatischer Dönerschneider (Der Gerät) ----------
@@ -913,9 +922,9 @@ class GameState {
 
   // ---------- Farm ----------
 
-  /// Tierzahl an die Farm anpassen: beim Kauf die Startherde, danach nie
-  /// mehr als die Kapazität.
-  void _syncFarm({bool farmBought = false}) {
+  /// Tierzahl an die Farm anpassen: beim Kauf die Startherde, bei jeder
+  /// neuen Behausungsstufe ein paar Tiere mehr, nie mehr als die Kapazität.
+  void _syncFarm({bool farmBought = false, int newHousings = 0}) {
     herd.capacity = config.farmOwned
         ? math.min(config.farmAnimalCapacity, _drawnHerdLimit)
         : 0;
@@ -929,6 +938,13 @@ class GameState {
     }
     if (farmBought && _farmPopulation <= 0) {
       _farmPopulation = config.farmStartAnimals;
+      herd.setCount(
+        math.min(_farmPopulation, _drawnHerdLimit),
+        ageSpread: config.farmInterval,
+      );
+    }
+    if (newHousings > 0) {
+      addFarmAnimals(newHousings * config.farmAnimalsPerHousingPurchase);
     }
     _farmPopulation = math.min(_farmPopulation, config.farmAnimalCapacity);
     herd.setCount(
@@ -940,25 +956,28 @@ class GameState {
   /// Freie Plätze für neue Tiere.
   int get farmFreeSlots => math.max(0, config.farmAnimalCapacity - farmAnimals);
 
-  /// Neue Tiere auf die Farm setzen (z. B. Geburten). Gibt zurück, wie
-  /// viele Platz hatten.
+  /// Neue Tiere auf die Farm setzen (z. B. nach einem Ausbau). Gibt zurück,
+  /// wie viele Platz hatten.
   int addFarmAnimals(int n) {
     if (!config.farmOwned || n <= 0) return 0;
     final added = math.min(n, farmFreeSlots);
     _farmPopulation += added;
     herd.setCount(
       math.min(_farmPopulation, _drawnHerdLimit),
-      ageSpread: config.farmInterval,
+      ageSpread: config.farmInterval * 0.5,
     );
     if (added > 0) onChanged?.call();
     return added;
   }
 
-  /// Tiere von der Farm nehmen (z. B. wenn sie ins Tor laufen). Gibt
-  /// zurück, wie viele es wirklich waren.
+  /// Tiere sofort von der Farm nehmen. Gibt zurück, wie viele es wirklich
+  /// waren.
   int removeFarmAnimals(int n) {
     if (n <= 0) return 0;
-    final removed = math.min(n, math.max(0, _farmPopulation - herd.leavingCount));
+    final removed = math.min(
+      n,
+      math.max(0, _farmPopulation - herd.leavingCount),
+    );
     _farmPopulation -= removed;
     herd.setCount(
       math.min(_farmPopulation, _drawnHerdLimit),
@@ -969,7 +988,8 @@ class GameState {
   }
 
   /// So viele Sekunden braucht die Farm mit der aktuellen Herde, bis ein
-  /// Tier ins Tor läuft. Unendlich ohne Tiere.
+  /// Tier ins Tor läuft (nur für die gerechnete Produktion mit Trucks).
+  /// Unendlich ohne Tiere.
   double get farmSpitInterval => farmAnimals <= 0
       ? double.infinity
       : math.max(
@@ -977,14 +997,31 @@ class GameState {
           config.farmInterval * config.farmBaseAnimals / farmAnimals,
         );
 
+  /// Tiere, die noch nicht zum Tor unterwegs sind.
+  int get _staying => farmAnimals - herd.leavingCount;
+
   void _updateFarm(double dt) {
     if (!config.farmOwned) return;
-    // Die Herde läuft herum, stößt zusammen und bekommt Nachwuchs.
+    // Die Herde wuselt herum, stößt zusammen und bekommt Nachwuchs.
     herd.capacity = math.min(config.farmAnimalCapacity, _drawnHerdLimit);
     final born = herd.births;
     herd.update(dt);
     if (herd.births != born) {
       _farmPopulation += herd.births - born;
+      onChanged?.call();
+    }
+    // Wer durch die Tür ist, wird im Tor zum Dönerspieß. Bei großen Herden
+    // läuft für jedes Tier gleich ein sichtbares nach.
+    final arrived = herd.takeArrived();
+    if (arrived > 0) {
+      _farmPopulation = math.max(0, _farmPopulation - arrived);
+      for (var n = arrived; n > 0; n--) {
+        gate.enter(config);
+      }
+      herd.setCount(
+        math.min(_farmPopulation, _drawnHerdLimit),
+        ageSpread: config.farmInterval * 0.5,
+      );
       onChanged?.call();
     }
     if (_farmPopulation >= _drawnHerdLimit && farmFreeSlots > 0) {
@@ -1009,15 +1046,14 @@ class GameState {
     } else {
       farmArrivalTimer = 0;
     }
-    // Nach einiger Zeit läuft ein Tier ins Tor, wenn am Ausgang noch Platz
-    // ist. Sonst wartet es, bis man Spieße einsammelt.
+    // Mit Trucks und großer Herde wird die Produktion gerechnet.
     final interval = farmSpitInterval;
     if (!interval.isInfinite &&
         config.truckLevel > 0 &&
         farmAnimals >= _drawnHerdLimit) {
       farmTimer += dt;
       final produced = math.min(
-        math.max(0, farmAnimals - config.farmBreedingAnimals),
+        math.max(0, _staying - config.farmBreedingAnimals),
         (farmTimer / interval).floor(),
       );
       if (produced > 0) {
@@ -1037,11 +1073,11 @@ class GameState {
         onChanged?.call();
       }
       farmTimer = math.min(farmTimer, interval);
-    } else if (!interval.isInfinite) {
-      farmTimer = math.min(interval, farmTimer + dt);
-      // Mature animals remain in the herd while walking visibly to the door.
-      while (farmAnimals - herd.leavingCount > config.farmBreedingAnimals &&
-          gate.hasRoom(config)) {
+    } else {
+      farmTimer = 0;
+      // Nach einiger Zeit auf der Farm läuft jedes Tier selbst zur Tür, wenn
+      // am Ausgang noch Platz ist. Die Zuchttiere bleiben da.
+      while (_staying > config.farmBreedingAnimals && gate.hasRoom(config)) {
         final a = herd.nextReady(config.farmInterval);
         if (a == null) break;
         herd.sendToGate(a);
@@ -1049,12 +1085,6 @@ class GameState {
         onChanged?.call();
       }
     }
-    final arrived = herd.takeArrived();
-    for (var i = 0; i < arrived; i++) {
-      _farmPopulation--;
-      gate.enter(config);
-    }
-    if (arrived > 0) onChanged?.call();
     final before = gate.output.length;
     gate.update(dt, config);
     if ((config.truckLevel > 0 || geneStrength('herdentrieb') > 0) &&
@@ -1104,24 +1134,23 @@ class GameState {
     }
   }
 
-  /// Fortschritt zum nächsten Tier fürs Tor (0..1), 0 ohne Tiere.
-  double get farmProgress {
-    final left = farmNextAnimalIn;
-    if (left == null) return 0;
-    return (1 - left / math.max(1e-9, config.farmInterval)).clamp(0.0, 1.0);
+  /// Sekunden, bis das nächste Tier zur Tür läuft, oder null, wenn nur noch
+  /// Zuchttiere da sind.
+  double? get farmNextAnimalIn {
+    if (_staying <= config.farmBreedingAnimals) return null;
+    return herd.nextReadyIn(config.farmInterval);
   }
 
-  double? get farmNextAnimalIn =>
-      farmAnimals - herd.leavingCount > config.farmBreedingAnimals
-      ? herd.nextReadyIn(config.farmInterval)
-      : null;
-
-  /// Wartet die Farm, weil der Ausgang am Tor voll ist?
+  /// Wartet ein Tier, weil der Ausgang am Tor voll ist?
   bool get farmWaiting =>
       config.truckLevel == 0 &&
-      herd.leavingCount == 0 &&
-      farmNextAnimalIn == 0 &&
-      !gate.hasRoom(config);
+      _staying > config.farmBreedingAnimals &&
+      gate.output.length >= config.gateOutputCapacity &&
+      herd.nextReady(config.farmInterval) != null;
+
+  /// Tiere, die beim Speichern auf der Farm bleiben. Wer schon zur Tür
+  /// läuft, zählt als Spieß am Tor ([FarmGate.pending]).
+  int get farmAnimalsToSave => _staying;
 
   /// Liegen am Tor Spieße zum Einsammeln?
   bool get gateHasSpits => gate.output.isNotEmpty;

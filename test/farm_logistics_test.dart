@@ -140,7 +140,6 @@ void main() {
         farmOwned: true,
         truckLevel: 1,
         farmInterval: 1,
-        gateWalkSeconds: 0.1,
         gateProcessSeconds: 0.1,
       );
       final g = GameState(
@@ -149,6 +148,7 @@ void main() {
         money: 10,
         herdConfig: const HerdConfig(loveChance: 0),
       );
+      // Das Tier läuft wirklich zur Tür, danach holt der Truck den Spieß.
       for (var t = 0; t < 1200 && g.spits == 0; t++) {
         g.update(0.05);
       }

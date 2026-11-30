@@ -46,7 +46,6 @@ class GameConfig {
     this.farmAnimalsPerHousingPurchase = 3,
     this.farmAnimalArrivalInterval = 20,
     this.farmIndustryThresholds = const [0, 3, 6, 10, 15],
-    this.gateWalkSeconds = 6,
     this.gateProcessSeconds = 4,
     this.gateOutputCapacity = 6,
     this.gateSpitsPerAnimal = 1,
@@ -176,9 +175,8 @@ class GameConfig {
   /// Ist die Farm gekauft (Upgrade „Farmland“)?
   final bool farmOwned;
 
-  /// Sekunden, bis die Grundherde ([farmBaseAnimals] Tiere) ein Tier ins
-  /// Tor schickt (Standard: 3 min). Mehr Tiere schicken entsprechend
-  /// schneller.
+  /// Sekunden, die ein ausgewachsenes Tier auf der Farm herumläuft, bevor
+  /// es selbst ins Döner-Tor läuft (Standard: 40 s).
   final double farmInterval;
 
   /// Je Stufe „Bessere Farm“ so viel schneller: Abstand =
@@ -212,15 +210,16 @@ class GameConfig {
   /// So viele Tiere stehen auf der Farm, wenn man sie kauft.
   final int farmStartAnimals;
 
-  /// Minimum retained as breeders, even if no new animals arrive.
+  /// So viele Tiere bleiben immer als Zuchttiere da und laufen nicht ins
+  /// Tor, damit sich die Herde weiter vermehren kann.
   final int farmBreedingAnimals;
 
-  /// Animals arriving immediately with each housing upgrade.
+  /// So viele Tiere kommen mit jeder gekauften Behausungsstufe dazu.
   final int farmAnimalsPerHousingPurchase;
 
   /// Hat die Farm weniger als [farmBreedingAnimals] Tiere (zu wenige zum
   /// Vermehren), kommt alle so viele Sekunden eins dazu. 0 schaltet das aus.
-  /// Sonst wächst die Herde nur durch Geburten.
+  /// Sonst wächst die Herde nur durch Geburten und Ausbau.
   final double farmAnimalArrivalInterval;
 
   /// Ab welcher Produktivität ([farmProductivity]) die Farm die nächste
@@ -248,9 +247,6 @@ class GameConfig {
   }
 
   // ---------- Tor (Tiere werden zu Dönerspießen) ----------
-
-  /// Sekunden, die ein Tier von der Weide bis ins Tor läuft.
-  final double gateWalkSeconds;
 
   /// Sekunden im Tor, bis am Ende der Dönerspieß herauskommt.
   final double gateProcessSeconds;
@@ -377,7 +373,6 @@ class GameConfig {
     int? farmAnimalsPerHousingPurchase,
     double? farmAnimalArrivalInterval,
     List<int>? farmIndustryThresholds,
-    double? gateWalkSeconds,
     double? gateProcessSeconds,
     int? gateOutputCapacity,
     int? gateSpitsPerAnimal,
@@ -445,7 +440,6 @@ class GameConfig {
           farmAnimalArrivalInterval ?? this.farmAnimalArrivalInterval,
       farmIndustryThresholds:
           farmIndustryThresholds ?? this.farmIndustryThresholds,
-      gateWalkSeconds: gateWalkSeconds ?? this.gateWalkSeconds,
       gateProcessSeconds: gateProcessSeconds ?? this.gateProcessSeconds,
       gateOutputCapacity: gateOutputCapacity ?? this.gateOutputCapacity,
       gateSpitsPerAnimal: gateSpitsPerAnimal ?? this.gateSpitsPerAnimal,

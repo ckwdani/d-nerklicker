@@ -13,6 +13,7 @@ class AluSign extends StatelessWidget {
     required this.semanticsLabel,
     required this.onPressed,
     this.highlight = false,
+    this.compact = false,
   });
 
   final double width;
@@ -26,6 +27,9 @@ class AluSign extends StatelessWidget {
 
   /// Neu freigeschaltet: goldener Schein.
   final bool highlight;
+
+  /// Kleines Schild fürs Handy: niedriger, kleinere Schrift, ohne Kopfzeile.
+  final bool compact;
 
   static const _rivet = ExcludeSemantics(
     child: Icon(Icons.circle, size: 5, color: Color(0xFF9BA5A1)),
@@ -57,12 +61,12 @@ class AluSign extends StatelessWidget {
             ),
         ],
       ),
-      padding: const EdgeInsets.all(5),
+      padding: EdgeInsets.all(compact ? 3 : 5),
       child: Stack(
         children: [
           FilledButton(
             style: FilledButton.styleFrom(
-              fixedSize: Size(width, height),
+              fixedSize: Size(width, compact ? 58 : 104),
               backgroundColor: highlight
                   ? const Color(0xFF5D4523)
                   : const Color(0xFF2B3340),
@@ -76,36 +80,37 @@ class AluSign extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(4),
               ),
-              padding: EdgeInsets.symmetric(horizontal: height < 104 ? 6 : 14),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 14),
             ),
             onPressed: onPressed,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                ExcludeSemantics(
-                  child: Text(
-                    header,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 3,
-                      color: Color(0xFFF0BE78),
+                if (!compact)
+                  ExcludeSemantics(
+                    child: Text(
+                      header,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 3,
+                        color: Color(0xFFF0BE78),
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(height: height < 104 ? 1 : 3),
+                if (!compact) const SizedBox(height: 3),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, size: height < 104 ? 24 : 34),
-                    const SizedBox(width: 7),
+                    Icon(icon, size: compact ? 20 : 34),
+                    SizedBox(width: compact ? 5 : 7),
                     Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: height < 104 ? 16 : 20,
+                          fontSize: compact ? 14 : 20,
                           fontWeight: FontWeight.w900,
                         ),
                         semanticsLabel: semanticsLabel,
@@ -113,14 +118,17 @@ class AluSign extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox(height: height < 104 ? 1 : 4),
+                SizedBox(height: compact ? 2 : 4),
                 ExcludeSemantics(
                   child: Text(
                     action,
-                    style: const TextStyle(
-                      fontSize: 11,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: compact ? 9 : 11,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
+                      letterSpacing: compact ? 1 : 1.5,
                       color: Color(0xFFFFD34D),
                     ),
                   ),
@@ -128,8 +136,10 @@ class AluSign extends StatelessWidget {
               ],
             ),
           ),
-          const Positioned(top: 5, left: 5, child: _rivet),
-          const Positioned(top: 5, right: 5, child: _rivet),
+          if (!compact) ...[
+            const Positioned(top: 5, left: 5, child: _rivet),
+            const Positioned(top: 5, right: 5, child: _rivet),
+          ],
         ],
       ),
     );

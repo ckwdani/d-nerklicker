@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'comic.dart';
 import 'herd.dart';
 
 /// Zeichnet die Herde mit ihren Herzen auf die Weide. Füllt den Platz, den
@@ -22,7 +23,7 @@ class HerdView extends StatelessWidget {
   /// Tierart der Farm (`GameConfig.animalTier`): 0 = Huhn, ab 1 Rinder.
   final int animalTier;
 
-  /// Height of the gate entrance relative to the pen.
+  /// Höhe der Tortür am linken Rand, als Anteil der Gehegehöhe.
   final double? doorY;
 
   @override
@@ -68,6 +69,7 @@ class HerdPainter extends CustomPainter {
     final cfg = herd.config;
     final sorted = [...herd.animals]..sort((a, b) => a.y.compareTo(b.y));
     for (final a in sorted) {
+      // Wer ins Tor läuft, verschwindet in der Tür.
       final fade = a.leaving
           ? (a.x / (cfg.bodyRadius * 2)).clamp(0.0, 1.0)
           : 1.0;
@@ -75,31 +77,7 @@ class HerdPainter extends CustomPainter {
       if (fade < 1) {
         c.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, fade));
       }
-      if (animalTier > 0) {
-        final colors = _cowColors[(animalTier - 1).clamp(0, 4)];
-        _cow(
-          c,
-          Offset(a.x * u, a.y * u),
-          cfg.bodyRadius * u * a.scale(cfg),
-          fur: colors.$1,
-          spots: colors.$2,
-          left: math.cos(a.heading) < 0,
-          step: a.standing ? 0 : a.step / cfg.bodyRadius,
-          love: a.inLove > 0,
-          seed: a.id,
-        );
-        if (fade < 1) c.restore();
-        continue;
-      }
-      _chicken(
-        c,
-        Offset(a.x * u, a.y * u),
-        cfg.bodyRadius * u * a.scale(cfg),
-        grown: math.min(1.0, a.age / cfg.growTime),
-        left: math.cos(a.heading) < 0,
-        step: a.standing ? 0 : a.step / cfg.bodyRadius,
-        love: a.inLove > 0,
-      );
+      _animal(c, a, u);
       if (fade < 1) c.restore();
     }
     for (final h in herd.hearts) {
@@ -113,6 +91,34 @@ class HerdPainter extends CustomPainter {
         alpha.clamp(0.0, 1.0),
       );
     }
+  }
+
+  void _animal(Canvas c, Animal a, double u) {
+    final cfg = herd.config;
+    if (animalTier > 0) {
+      final colors = _cowColors[(animalTier - 1).clamp(0, 4)];
+      _cow(
+        c,
+        Offset(a.x * u, a.y * u),
+        cfg.bodyRadius * u * a.scale(cfg),
+        fur: colors.$1,
+        spots: colors.$2,
+        left: math.cos(a.heading) < 0,
+        step: a.standing ? 0 : a.step / cfg.bodyRadius,
+        love: a.inLove > 0,
+        seed: a.id,
+      );
+      return;
+    }
+    _chicken(
+      c,
+      Offset(a.x * u, a.y * u),
+      cfg.bodyRadius * u * a.scale(cfg),
+      grown: math.min(1.0, a.age / cfg.growTime),
+      left: math.cos(a.heading) < 0,
+      step: a.standing ? 0 : a.step / cfg.bodyRadius,
+      love: a.inLove > 0,
+    );
   }
 
   /// Ein Huhn von der Seite. Jungtiere sind gelbe Küken und werden mit dem
@@ -129,6 +135,7 @@ class HerdPainter extends CustomPainter {
     c.save();
     c.translate(p.dx, p.dy);
     if (left) c.scale(-1, 1);
+    final k = math.max(1.2, r * 0.13);
 
     // Schatten
     c.drawOval(
@@ -146,12 +153,16 @@ class HerdPainter extends CustomPainter {
       ..strokeWidth = math.max(1, r * 0.12)
       ..strokeCap = StrokeCap.round;
     final swing = math.sin(step * 2.2) * r * 0.25;
-    c.drawLine(
-      Offset(-r * 0.2, r * 0.4),
-      Offset(-r * 0.2 + swing, r * 0.9),
-      leg,
-    );
-    c.drawLine(Offset(r * 0.2, r * 0.4), Offset(r * 0.2 - swing, r * 0.9), leg);
+    final legInk = inkPaint(leg.strokeWidth + k * 1.4)
+      ..strokeCap = StrokeCap.round;
+    for (final p in [leg, legInk].reversed) {
+      c.drawLine(
+        Offset(-r * 0.2, r * 0.4),
+        Offset(-r * 0.2 + swing, r * 0.9),
+        p,
+      );
+      c.drawLine(Offset(r * 0.2, r * 0.4), Offset(r * 0.2 - swing, r * 0.9), p);
+    }
 
     final body = Color.lerp(
       const Color(0xFFFFD84A),
@@ -173,28 +184,31 @@ class HerdPainter extends CustomPainter {
         ..lineTo(-r * 1.15, -r * 0.65)
         ..lineTo(-r * 0.95, r * 0.05)
         ..close();
-      c.drawPath(tail, Paint()..color = shade);
+      comicPath(c, tail, shade, k);
     }
 
     // Körper
-    c.drawOval(
+    comicOval(
+      c,
       Rect.fromCenter(center: Offset.zero, width: r * 1.8, height: r * 1.4),
-      Paint()..color = body,
+      body,
+      k,
     );
     // Flügel
-    c.drawOval(
+    comicOval(
+      c,
       Rect.fromCenter(
         center: Offset(-r * 0.1, r * 0.05),
         width: r * 0.9,
         height: r * 0.55,
       ),
-      Paint()..color = shade,
+      shade,
+      k * 0.7,
     );
 
     // Kopf
     final head = Offset(r * 0.7, -r * 0.55);
     final hr = r * (0.5 + 0.1 * (1 - grown));
-    c.drawCircle(head, hr, Paint()..color = body);
     if (grown > 0.6) {
       // Kamm und Kehllappen
       final comb = Paint()..color = const Color(0xFFD8342C);
@@ -209,13 +223,21 @@ class HerdPainter extends CustomPainter {
         comb,
       );
     }
+    comicCircle(c, head, hr, body, k);
+    shine(
+      c,
+      head + Offset(-hr * 0.5, -hr * 0.3),
+      head + Offset(-hr * 0.1, -hr * 0.65),
+      k * 0.8,
+      0.6,
+    );
     // Schnabel
     final beak = Path()
       ..moveTo(head.dx + hr * 0.8, head.dy - hr * 0.2)
       ..lineTo(head.dx + hr * 1.45, head.dy + hr * 0.05)
       ..lineTo(head.dx + hr * 0.8, head.dy + hr * 0.3)
       ..close();
-    c.drawPath(beak, Paint()..color = const Color(0xFFF2A12E));
+    comicPath(c, beak, const Color(0xFFF2A12E), k * 0.7);
     // Auge, verliebt als kleines Herz
     final eye = head + Offset(hr * 0.3, -hr * 0.15);
     if (love) {
@@ -241,6 +263,7 @@ class HerdPainter extends CustomPainter {
     c.save();
     c.translate(p.dx, p.dy);
     if (left) c.scale(-1, 1);
+    final k = math.max(1.2, r * 0.12);
 
     c.drawOval(
       Rect.fromCenter(
@@ -256,17 +279,21 @@ class HerdPainter extends CustomPainter {
       ..strokeWidth = math.max(1.5, r * 0.22)
       ..strokeCap = StrokeCap.round;
     final swing = math.sin(step * 2.2) * r * 0.22;
-    for (final (x, s) in [
-      (-0.7, 1.0),
-      (-0.45, -1.0),
-      (0.45, 1.0),
-      (0.7, -1.0),
-    ]) {
-      c.drawLine(
-        Offset(r * x, r * 0.2),
-        Offset(r * x + swing * s, r * 0.9),
-        leg,
-      );
+    final legInk = inkPaint(leg.strokeWidth + k * 1.4)
+      ..strokeCap = StrokeCap.round;
+    for (final p in [legInk, leg]) {
+      for (final (x, s) in [
+        (-0.7, 1.0),
+        (-0.45, -1.0),
+        (0.45, 1.0),
+        (0.7, -1.0),
+      ]) {
+        c.drawLine(
+          Offset(r * x, r * 0.2),
+          Offset(r * x + swing * s, r * 0.9),
+          p,
+        );
+      }
     }
     final bob = step == 0 ? 0.0 : math.sin(step * 4.4).abs() * r * 0.05;
     c.translate(0, -bob);
@@ -289,6 +316,7 @@ class HerdPainter extends CustomPainter {
       RRect.fromRectAndRadius(body, Radius.circular(r * 0.55)),
       Paint()..color = fur,
     );
+    final bodyInk = RRect.fromRectAndRadius(body, Radius.circular(r * 0.55));
     c.save();
     c.clipRRect(RRect.fromRectAndRadius(body, Radius.circular(r * 0.55)));
     final spot = Paint()..color = spots;
@@ -307,20 +335,26 @@ class HerdPainter extends CustomPainter {
       );
     }
     c.restore();
+    c.drawRRect(bodyInk, inkPaint(k));
+    shine(c, Offset(-r * 0.6, -r * 0.42), Offset(r * 0.3, -r * 0.48), k, 0.45);
     // Kopf mit Schnauze und Hörnern
     final head = Offset(r * 1.2, -r * 0.45);
     final hr = r * 0.5;
-    c.drawOval(
+    comicOval(
+      c,
       Rect.fromCenter(center: head, width: hr * 1.8, height: hr * 1.6),
-      Paint()..color = fur,
+      fur,
+      k,
     );
-    c.drawOval(
+    comicOval(
+      c,
       Rect.fromCenter(
         center: head + Offset(hr * 0.55, hr * 0.4),
         width: hr * 1.0,
         height: hr * 0.75,
       ),
-      Paint()..color = const Color(0xFFE8A0A0),
+      const Color(0xFFF2A6A6),
+      k * 0.8,
     );
     final horn = Paint()
       ..color = const Color(0xFFEDE3CC)
@@ -368,6 +402,10 @@ class HerdPainter extends CustomPainter {
     c.drawPath(
       path,
       Paint()..color = const Color(0xFFFF4F86).withValues(alpha: alpha),
+    );
+    c.drawPath(
+      path,
+      inkPaint(math.max(1, s * 0.16), ink.withValues(alpha: alpha)),
     );
     c.drawCircle(
       p + Offset(-s * 0.35, -s * 0.35),

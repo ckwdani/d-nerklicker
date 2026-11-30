@@ -34,6 +34,7 @@ abstract final class FarmText {
 
   static const waiting = 'Tor voll';
 
+  /// Schild am Farmhaus je Optikstufe.
   static const houseSigns = [
     'DÖNER-FARM',
     'DÖNER-HOF',
@@ -45,6 +46,7 @@ abstract final class FarmText {
   static String houseSign(int stage) =>
       houseSigns[stage.clamp(0, houseSigns.length - 1)];
 
+  /// Nur noch Zuchttiere da: keins läuft ins Tor.
   static const breeding = 'Nur Zuchttiere';
 
   static String nextAnimal(int seconds) => 'Ins Tor: ${countdown(seconds)}';

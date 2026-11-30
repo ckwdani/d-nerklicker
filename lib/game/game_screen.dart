@@ -10,7 +10,6 @@ import '../strings/farm_button.dart';
 import '../strings/game_screen.dart';
 import '../strings/shop.dart';
 import '../strings/restaurant_map.dart';
-import '../strings/upgrade_panel.dart';
 import 'alu_sign.dart';
 import 'classic_ui.dart';
 import 'config.dart';
@@ -25,6 +24,7 @@ import 'save_store.dart';
 import 'shop_art.dart';
 import 'shop_background.dart';
 import 'shop_ui.dart';
+import 'upgrade_rail.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, this.store, this.audio, this.preloadedArt});
@@ -103,7 +103,6 @@ class _GameScreenState extends State<GameScreen>
       meatLeft: save.meatLeft,
       stock: save.stock,
       farmAnimals: save.farmAnimals,
-      farmTimer: save.farmTimer,
       spits: save.spits,
       restaurants: save.restaurants,
       gateSpits: save.gateSpits,
@@ -271,7 +270,6 @@ class _GameScreenState extends State<GameScreen>
           meatLeft: _game.meatLeft,
           stock: _game.stock,
           farmAnimals: _game.farmAnimalsToSave,
-          farmTimer: _game.farmTimer,
           farmVisited: _farmVisited,
           spits: _game.spits,
           restaurants: Map.of(_game.restaurants),
@@ -438,6 +436,21 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 _farmPanel(constraints.biggest),
                 _mapPanel(layout),
+                if (!layout.isWide)
+                  Positioned.fromRect(
+                    rect: layout.railBounds,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _stats,
+                      builder: (context, _, _) => UpgradeRail(
+                        game: _game,
+                        classic: _classicSkin,
+                        farmMode: _showFarmUpgrades,
+                        chainMode: _showMap,
+                        onBuy: _buyUpgrade,
+                        onOpenBoard: _toggleUpgradeBoard,
+                      ),
+                    ),
+                  ),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -538,63 +551,21 @@ class _GameScreenState extends State<GameScreen>
                       onDismiss: () => setState(() => _upgradesOpen = false),
                     ),
                   ),
+                  // Das große Menü klappt links neben der Leiste auf, die
+                  // Leiste bleibt sichtbar und schließt es wieder.
                   Positioned(
-                    right: 56,
+                    right: layout.railWidth + 6,
                     top: layout.headerHeight + 8,
                     bottom: layout.footerHeight + 8,
-                    width: (constraints.maxWidth - 64).clamp(0.0, 360.0),
+                    width: (constraints.maxWidth - layout.railWidth - 12).clamp(
+                      200.0,
+                      360.0,
+                    ),
                     child: _upgradeBoard(
                       onClose: () => setState(() => _upgradesOpen = false),
                     ),
                   ),
                 ],
-                if (!layout.isWide)
-                  Positioned(
-                    right: 0,
-                    top:
-                        layout.headerHeight +
-                        (layout.stageBounds.height - 150) / 2,
-                    child: Material(
-                      key: const ValueKey('upgrade-tab'),
-                      color: _classicSkin ? const Color(0xFF28201B) : shopBlue,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.horizontal(
-                          left: Radius.circular(12),
-                        ),
-                        side: BorderSide(color: Color(0xFFFFD73B), width: 2),
-                      ),
-                      child: InkWell(
-                        onTap: () {
-                          _knifePosition.value = null;
-                          _crispContact = false;
-                          _audio.shave(false);
-                          setState(() => _upgradesOpen = !_upgradesOpen);
-                        },
-                        child: const SizedBox(
-                          width: 48,
-                          height: 150,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.upgrade, color: Color(0xFFFFD73B)),
-                              SizedBox(height: 8),
-                              RotatedBox(
-                                quarterTurns: 1,
-                                child: Text(
-                                  UpgradePanelStrings.title,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 Positioned.fill(child: KnifeCursor(position: _knifePosition)),
                 if (_needsName) ...[
                   const Positioned.fill(
@@ -834,7 +805,10 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _farmPanel(Size size) {
     final layout = _game.layout!;
-    final width = layout.isWide ? layout.cx - layout.rt * .4 : size.width - 52;
+    // Handy: die Wiese lässt rechts Platz für die Upgrade-Leiste.
+    final width = layout.isWide
+        ? layout.cx - layout.rt * .4
+        : layout.stageBounds.width;
     return AnimatedPositioned(
       key: const ValueKey('farm-panel'),
       duration: _reduceMotion
@@ -878,6 +852,7 @@ class _GameScreenState extends State<GameScreen>
         final owned = hasFarmland(_game.levels);
         final highlight = owned && !_farmVisited;
         final ready = owned && _game.gateHasSpits;
+        final compact = layout.size.width < 600;
         void toggleFarm() {
           if (!owned) {
             ScaffoldMessenger.of(context)
@@ -904,8 +879,11 @@ class _GameScreenState extends State<GameScreen>
         if (_classicSkin && owned) {
           return AluSign(
             key: const ValueKey('farm-button'),
-            width: (layout.size.width - 40).clamp(0.0, 190.0),
-            height: layout.isWide ? 104 : 68,
+            // Handy: kleines Schild, das mit der Bildschirmbreite wächst.
+            width: compact
+                ? (layout.size.width * .30).clamp(92.0, 150.0)
+                : (layout.size.width - 40).clamp(0.0, 190.0),
+            compact: compact,
             header: FarmButtonText.signHeader,
             label: _farmOpen
                 ? FarmButtonText.back
@@ -946,8 +924,10 @@ class _GameScreenState extends State<GameScreen>
             onTap: toggleFarm,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: owned ? 104 : 44,
-                maxWidth: (layout.size.width - 40).clamp(0.0, 220.0),
+                minHeight: owned ? (compact ? 64 : 104) : 44,
+                maxWidth: compact
+                    ? (layout.size.width * .34).clamp(96.0, 160.0)
+                    : (layout.size.width - 40).clamp(0.0, 220.0),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -1035,9 +1015,7 @@ class _GameScreenState extends State<GameScreen>
   );
 
   Widget _mapPanel(ShopLayout layout) {
-    final width = layout.isWide
-        ? layout.stageBounds.right
-        : layout.size.width - 52;
+    final width = layout.stageBounds.right;
     return AnimatedPositioned(
       key: const ValueKey('map-panel'),
       duration: _reduceMotion
@@ -1125,23 +1103,30 @@ class _GameScreenState extends State<GameScreen>
     ),
   );
 
+  void _buyUpgrade(String id) {
+    if (_game.buyUpgrade(id)) {
+      HapticFeedback.mediumImpact();
+      setState(() {});
+    }
+  }
+
+  void _toggleUpgradeBoard() {
+    _knifePosition.value = null;
+    _crispContact = false;
+    _audio.shave(false);
+    setState(() => _upgradesOpen = !_upgradesOpen);
+  }
+
   Widget _upgradeBoard({VoidCallback? onClose}) => ValueListenableBuilder<int>(
     valueListenable: _stats,
     builder: (context, _, _) {
-      void onBuy(String id) {
-        if (_game.buyUpgrade(id)) {
-          HapticFeedback.mediumImpact();
-          setState(() {});
-        }
-      }
-
       return _classicSkin
           ? ClassicUpgradeBoard(
               game: _game,
               onClose: onClose,
               farmMode: _showFarmUpgrades,
               chainMode: _showMap,
-              onBuy: onBuy,
+              onBuy: _buyUpgrade,
             )
           : ShopUpgradeBoard(
               game: _game,
@@ -1149,7 +1134,7 @@ class _GameScreenState extends State<GameScreen>
               onClose: onClose,
               farmMode: _showFarmUpgrades,
               chainMode: _showMap,
-              onBuy: onBuy,
+              onBuy: _buyUpgrade,
             );
     },
   );
@@ -1242,7 +1227,8 @@ class _GameScreenState extends State<GameScreen>
       final cost = _game.config.newSpitCost;
       final stored = _game.spits;
       return Positioned.fromRect(
-        rect: layout.stageBounds.deflate(16),
+        // Handy: die Meldung darf über die Upgrade-Leiste reichen.
+        rect: layout.stageBounds.expandToInclude(layout.railBounds).deflate(16),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 330),
